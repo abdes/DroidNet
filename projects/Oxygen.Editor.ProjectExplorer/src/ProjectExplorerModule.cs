@@ -28,12 +28,12 @@ public sealed class ProjectExplorerModule : IScopeModule<IApplicationLayer>
     {
         ArgumentNullException.ThrowIfNull(scope);
 
-        // Register the universal template source with NO key, so it gets selected when injected an
-        // instance of ITemplateSource. Register specific template source implementations KEYED.
-        // They are injected only as a collection of implementation instances, only by the universal
-        // source.
-        scope.Register<ITemplatesSource, UniversalTemplatesSource>(Reuse.Singleton);
-        scope.Register<ITemplatesSource, LocalTemplatesSource>(Reuse.Singleton, serviceKey: Uri.UriSchemeFile);
+        // Whoever needs templates gets the universal source, which passes on to the specific ones. Name each specific
+        // source here: it is registered as itself, so nobody receives it as the source of all templates.
+        scope.Register<LocalTemplatesSource>(Reuse.Singleton);
+        scope.RegisterDelegate<ITemplatesSource>(
+            static resolver => new UniversalTemplatesSource([resolver.Resolve<LocalTemplatesSource>()]),
+            Reuse.Singleton);
         scope.Register<ITemplatesService, TemplatesService>(Reuse.Transient);
 
         scope.Register<IProjectExplorerService, ProjectExplorerService>(Reuse.Singleton);

@@ -5,7 +5,6 @@
 using System.Diagnostics.CodeAnalysis;
 using AwesomeAssertions;
 using DroidNet.Storage.Native;
-using Testably.Abstractions.Helpers;
 using Testably.Abstractions.Testing;
 using Testably.Abstractions.Testing.FileSystem;
 
@@ -24,7 +23,7 @@ public class NativeFileTests
     {
         this.fs = new MockFileSystem();
         _ = this.fs.WithAccessControlStrategy(
-                new CustomAccessControlStrategy(path => !path.Contains("FORBIDDEN", StringComparison.Ordinal)))
+                new DefaultAccessControlStrategy((path, _, _) => !path.Contains("FORBIDDEN", StringComparison.Ordinal)))
             .Initialize()
             .WithFile("c:/DELETE")
             .WithFile("c:/FORBIDDEN")
@@ -801,11 +800,4 @@ public class NativeFileTests
             : overwrite
             ? document.MoveOverwriteAsync(targetFolder, newName, cancellationToken)
             : document.MoveAsync(targetFolder, newName, cancellationToken);
-
-    private sealed class CustomAccessControlStrategy(Func<string, bool> accessController) : IAccessControlStrategy
-    {
-        /// <inheritdoc cref="IsAccessGranted(string, IFileSystemExtensibility)" />
-        public bool IsAccessGranted(string fullPath, IFileSystemExtensibility extensibility)
-            => accessController(fullPath);
-    }
 }

@@ -3,10 +3,12 @@
 // SPDX-License-Identifier: MIT
 
 using System.ComponentModel;
+using System.Globalization;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Oxygen.Editor.Runtime.Player;
+using Oxygen.Editor.Runtime.RemoteControl;
 
 namespace Oxygen.Editor.LivePreview.Play;
 
@@ -77,6 +79,16 @@ internal sealed partial class PlayerSettingsSync : IDisposable
 
     /// <summary>Gets completion of the requests sent or waiting so far.</summary>
     internal Task Sent => this.pump;
+
+    /// <summary>Gets the preferences that a player takes as console variables when it starts.</summary>
+    /// <param name="settings">The preferences.</param>
+    /// <returns>The variables with their values.</returns>
+    public static IReadOnlyList<KeyValuePair<string, string>> StartVariables(PlaySettings settings)
+        =>
+        (KeyValuePair<string, string>[])[
+            new(VSyncCVar, settings.VSync ? "true" : "false"),
+            new(TargetFrameRateCVar, settings.FrameCap.ToString(CultureInfo.InvariantCulture)),
+        ];
 
     /// <summary>Sends every setting, for a player that may have started before the latest changes.</summary>
     public void SendAll() => this.Request(Changes.All);
@@ -168,13 +180,13 @@ internal sealed partial class PlayerSettingsSync : IDisposable
             await this.request(method, parameters, this.lifetime.Token).ConfigureAwait(true);
             return true;
         }
-        catch (PlayerCommandException exception) when (exception.Code != PlayerCommandException.ConnectionClosedCode)
+        catch (EngineCommandException exception) when (exception.Code != EngineCommandException.ConnectionClosedCode)
         {
             this.LogSettingRefused(setting, exception.Message);
             this.reportRefusal($"The player did not apply the {setting}: {exception.Message}");
             return true;
         }
-        catch (PlayerCommandException)
+        catch (EngineCommandException)
         {
             return false;
         }

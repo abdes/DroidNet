@@ -75,7 +75,6 @@ public sealed partial class OutputConsoleView
         this.List.DoubleTapped += (_, _) => this.ShowDetails();
         this.List.ContextRequested += this.OnListContextRequested;
         this.List.Loaded += (_, _) => this.ApplyScrollMode();
-        this.RowMenu.Opening += (_, _) => this.PrepareRowMenu();
         this.WireRowMenu();
     }
 

@@ -9,6 +9,4 @@ namespace Oxygen.Editor.Runtime.Player;
 /// <param name="Mode">Whether the window is framed or borderless over its display.</param>
 /// <param name="Width">The framebuffer width in physical pixels while windowed, 64 to 16384.</param>
 /// <param name="Height">The framebuffer height in physical pixels while windowed, 64 to 16384.</param>
-/// <param name="VSync">Whether the player presents with vertical sync.</param>
-/// <param name="FrameCap">The frame rate limit in frames per second, 1 to 240; 0 is off.</param>
-public sealed record PlayerLaunchWindow(string Title, PlayerWindowMode Mode, int Width, int Height, bool VSync, int FrameCap);
+public sealed record PlayerLaunchWindow(string Title, PlayerWindowMode Mode, int Width, int Height);

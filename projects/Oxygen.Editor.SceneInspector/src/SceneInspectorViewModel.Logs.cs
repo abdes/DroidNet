@@ -8,9 +8,7 @@ using Oxygen.Managed.Core;
 
 namespace Oxygen.Editor.SceneInspector;
 
-/// <summary>
-///    Logging methods for <see cref="SceneInspectorViewModel"/>.
-/// </summary>
+/// <content>Logs changes of the selection and the filter, and values that could not be shown.</content>
 public partial class SceneInspectorViewModel
 {
     [LoggerMessage(

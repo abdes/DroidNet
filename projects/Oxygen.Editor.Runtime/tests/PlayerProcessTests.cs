@@ -20,7 +20,7 @@ public sealed class PlayerProcessTests
         // like a player that refuses its launch file.
         var whereExe = Path.Combine(Environment.SystemDirectory, "where.exe");
 
-        var start = async () => await PlayerProcess.StartAsync(whereExe, "no-such-launch-file.json", logger: null, this.TestContext.CancellationToken).ConfigureAwait(false);
+        var start = async () => await PlayerProcess.StartAsync(whereExe, "no-such-launch-file.json", variables: [], logger: null, this.TestContext.CancellationToken).ConfigureAwait(false);
 
         var failure = (await start.Should().ThrowAsync<PlayerLaunchException>().ConfigureAwait(false)).Which;
         _ = failure.Message.Should().Contain("exited with code 1");

@@ -120,6 +120,10 @@
 
             <!--  Secondary toolbar items  -->
             <dnc:ToolBar.SecondaryItems>
+                <!--  What runs in an engine for a line that was typed; nothing while nothing runs.  -->
+                <dnc:ToolBarElementHost>
+                    <local:RunningLinesButton VerticalAlignment="Center" Lines="{x:Bind ViewModel.RunningLines, Mode=OneWay}" />
+                </dnc:ToolBarElementHost>
                 <dnc:ToolBarButton
                     x:Name="SettingsButton"
                     Label="Settings"

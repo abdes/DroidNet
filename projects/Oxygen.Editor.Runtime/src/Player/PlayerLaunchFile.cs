@@ -8,12 +8,12 @@ using System.Text.Json.Serialization;
 namespace Oxygen.Editor.Runtime.Player;
 
 /// <summary>
-/// The whole input of an <c>Oxygen.Player</c> run, as <c>oxygen.player-launch.schema.json</c> version 4 defines it.
+/// What an <c>Oxygen.Player</c> run plays and in which window, as <c>oxygen.player-launch.schema.json</c> defines it.
 /// </summary>
 /// <remarks>
 /// The player reads the file at launch and again at every Play, taking the mounts and the scene it names then; the
-/// window, control and source mounts apply at launch only. A launcher changes a running player's window and
-/// frame pacing through its control commands.
+/// window, control and source mounts apply at launch only. It sets no console variables: a launcher gives them to
+/// <see cref="PlayerProcess.StartAsync"/>, and changes them and the window of a running player through its commands.
 /// </remarks>
 /// <param name="Mounts">Cooked roots or PAK files, highest precedence last; absolute paths.</param>
 /// <param name="Scene">The virtual path of the scene to play.</param>
@@ -28,7 +28,7 @@ public sealed record PlayerLaunchFile(
     PlayerLaunchWindow Window)
 {
     /// <summary>The launch file format version.</summary>
-    public const int Version = 4;
+    public const int Version = 5;
 
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 
@@ -49,9 +49,7 @@ public sealed record PlayerLaunchFile(
                 this.Window.Title,
                 ModeName(this.Window.Mode),
                 this.Window.Width,
-                this.Window.Height,
-                this.Window.VSync,
-                this.Window.FrameCap),
+                this.Window.Height),
             new ControlDocument(Port: 0, ExitWhenOwnerLeaves: true));
         var temporary = path + ".tmp";
         var stream = File.Create(temporary);
@@ -81,9 +79,7 @@ public sealed record PlayerLaunchFile(
         [property: JsonPropertyName("title")] string Title,
         [property: JsonPropertyName("mode")] string Mode,
         [property: JsonPropertyName("width")] int Width,
-        [property: JsonPropertyName("height")] int Height,
-        [property: JsonPropertyName("vsync")] bool VSync,
-        [property: JsonPropertyName("frame_cap")] int FrameCap);
+        [property: JsonPropertyName("height")] int Height);
 
     private sealed record ControlDocument(
         [property: JsonPropertyName("port")] int Port,

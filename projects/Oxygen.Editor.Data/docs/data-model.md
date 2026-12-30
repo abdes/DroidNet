@@ -16,8 +16,8 @@ The Oxygen Editor persistent store manages three primary data domains:
 ## Database Technology
 
 - **Provider**: SQLite
-- **ORM**: Entity Framework Core 10.0.12
-- **Target Framework**: net10.0-windows10.0.26100.0
+- **ORM**: Entity Framework Core 11.0.1
+- **Target Framework**: .NET for Windows
 - **Database File Location**: Configured via `DroidNet.Config.PathFinder`
   (dev/production modes)
 

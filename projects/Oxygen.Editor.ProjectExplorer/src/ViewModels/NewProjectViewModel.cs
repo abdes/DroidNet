@@ -143,6 +143,9 @@ public partial class NewProjectViewModel(
         }
     }
 
+    [RelayCommand]
+    private void DismissOperationResult() => this.IsOperationResultVisible = false;
+
     private void ApplyOperationResult(OperationResult result)
     {
         this.OperationResultTitle = result.Title;

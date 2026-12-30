@@ -10,6 +10,7 @@ using Oxygen.Editor.Sessions;
 using Oxygen.Editor.Shell.Commands;
 using Oxygen.Editor.Shell.Contributions;
 using Oxygen.Editor.Shell.Documents;
+using Oxygen.Editor.Shell.Palette;
 
 namespace Oxygen.Editor.DocumentWindows;
 
@@ -35,7 +36,7 @@ public sealed partial class DocumentWindowViewModel : ObservableObject, IRouting
     {
         ArgumentNullException.ThrowIfNull(documentViews);
         this.sessions = sessions;
-        this.documentViews = [.. documentViews];
+        this.documentViews = (IDocumentViewModule[])[.. documentViews];
     }
 
     /// <summary>Gets the view model of the window's document area, once the window's scope is open.</summary>
@@ -44,6 +45,9 @@ public sealed partial class DocumentWindowViewModel : ObservableObject, IRouting
 
     /// <summary>Gets the window's commands, which its keys run, once the window's scope is open.</summary>
     public ICommandService? Commands { get; private set; }
+
+    /// <summary>Gets the window's command palette, once the window's scope is open.</summary>
+    public PaletteViewModel? Palette { get; private set; }
 
     /// <inheritdoc />
     public Task OnNavigatedToAsync(IActiveRoute route, INavigationContext navigationContext)
@@ -61,6 +65,7 @@ public sealed partial class DocumentWindowViewModel : ObservableObject, IRouting
 
         var resolver = this.sessions.OpenWindow(window.AppWindow.Id, EditorWindowModules.Document(this.documentViews)).Resolver;
         this.Commands = resolver.Resolve<ICommandService>();
+        this.Palette = resolver.Resolve<PaletteViewModel>();
         this.Area = resolver.Resolve<DocumentAreaViewModel>();
         return Task.CompletedTask;
     }

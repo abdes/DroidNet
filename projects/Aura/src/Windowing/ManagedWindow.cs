@@ -46,6 +46,9 @@ internal sealed partial class ManagedWindow : ObservableObject, IManagedWindow
     public required WindowCategory? Category { get; init; }
 
     /// <inheritdoc/>
+    public WindowId? Owner { get; init; }
+
+    /// <inheritdoc/>
     [ObservableProperty]
     public partial WindowDecorationOptions? Decorations { get; set; }
 
@@ -113,6 +116,11 @@ internal sealed partial class ManagedWindow : ObservableObject, IManagedWindow
     /// <inheritdoc/>
     public async Task MinimizeAsync()
     {
+        if (this.Owner is not null)
+        {
+            return;
+        }
+
         await this.DispatcherQueue.EnqueueAsync(() =>
         {
             if (this.Window.AppWindow.Presenter is OverlappedPresenter presenter)

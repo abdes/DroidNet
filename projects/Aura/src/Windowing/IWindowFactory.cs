@@ -2,6 +2,7 @@
 // at https://opensource.org/licenses/MIT.
 // SPDX-License-Identifier: MIT
 
+using Microsoft.UI;
 using Microsoft.UI.Xaml;
 
 namespace DroidNet.Aura.Windowing;
@@ -91,5 +92,23 @@ public interface IWindowFactory
     ///     dependencies and property bindings are established before decoration logic runs.</para>
     /// </remarks>
     public Task<TWindow> CreateDecoratedWindow<TWindow>(WindowCategory category)
+        where TWindow : Window;
+
+    /// <summary>
+    ///     Creates a window of the specified type that belongs to another window, with automatic decoration for the
+    ///     given category.
+    /// </summary>
+    /// <typeparam name="TWindow">
+    ///     The window type to create. Must be registered in the dependency injection container.
+    /// </typeparam>
+    /// <param name="category">
+    ///     The <see cref="WindowCategory"/> that determines decoration applied to the created window.
+    /// </param>
+    /// <param name="owner">The ID of the window it belongs to.</param>
+    /// <returns>The new window, not shown yet.</returns>
+    /// <remarks>
+    ///     <see cref="IWindowManagerService.RegisterOwnedWindowAsync"/> says what it means to belong to a window.
+    /// </remarks>
+    public Task<TWindow> CreateOwnedWindow<TWindow>(WindowCategory category, WindowId owner)
         where TWindow : Window;
 }

@@ -2,8 +2,10 @@
 // at https://opensource.org/licenses/MIT.
 // SPDX-License-Identifier: MIT
 
+using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.Input;
 using DroidNet.Controls.Menus;
+using Oxygen.Editor.LivePreview.Consoles;
 using Oxygen.Editor.Scenes.Edits.Assets;
 using Oxygen.Editor.Scenes.Edits.Hierarchy;
 using Oxygen.Editor.Scenes.Nodes;
@@ -14,11 +16,7 @@ using Oxygen.Managed.Core;
 
 namespace Oxygen.Editor.SceneEditor;
 
-/// <summary>
-/// The scene document toolbar: Quick Add, which creates nodes in front of the focused pane's
-/// camera; Browse to Asset, which reveals the assets the selected nodes use; and Environment,
-/// which selects the scene for the Inspector.
-/// </summary>
+/// <content>Provides the actions of the scene toolbar, such as Quick Add and Browse to Asset.</content>
 public partial class SceneEditorViewModel
 {
     private const string SelectionSource = "SceneToolbar";
@@ -46,6 +44,9 @@ public partial class SceneEditorViewModel
     /// Instances are selected once placed.
     /// </summary>
     public IMenuSource QuickAddMenu => this.quickAddMenu ??= this.BuildQuickAddMenu();
+
+    /// <summary>Gets the lines typed for an engine that still run there, if the session has consoles.</summary>
+    public ReadOnlyObservableCollection<RunningEngineLine>? RunningLines => this.services.Consoles?.Running;
 
     private IMenuSource BuildQuickAddMenu()
     {
@@ -122,7 +123,7 @@ public partial class SceneEditorViewModel
         if (this.Authoring is { } authoring)
         {
             var node = template(authoring.Scene);
-            _ = await authoring.ExecuteAsync(new InsertNodes([SceneNodeTemplates.Append(authoring.Scene, authoring.Layout, node)])).ConfigureAwait(true);
+            _ = await authoring.ExecuteAsync(new InsertNodes((NodeInsert[])[SceneNodeTemplates.Append(authoring.Scene, authoring.Layout, node)])).ConfigureAwait(true);
         }
     }
 
@@ -148,12 +149,12 @@ public partial class SceneEditorViewModel
 
     private void UpdateSelectedNodes(IReadOnlyList<SceneNode> nodes)
     {
-        this.selectedNodes = [.. nodes];
+        this.selectedNodes = (SceneNode[])[.. nodes];
         this.BrowseToAssetCommand.NotifyCanExecuteChanged();
     }
 
     private IReadOnlyList<AssetPath> GetSelectedAssets()
-        => [.. this.selectedNodes.SelectMany(SceneAssetReferences.Runtime).Distinct()];
+        => (AssetPath[])[.. this.selectedNodes.SelectMany(SceneAssetReferences.Runtime).Distinct()];
 
     private bool CanBrowseToAsset() => this.GetSelectedAssets().Count > 0;
 

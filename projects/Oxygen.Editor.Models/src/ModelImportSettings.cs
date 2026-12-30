@@ -317,10 +317,8 @@ public sealed record ModelImportSettings
     /// <returns>The record's complete bytes.</returns>
     public byte[] ToBytes()
     {
-        using var stream = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(stream, WriterOptions))
+        var bytes = WriteFile(writer =>
         {
-            writer.WriteStartObject();
             writer.WriteNumber("schema_version", CurrentSchemaVersion);
             writer.WriteString("source", this.Source);
             writer.WritePropertyName("settings");
@@ -342,16 +340,36 @@ public sealed record ModelImportSettings
             WriteNodes(writer, "new_nodes", this.NewNodes);
             WriteNodes(writer, "vanished_nodes", this.VanishedNodes);
             this.SourceFingerprint?.Write(writer);
-            writer.WriteEndObject();
-        }
-
-        stream.WriteByte((byte)'\n');
-        var bytes = stream.ToArray();
+        });
         using var document = JsonDocument.Parse(bytes);
         return Schema.Value.Evaluate(document.RootElement).IsValid
             ? bytes
             : throw new InvalidDataException("The model import record does not match its schema.");
     }
+
+    /// <summary>Writes a record file in the layout records have: indented, with a line feed after the last brace.</summary>
+    /// <param name="writeProperties">Writes the record's properties.</param>
+    /// <returns>The file's bytes.</returns>
+    internal static byte[] WriteFile(Action<Utf8JsonWriter> writeProperties)
+    {
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream, WriterOptions))
+        {
+            writer.WriteStartObject();
+            writeProperties(writer);
+            writer.WriteEndObject();
+        }
+
+        stream.WriteByte((byte)'\n');
+        return stream.ToArray();
+    }
+
+    /// <summary>Gets why a text is not a file reference from the record, by the engine's grammar.</summary>
+    /// <param name="identity">The model's identity.</param>
+    /// <param name="source">The text.</param>
+    /// <returns>The refusal, or <see langword="null"/> when the text is a file reference.</returns>
+    internal static string? WhyNotAReference(AssetPath identity, string source)
+        => AssetPath.TryResolveReference(identity, source, VirtualPathRuleSet.Cooked, out _, out var error) ? null : error.Value.ToMessage();
 
     private static ImmutableArray<ModelPublishedNode> ReadNodes(JsonElement owner, string name)
         => owner.TryGetProperty(name, out var nodes)
@@ -372,10 +390,6 @@ public sealed record ModelImportSettings
 
         writer.WriteEndArray();
     }
-
-    // Why a text is not a file reference from the record, by the engine's grammar; null when it is.
-    private static string? WhyNotAReference(AssetPath identity, string source)
-        => AssetPath.TryResolveReference(identity, source, VirtualPathRuleSet.Cooked, out _, out var error) ? null : error.Value.ToMessage();
 
     private static JsonElement EmptyProvenance()
         => JsonSerializer.SerializeToElement(new { schema_version = SurfaceProvenanceVersion, geometries = Array.Empty<object>() });

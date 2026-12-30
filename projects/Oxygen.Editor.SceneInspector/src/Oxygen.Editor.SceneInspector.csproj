@@ -4,7 +4,7 @@
 
     <PropertyGroup>
         <UseWinUI>true</UseWinUI>
-        <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+        <TargetFramework>$(NetWindowsTarget)</TargetFramework>
 
         <Title>Oxygen Editor Scene Inspector</Title>
         <Description>The Properties panel of a scene: the components of the selected nodes, the scene's environment and the script slots.</Description>
@@ -21,13 +21,13 @@
         <PackageReference Include="CommunityToolkit.WinUI.Extensions" />
         <PackageReference Include="CommunityToolkit.WinUI.Triggers" />
         <PackageReference Include="DryIoc.dll" />
-        <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
         <PackageReference Include="Microsoft.WindowsAppSDK" />
         <PackageReference Include="Microsoft.Windows.SDK.BuildTools" />
         <PackageReference Include="System.Reactive" />
     </ItemGroup>
 
     <ItemGroup>
+        <ProjectReference Include="$(ProjectsRoot)/Controls/Banner/src/Controls.Banner.csproj" />
         <ProjectReference Include="$(ProjectsRoot)/Controls/InPlaceEdit/src/Controls.InPlaceEdit.csproj" />
         <ProjectReference Include="$(ProjectsRoot)/Controls/Menus/src/Controls.Menus.csproj" />
         <ProjectReference Include="$(ProjectsRoot)/Controls/ToolBars/src/Controls.ToolBars.csproj" />

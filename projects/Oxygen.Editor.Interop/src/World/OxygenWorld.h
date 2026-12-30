@@ -217,9 +217,6 @@ value struct PropertyValueEntry {
     OxygenWorld(EngineContext^ context, ICommandFactory^ commandFactory);
 
     // Scene management
-    // Scenes are identified by name on the native engine side; keep
-    // CreateScene(String) as before.
-    void CreateScene(String^ name);
     // Create scene and return a Task that completes when native creation finishes
     System::Threading::Tasks::Task<bool>^ CreateSceneAsync(String^ name);
     // Destroy the currently active scene on the engine thread. This will

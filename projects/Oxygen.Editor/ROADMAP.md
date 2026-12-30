@@ -83,7 +83,6 @@ it leaves this list.
 | [#142]                                    | 🐞  | Bug          | Pasting, duplicating and deleting an asset have no Undo. Ctrl+Z skips them and undoes what came before. A drop with Ctrl held does not copy |
 | [#143]                                    | 🐞  | Bug          | A model that uses a project material of its own mount fails to import, and loses it when the material moves                                 |
 | [Deleting a folder deletes its objects]   | 🐞  | Fault        | The menu says "Remove folder (keep objects)".                                                                                               |
-| [Angular diameter shows the wrong unit]   | 🐞  | Fault        | A directional light shows degrees and says "rad".                                                                                           |
 | [Designs that describe what is gone]      | 🐞  | Fault        | Three designs do not match the code.                                                                                                        |
 | [Scene instances have no recorded checks] | 🔍  | Unproven     | The three lists of checks have no result.                                                                                                   |
 | [Three projects without a README]         | 🐞  | Fault        | LivePreview, Materials and Scenes.                                                                                                          |
@@ -99,19 +98,12 @@ deleted. The code deletes the nodes the folder holds, and its comment says so
 (`SceneExplorerViewModel.ContextActions.cs`, `DeleteEdit`). Undo brings them
 back.
 
-### Angular diameter shows the wrong unit
-
-`DirectionalLightView.xaml:64`. The same field of the atmosphere says "°".
-
 ### Designs that describe what is gone
 
 - [Documents and commands](design/documents/documents-and-commands.md) describes
   `ISceneDocumentCommandService`. `SceneAuthoring` does its work now.
 - [Viewport and tools](design/scenes/viewport-and-tools.md) says that selection,
   picking and gizmos are planned. They are built.
-- [Input authoring](design/asset-editors/input-authoring.md) names the linked
-  action `chord_action` in one place and `linked_action` in another. The schema
-  says `linked_action`.
 - The plan of ED-M10 may list as open what is delivered: IF-1, IF-4, IF-6, IF-8,
   IF-9 and IF-12. Not confirmed; check it when ED-M10 starts.
 
@@ -175,7 +167,6 @@ The interface is in `editor-module-refactor-api.md` beside it.
 [#142]: https://github.com/abdes/DroidNet/issues/142
 [#143]: https://github.com/abdes/DroidNet/issues/143
 [Deleting a folder deletes its objects]: #deleting-a-folder-deletes-its-objects
-[Angular diameter shows the wrong unit]: #angular-diameter-shows-the-wrong-unit
 [Designs that describe what is gone]: #designs-that-describe-what-is-gone
 [Scene instances have no recorded checks]:
   #scene-instances-have-no-recorded-checks

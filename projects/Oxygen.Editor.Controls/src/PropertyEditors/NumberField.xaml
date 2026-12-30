@@ -18,6 +18,7 @@
                     <StackPanel Spacing="2">
                         <local:PropertyCard
                             HorizontalContentAlignment="Stretch"
+                            Description="{TemplateBinding Description}"
                             FontFamily="{TemplateBinding FontFamily}"
                             FontSize="{TemplateBinding FontSize}"
                             FontWeight="{TemplateBinding FontWeight}"
@@ -38,6 +39,8 @@
                                 IsIndeterminate="{TemplateBinding IsMixed}"
                                 LabelPosition="None"
                                 Mask="{TemplateBinding Mask}"
+                                Maximum="{TemplateBinding Maximum}"
+                                Minimum="{TemplateBinding Minimum}"
                                 Prefix="{TemplateBinding Prefix}"
                                 Style="{StaticResource PropertyNumberBoxStyle}"
                                 Tag="{TemplateBinding Tag}"

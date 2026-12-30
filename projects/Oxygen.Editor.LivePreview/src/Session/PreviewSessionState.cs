@@ -7,7 +7,7 @@ namespace Oxygen.Editor.LivePreview.Session;
 /// <summary>Where the preview of the open project stands.</summary>
 public enum PreviewSessionState
 {
-    /// <summary>The session has not started.</summary>
+    /// <summary>The session has not started, or its start was called off.</summary>
     NotStarted,
 
     /// <summary>The engine is starting or the project's content is being mounted.</summary>

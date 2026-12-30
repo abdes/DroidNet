@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>$(NetWindowsTarget)</TargetFramework>
+
+        <Title>Oxygen Editor Runtime Testing</Title>
+        <Description>Test kit of the Runtime: an engine in memory that answers commands, for the tests of the parts that send them.</Description>
+        <PackageTags>oxygen;editor;runtime;testing</PackageTags>
+        <PackageReleaseNotes>Initial version.</PackageReleaseNotes>
+        <RootNamespace>Oxygen.Editor.Runtime.Testing</RootNamespace>
+        <AssemblyName>$(MSBuildProjectName)</AssemblyName>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="$(ProjectsRoot)\Oxygen.Editor.Runtime\src\Oxygen.Editor.Runtime.csproj" />
+    </ItemGroup>
+
+</Project>

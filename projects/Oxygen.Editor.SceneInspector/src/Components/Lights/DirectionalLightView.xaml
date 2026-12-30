@@ -7,7 +7,8 @@
     xmlns:editorcontrols="using:Oxygen.Editor.Controls"
     xmlns:lights="using:Oxygen.Editor.SceneInspector.Components.Lights"
     xmlns:local="using:Oxygen.Editor.SceneInspector"
-    xmlns:ui="using:CommunityToolkit.WinUI">
+    xmlns:ui="using:CommunityToolkit.WinUI"
+    xmlns:world="using:Oxygen.Editor.World">
     <UserControl.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
@@ -46,9 +47,9 @@
                 NumberValue="{x:Bind ViewModel.IntensityLux, Mode=TwoWay}"
                 OverrideActions="{x:Bind ViewModel.IntensityLuxOverride}"
                 OverrideState="{x:Bind ViewModel.IntensityLuxOverride.State, Mode=OneWay}"
+                PropertyUnit="{x:Bind world:SceneUnits.Lux}"
                 ResetCommand="{x:Bind ViewModel.IntensityLuxOverride.ResetCommand}"
-                Tag="IntensityLux"
-                Unit="lux" />
+                Tag="IntensityLux" />
             <editorcontrols:NumberField
                 EditSessionCompleted="NumberEditCompleted"
                 EditSessionStarted="NumberEditStarted"
@@ -59,9 +60,9 @@
                 NumberValue="{x:Bind ViewModel.AngularDiameterDegrees, Mode=TwoWay}"
                 OverrideActions="{x:Bind ViewModel.AngularSizeRadiansOverride}"
                 OverrideState="{x:Bind ViewModel.AngularSizeRadiansOverride.State, Mode=OneWay}"
+                PropertyUnit="{x:Bind world:SceneUnits.Degree}"
                 ResetCommand="{x:Bind ViewModel.AngularSizeRadiansOverride.ResetCommand}"
-                Tag="AngularSizeRadians"
-                Unit="rad" />
+                Tag="AngularSizeRadians" />
             <editorcontrols:NumberField
                 EditSessionCompleted="NumberEditCompleted"
                 EditSessionStarted="NumberEditStarted"
@@ -72,9 +73,9 @@
                 NumberValue="{x:Bind ViewModel.SunAzimuth, Mode=TwoWay}"
                 OverrideActions="{x:Bind ViewModel.SunDirectionOverride}"
                 OverrideState="{x:Bind ViewModel.SunDirectionOverride.State, Mode=OneWay}"
+                PropertyUnit="{x:Bind world:SceneUnits.Degree}"
                 ResetCommand="{x:Bind ViewModel.SunDirectionOverride.ResetCommand}"
-                Tag="SunAzimuth"
-                Unit="°" />
+                Tag="SunAzimuth" />
             <editorcontrols:NumberField
                 EditSessionCompleted="NumberEditCompleted"
                 EditSessionStarted="NumberEditStarted"
@@ -85,9 +86,9 @@
                 NumberValue="{x:Bind ViewModel.SunElevation, Mode=TwoWay}"
                 OverrideActions="{x:Bind ViewModel.SunDirectionOverride}"
                 OverrideState="{x:Bind ViewModel.SunDirectionOverride.State, Mode=OneWay}"
+                PropertyUnit="{x:Bind world:SceneUnits.Degree}"
                 ResetCommand="{x:Bind ViewModel.SunDirectionOverride.ResetCommand}"
-                Tag="SunElevation"
-                Unit="°" />
+                Tag="SunElevation" />
             <editorcontrols:PropertyCard
                 OverrideActions="{x:Bind ViewModel.AtmosphereSlotOverride}"
                 OverrideState="{x:Bind ViewModel.AtmosphereSlotOverride.State, Mode=OneWay}"
@@ -143,9 +144,9 @@
                 NumberValue="{x:Bind ViewModel.ExposureCompensation, Mode=TwoWay}"
                 OverrideActions="{x:Bind ViewModel.ExposureCompensationOverride}"
                 OverrideState="{x:Bind ViewModel.ExposureCompensationOverride.State, Mode=OneWay}"
+                PropertyUnit="{x:Bind world:SceneUnits.ExposureValue}"
                 ResetCommand="{x:Bind ViewModel.ExposureCompensationOverride.ResetCommand}"
-                Tag="ExposureCompensation"
-                Unit="EV" />
+                Tag="ExposureCompensation" />
             <lights:DirectionalLightShadowsView ViewModel="{x:Bind ViewModel, Mode=OneWay}" />
         </editorcontrols:PropertiesExpander.Items>
     </editorcontrols:PropertiesExpander>

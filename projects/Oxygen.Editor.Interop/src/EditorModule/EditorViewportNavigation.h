@@ -34,8 +34,9 @@ namespace oxygen::interop::module {
   public:
     EditorViewportNavigation();
 
+    //! Adds the keys and buttons of the navigation. Call this once.
     auto InitializeBindings(oxygen::engine::InputSystem& input_system) noexcept
-      -> bool;
+      -> void;
 
     auto Apply(oxygen::scene::SceneNode camera_node,
       const oxygen::input::InputSnapshot& input_snapshot,

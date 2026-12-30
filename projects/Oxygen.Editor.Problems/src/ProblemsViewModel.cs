@@ -3,29 +3,28 @@
 // SPDX-License-Identifier: MIT
 
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DroidNet.Routing;
-using Oxygen.Editor.ContentPipeline.Cooking;
-using Oxygen.Editor.LivePreview.Play;
+using Oxygen.Editor.Controls.Feedback;
+using Oxygen.Editor.Problems.Rows;
 using Oxygen.Editor.Projects;
 using Oxygen.Editor.Scripting;
-using Oxygen.Editor.Shell.Desktop;
-using Oxygen.Editor.Shell.Windows;
 using Oxygen.Managed.Assets.Diagnostics;
-using Oxygen.Managed.Core;
 
 namespace Oxygen.Editor.Problems;
 
 /// <summary>
-/// The Problems panel: the problems of every asset family of the project (script analysis, input sources) and of the
-/// running scene, grouped by file, with the full diagnostic of the selected one.
+/// The Problems panel: the problems of every asset family of the project and of the running scene, one row for each cause,
+/// the most serious first.
 /// </summary>
 /// <remarks>
 /// Problems update as files are saved, without taking focus; the tab title carries the error and warning counts. A
 /// family's problem clears when its file is fixed or deleted; a runtime problem clears when the next session starts.
-/// Each source raises its changes on the UI thread, where the panel subscribes.
+/// Each source raises its changes on the UI thread, where the panel subscribes. What a row says and does is the row's
+/// (<see cref="ProblemRow"/>); the panel decides which rows show.
 /// </remarks>
 [RetainedViewModel]
 public sealed partial class ProblemsViewModel : ObservableObject, IDisposable
@@ -33,63 +32,61 @@ public sealed partial class ProblemsViewModel : ObservableObject, IDisposable
     /// <summary>The panel name without counts.</summary>
     public const string BaseTitle = "Problems";
 
-    /// <summary>The group name of problems that have no file, such as the running scene's.</summary>
-    public const string PlaySessionGroup = "Play session";
-
     private readonly IReadOnlyList<IAssetProblemSource> sources;
-    private readonly ICodeEditorService codeEditor;
+    private readonly ProblemRows rows;
     private readonly IProjectSession session;
     private readonly IScripts? scripts;
-    private readonly IRuntimeProblemSource? runtime;
-    private readonly IRuntimeProblemNodes nodes;
-    private readonly ICookIssueReveal cookIssues;
-    private readonly RetargetServices retarget;
 
     /// <summary>Initializes a new instance of the <see cref="ProblemsViewModel"/> class.</summary>
     /// <param name="sources">The session's problem sources: the family facts, and the running scene's problems.</param>
-    /// <param name="codeEditor">The code editor that opens a problem's location.</param>
-    /// <param name="session">The project session the panel lives in, for project-relative file names.</param>
-    /// <param name="nodes">What shows the node a runtime problem names.</param>
-    /// <param name="cookIssues">What shows the node or property a cook's problem names.</param>
-    /// <param name="retarget">What Retarget offers the assets from and rewrites a reference through.</param>
-    public ProblemsViewModel(IAssetProblemSources sources, ICodeEditorService codeEditor, IProjectSession session, IRuntimeProblemNodes nodes, ICookIssueReveal cookIssues, RetargetServices retarget)
+    /// <param name="rows">The rows of the problems.</param>
+    /// <param name="outcome">What the rows' last action did.</param>
+    /// <param name="session">The project session the panel lives in.</param>
+    public ProblemsViewModel(IAssetProblemSources sources, ProblemRows rows, ProblemOutcome outcome, IProjectSession session)
     {
         ArgumentNullException.ThrowIfNull(sources);
-        ArgumentNullException.ThrowIfNull(nodes);
-        ArgumentNullException.ThrowIfNull(retarget);
-        this.nodes = nodes;
-        this.cookIssues = cookIssues;
-        this.retarget = retarget;
+        ArgumentNullException.ThrowIfNull(rows);
+        ArgumentNullException.ThrowIfNull(outcome);
+        ArgumentNullException.ThrowIfNull(session);
         this.sources = sources.Sources;
-        this.codeEditor = codeEditor;
+        this.rows = rows;
+        this.Outcome = outcome;
         this.session = session;
         this.scripts = this.sources.OfType<IScripts>().FirstOrDefault();
-        this.runtime = this.sources.OfType<IRuntimeProblemSource>().FirstOrDefault();
         foreach (var source in this.sources)
         {
             source.ProblemsChanged += this.OnProblemsChanged;
         }
 
-        this.Rebuild();
+        this.Refresh();
     }
 
-    /// <summary>Gets the files with problems, sorted by path.</summary>
-    public ObservableCollection<ProblemFileGroup> Groups { get; } = [];
+    /// <summary>Gets the rows the filters let through.</summary>
+    public ObservableCollection<ProblemRow> Rows { get; } = [];
 
-    /// <summary>Gets or sets the selected problem.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasSelection), nameof(CanSelectNode), nameof(CanRetarget))]
-    [NotifyCanExecuteChangedFor(nameof(OpenSelectedCommand), nameof(SelectNodeCommand))]
-    public partial ProblemEntry? Selected { get; set; }
+    /// <summary>Gets what the rows' last action did.</summary>
+    public ProblemOutcome Outcome { get; }
 
-    /// <summary>Gets the number of errors.</summary>
+    /// <summary>Gets the row another part last asked to see, which the view brings into view; null when it is gone.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Title), nameof(IsEmpty))]
+    public partial ProblemRow? Requested { get; private set; }
+
+    /// <summary>Gets or sets a value indicating whether errors are listed.</summary>
+    [ObservableProperty]
+    public partial bool ShowsErrors { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether warnings are listed.</summary>
+    [ObservableProperty]
+    public partial bool ShowsWarnings { get; set; } = true;
+
+    /// <summary>Gets the number of causes that are errors, whatever the filters let through.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Title), nameof(ErrorsLabel), nameof(HasErrors))]
     public partial int ErrorCount { get; private set; }
 
-    /// <summary>Gets the number of warnings.</summary>
+    /// <summary>Gets the number of causes that are warnings, whatever the filters let through.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Title), nameof(IsEmpty))]
+    [NotifyPropertyChangedFor(nameof(Title), nameof(WarningsLabel), nameof(HasWarnings))]
     public partial int WarningCount { get; private set; }
 
     /// <summary>Gets a value indicating whether every script is being checked again.</summary>
@@ -97,39 +94,40 @@ public sealed partial class ProblemsViewModel : ObservableObject, IDisposable
     [NotifyCanExecuteChangedFor(nameof(CheckScriptsCommand))]
     public partial bool IsChecking { get; private set; }
 
-    /// <summary>Gets the tab title: <c>Problems</c> with its error and warning counts.</summary>
-    public string Title => FormatTitle(this.ErrorCount, this.WarningCount);
-
-    /// <summary>Gets a value indicating whether there is nothing to show.</summary>
-    public bool IsEmpty => this.Groups.Count == 0;
-
     /// <summary>Gets the file whose problems alone are listed, or <see langword="null"/> when every file's are.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsFiltered), nameof(FilterText), nameof(EmptyText))]
     [NotifyCanExecuteChangedFor(nameof(ShowAllCommand))]
     public partial string? FileFilter { get; private set; }
 
+    /// <summary>Gets the tab title: <c>Problems</c> with its error and warning counts.</summary>
+    public string Title => FormatTitle(this.ErrorCount, this.WarningCount);
+
+    /// <summary>Gets what the errors' filter says, such as "3 errors".</summary>
+    public string ErrorsLabel => CountOf(this.ErrorCount, "error");
+
+    /// <summary>Gets what the warnings' filter says, such as "1 warning".</summary>
+    public string WarningsLabel => CountOf(this.WarningCount, "warning");
+
+    /// <summary>Gets a value indicating whether there are errors, when their filter shows.</summary>
+    public bool HasErrors => this.ErrorCount != 0;
+
+    /// <summary>Gets a value indicating whether there are warnings, when their filter shows.</summary>
+    public bool HasWarnings => this.WarningCount != 0;
+
+    /// <summary>Gets a value indicating whether no row is listed.</summary>
+    public bool IsEmpty => this.Rows.Count == 0;
+
     /// <summary>Gets a value indicating whether only one file's problems are listed.</summary>
     public bool IsFiltered => this.FileFilter is not null;
 
     /// <summary>Gets what the panel says when it lists nothing.</summary>
-    public string EmptyText => this.FileFilter is { } file ? $"No problems in {Path.GetFileName(file)}" : "No problems in your scripts and input files";
+    public string EmptyText => this.FileFilter is { } file ? $"No problems in {Path.GetFileName(file)}"
+        : this.rows.All.Count == 0 ? "No problems"
+        : "The filters hide every problem";
 
-    /// <summary>Gets what the filter says, such as "Only Car.glb".</summary>
+    /// <summary>Gets what the file filter says, such as "Only Car.glb".</summary>
     public string FilterText => this.FileFilter is { } file ? $"Only {Path.GetFileName(file)}" : string.Empty;
-
-    /// <summary>Gets a value indicating whether a problem is selected.</summary>
-    public bool HasSelection => this.Selected is not null;
-
-    /// <summary>
-    /// Gets a value indicating whether the selected problem names a node: of the scene that played, or of a cooked scene.
-    /// </summary>
-    public bool CanSelectNode => this.Selected?.Problem switch
-    {
-        RuntimeScriptProblem { SlotNode: not null } problem => this.runtime?.NodeOf(problem) is not null,
-        CookProblem problem => problem.Issue.SuggestedAction?.Payload.ContainsKey("NodeId") == true,
-        _ => false,
-    };
 
     /// <summary>Formats the tab title.</summary>
     /// <param name="errors">The number of errors.</param>
@@ -151,50 +149,54 @@ public sealed partial class ProblemsViewModel : ObservableObject, IDisposable
         return title;
     }
 
-    /// <inheritdoc />
-    public void Dispose()
-    {
-        this.EndRetarget();
-        foreach (var source in this.sources)
-        {
-            source.ProblemsChanged -= this.OnProblemsChanged;
-        }
-    }
-
-    /// <summary>Opens a problem's location in the code editor.</summary>
-    /// <param name="entry">The problem.</param>
-    /// <returns>A task that completes when the editor was asked to open the file.</returns>
-    [RelayCommand]
-    public async Task OpenAsync(ProblemEntry? entry)
-    {
-        if (entry is not null && HasSourceFile(entry))
-        {
-            _ = await this.codeEditor.OpenAsync(entry.Problem.File!, entry.Problem.Line, entry.Problem.Column).ConfigureAwait(true);
-        }
-    }
-
     /// <summary>Lists only the problems of one file, until <see cref="ShowAllCommand"/> lists them all again.</summary>
     /// <param name="file">The file's full path, as its problems name it.</param>
     public void ShowOnly(string file)
     {
         ArgumentException.ThrowIfNullOrEmpty(file);
         this.FileFilter = file;
-        this.Rebuild();
+        this.ShowRows();
     }
 
-    /// <summary>Selects a problem, when Problems lists it.</summary>
+    /// <summary>Shows and expands the row of a problem, listing it when a filter hides it.</summary>
     /// <param name="problem">The problem.</param>
-    /// <returns>Whether the problem was found and selected.</returns>
-    public bool Select(AssetProblem problem)
+    /// <returns>Whether the panel knows the problem.</returns>
+    public bool Request(AssetProblem problem)
     {
         ArgumentNullException.ThrowIfNull(problem);
-        this.Selected = this.Groups.SelectMany(static group => group.Entries).FirstOrDefault(entry => entry.Problem == problem) ?? this.Selected;
-        return this.Selected?.Problem == problem;
+        if (this.rows.All.FirstOrDefault(row => row.Problems.Contains(problem)) is not { } found)
+        {
+            return false;
+        }
+
+        if (!this.Rows.Contains(found))
+        {
+            this.ShowAll();
+        }
+
+        found.IsExpanded = found.Details is not null;
+        // Asking again for the same row brings it into view again.
+        this.Requested = null;
+        this.Requested = found;
+        return true;
     }
 
-    // A runtime problem whose spans name no project file has nothing to open.
-    // A cook's problem names a scene file, which is not code: Select node leads to it instead.
-    private static bool HasSourceFile(ProblemEntry entry) => entry.Problem is not CookProblem && entry.Problem.File is { } file && Path.IsPathFullyQualified(file);
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        foreach (var source in this.sources)
+        {
+            source.ProblemsChanged -= this.OnProblemsChanged;
+        }
+
+        foreach (var row in this.rows.All)
+        {
+            row.PropertyChanged -= this.OnRowChanged;
+        }
+    }
+
+    private static string CountOf(int count, string noun)
+        => string.Create(CultureInfo.CurrentCulture, $"{count} {noun}{(count == 1 ? string.Empty : "s")}");
 
     private bool CanCheckScripts() => !this.IsChecking && this.scripts is not null;
 
@@ -212,67 +214,88 @@ public sealed partial class ProblemsViewModel : ObservableObject, IDisposable
         }
     }
 
-    private bool CanOpenSelected() => this.Selected is { } entry && HasSourceFile(entry);
-
-    [RelayCommand(CanExecute = nameof(CanSelectNode))]
-    private async Task SelectNodeAsync()
-    {
-        switch (this.Selected?.Problem)
-        {
-            case RuntimeScriptProblem problem:
-                _ = await this.nodes.SelectAsync(problem).ConfigureAwait(true);
-                break;
-            case CookProblem problem:
-                _ = await this.cookIssues.RevealAsync(problem.Issue).ConfigureAwait(true);
-                break;
-        }
-    }
-
-    [RelayCommand(CanExecute = nameof(CanOpenSelected))]
-    private Task OpenSelectedAsync() => this.OpenAsync(this.Selected);
-
     private bool CanShowAll() => this.IsFiltered;
 
     [RelayCommand(CanExecute = nameof(CanShowAll))]
     private void ShowAll()
     {
         this.FileFilter = null;
-        this.Rebuild();
+        this.ShowsErrors = true;
+        this.ShowsWarnings = true;
+        this.ShowRows();
     }
 
-    private void OnProblemsChanged(object? sender, EventArgs args) => this.Rebuild();
+    partial void OnShowsErrorsChanged(bool value) => this.ShowRows();
 
-    private void Rebuild()
+    partial void OnShowsWarningsChanged(bool value) => this.ShowRows();
+
+    private void OnProblemsChanged(object? sender, EventArgs args) => this.Refresh();
+
+    // A row that finished a repair may have no problem left.
+    private void OnRowChanged(object? sender, PropertyChangedEventArgs args)
     {
-        var selected = this.Selected?.Problem;
-        var root = this.session.Context.ProjectRoot;
-        var all = this.sources
-            .SelectMany(static source => source.Problems)
-            .GroupBy(static problem => problem.File ?? string.Empty, StringComparer.OrdinalIgnoreCase)
-            .Select(file =>
-            {
-                var displayPath = file.Key.Length == 0 ? PlaySessionGroup
-                    : Path.IsPathFullyQualified(file.Key) && FileSystemPath.From(file.Key) is var path && path.IsSameOrInside(root) ? path.GetPathBelow(root)
-                    : file.Key;
-                var entries = file.OrderBy(static problem => problem.Line ?? 0).ThenBy(static problem => problem.Column ?? 0).Select(static problem => new ProblemEntry(problem));
-                return new ProblemFileGroup(file.Key, displayPath, [.. entries]);
-            })
-            .OrderBy(static group => group.DisplayPath, StringComparer.OrdinalIgnoreCase)
-            .ToList();
-
-        // The tab counts every problem; the list shows the filtered file's.
-        var groups = this.FileFilter is { } filter
-            ? all.FindAll(group => string.Equals(group.SourcePath, filter, StringComparison.OrdinalIgnoreCase))
-            : all;
-        this.Groups.Clear();
-        foreach (var group in groups)
+        if (sender is ProblemRow { IsBusy: false, Problems.Count: 0 })
         {
-            this.Groups.Add(group);
+            this.Refresh();
+        }
+    }
+
+    private void Refresh()
+    {
+        var before = this.rows.All;
+        this.rows.Update(this.sources.SelectMany(static source => source.Problems));
+        foreach (var gone in before.Except(this.rows.All))
+        {
+            gone.PropertyChanged -= this.OnRowChanged;
         }
 
-        this.Selected = selected is null ? null : groups.SelectMany(static group => group.Entries).FirstOrDefault(entry => entry.Problem == selected);
-        this.ErrorCount = all.Sum(static group => group.Entries.Count(static entry => entry.IsError));
-        this.WarningCount = all.Sum(static group => group.Entries.Count(static entry => entry.IsWarning));
+        foreach (var added in this.rows.All.Except(before))
+        {
+            added.PropertyChanged += this.OnRowChanged;
+        }
+
+        this.ErrorCount = this.rows.All.Count(static row => row.Severity == FindingSeverity.Error);
+        this.WarningCount = this.rows.All.Count(static row => row.Severity == FindingSeverity.Warning);
+        this.ShowRows();
+    }
+
+    private bool IsShown(ProblemRow row)
+        => row.Severity switch
+        {
+            FindingSeverity.Error => this.ShowsErrors,
+            FindingSeverity.Warning => this.ShowsWarnings,
+            _ => true,
+        }
+        && (this.FileFilter is not { } file || row.Problems.Any(problem => string.Equals(problem.File, file, StringComparison.OrdinalIgnoreCase)));
+
+    // Changes only what differs, so that the rows that stay keep their focus and place.
+    private void ShowRows()
+    {
+        var shown = this.rows.All.Where(this.IsShown).ToList();
+        foreach (var hidden in this.Rows.Except(shown).ToList())
+        {
+            _ = this.Rows.Remove(hidden);
+        }
+
+        for (var index = 0; index < shown.Count; index++)
+        {
+            var current = this.Rows.IndexOf(shown[index]);
+            if (current < 0)
+            {
+                this.Rows.Insert(index, shown[index]);
+            }
+            else if (current != index)
+            {
+                this.Rows.Move(current, index);
+            }
+        }
+
+        if (this.Requested is { } requested && !this.Rows.Contains(requested))
+        {
+            this.Requested = null;
+        }
+
         this.OnPropertyChanged(nameof(this.IsEmpty));
+        this.OnPropertyChanged(nameof(this.EmptyText));
     }
 }

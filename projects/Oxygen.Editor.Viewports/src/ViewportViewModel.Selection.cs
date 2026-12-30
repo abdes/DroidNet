@@ -9,10 +9,7 @@ using Oxygen.Managed.Core.Diagnostics;
 
 namespace Oxygen.Editor.Viewports;
 
-/// <summary>
-/// Selecting in the pane: picking the nodes under a click, double-click or marquee, and framing the
-/// selection or the whole scene with the pane's editor camera.
-/// </summary>
+/// <content>Picks nodes under a click or marquee, and frames the selection or the whole scene.</content>
 public partial class ViewportViewModel
 {
     private static readonly TimeSpan NoticeDuration = TimeSpan.FromSeconds(3);
@@ -115,7 +112,7 @@ public partial class ViewportViewModel
                 : result.Hits.Select(static hit => hit.Node)).Distinct().ToList();
             IReadOnlyList<NodeReference> picked = nodes.Count == 0
                 ? []
-                : isMarquee ? [.. nodes.Skip(1), nodes[0]] : [nodes[0]];
+                : isMarquee ? (NodeReference[])[.. nodes.Skip(1), nodes[0]] : (NodeReference[])[nodes[0]];
             return new ViewportSelection(picked, mode);
         });
 
@@ -126,7 +123,7 @@ public partial class ViewportViewModel
     /// <returns>A task that completes when the pick has been applied or dropped.</returns>
     internal Task PickExactAsync(RuntimePickRect rect)
         => this.PickCoreAsync(rect, static result => new ViewportSelection(
-            result.Hits.Count == 0 ? [] : [result.Hits[0].Node],
+            result.Hits.Count == 0 ? [] : (NodeReference[])[result.Hits[0].Node],
             ViewportSelectionMode.Replace));
 
     /// <summary>Clears the selection (Escape with nothing in progress); a pick still in flight is dropped.</summary>
@@ -146,7 +143,7 @@ public partial class ViewportViewModel
     private async Task PickCoreAsync(RuntimePickRect rect, Func<RuntimePickResult, ViewportSelection> select)
     {
         var viewId = this.AssignedViewId;
-        if (!viewId.IsValid || this.SelectionPicked is null)
+        if (!viewId.IsValid || this.SelectionPicked is not { } picked)
         {
             return;
         }
@@ -174,7 +171,7 @@ public partial class ViewportViewModel
             return;
         }
 
-        this.SelectionPicked?.Invoke(select(result));
+        picked(select(result));
     }
 
     private void ShowNotice(string notice)
@@ -207,11 +204,8 @@ public partial class ViewportViewModel
 
     private void CancelNotice()
     {
-        if (this.noticeDelay is { } delay)
-        {
-            this.noticeDelay = null;
-            delay.Cancel();
-            delay.Dispose();
-        }
+        this.noticeDelay?.Cancel();
+        this.noticeDelay?.Dispose();
+        this.noticeDelay = null;
     }
 }

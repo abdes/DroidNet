@@ -129,5 +129,8 @@ public class DependencyInjectionExtensionsTests
 
         public Task<TWindow> CreateDecoratedWindow<TWindow>(WindowCategory category)
             where TWindow : Microsoft.UI.Xaml.Window => Task.FromResult<TWindow>(null!);
+
+        public Task<TWindow> CreateOwnedWindow<TWindow>(WindowCategory category, Microsoft.UI.WindowId owner)
+            where TWindow : Microsoft.UI.Xaml.Window => Task.FromResult<TWindow>(null!);
     }
 }

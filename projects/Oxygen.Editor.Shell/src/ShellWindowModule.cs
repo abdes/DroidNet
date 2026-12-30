@@ -13,6 +13,7 @@ using Oxygen.Editor.Shell.Contributions;
 using Oxygen.Editor.Shell.Desktop;
 using Oxygen.Editor.Shell.Documents;
 using Oxygen.Editor.Shell.Layout;
+using Oxygen.Editor.Shell.Palette;
 using Oxygen.Editor.Shell.Windows;
 using Oxygen.Managed.Core.Diagnostics;
 
@@ -38,17 +39,19 @@ public sealed class ShellWindowModule(IReadOnlyList<IFeatureModule> features) : 
     ///     The area follows the window's tabs, the editors shown here get the window's services, and the window's
     ///     documents and its scope take part in its close.
     /// </remarks>
-    public IReadOnlyList<Type> Activation { get; } = [.. DocumentWindowCore, typeof(IPlacementService)];
+    public IReadOnlyList<Type> Activation { get; } = (Type[])[.. DocumentWindowCore, typeof(IPlacementService)];
 
     /// <summary>
     ///     Gets the services of every window that shows documents that are created with the window: its document area and
-    ///     its view model, which lend the editors the window's services, and its parts of the window's close.
+    ///     its view model, which lend the editors the window's services, its command palette, and its parts of the
+    ///     window's close.
     /// </summary>
     internal static IReadOnlyList<Type> DocumentWindowCore { get; } =
-    [
+    (Type[])[
         typeof(IDocumentArea),
         typeof(DocumentWindowAttachments),
         typeof(DocumentAreaViewModel),
+        typeof(PaletteViewModel),
         typeof(WindowDocumentsClose),
         typeof(WindowScopeClose),
     ];
@@ -91,10 +94,11 @@ public sealed class ShellWindowModule(IReadOnlyList<IFeatureModule> features) : 
         scope.Register<DocumentAreaViewModel>(Reuse.Singleton);
         scope.RegisterDelegate(
             _ => new ContributionRegistry(
-                [.. features.SelectMany(static feature => feature.Panels)],
-                [.. features.SelectMany(static feature => feature.Commands)]),
+                (PanelDescriptor[])[.. features.SelectMany(static feature => feature.Panels)],
+                (CommandDescriptor[])[.. features.SelectMany(static feature => feature.Commands)]),
             Reuse.Singleton);
         scope.Register<ICommandService, CommandService>(Reuse.Singleton);
+        scope.Register<PaletteViewModel>(Reuse.Singleton);
         scope.Register<WindowDocumentsClose>(Reuse.Singleton);
         scope.Register<WindowScopeClose>(Reuse.Singleton);
     }

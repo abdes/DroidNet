@@ -35,7 +35,8 @@ remains in the project and content-pipeline contracts.
   `ISettingsService<IEngineStartupSettings>` from DroidNet hosting.
 - `IEngineService` exposes `TargetFps : uint` (0 = no cap),
   `MaxTargetFps : uint`, `EngineLoggingVerbosity : int`, `SetVSyncEnabled(bool)`
-  and `SetAlwaysRenderPanes(bool)` (valid in `Ready`/`Running`).
+  and `SetAlwaysRenderPanes(bool)`. The setters are valid in `Running`; the
+  verbosity is valid in `Ready` too.
 - `Scene` / `SceneNode` / components and `Scene.Environment` store authored
   values.
 - Workspace / docking layout is persisted by existing editor data services and

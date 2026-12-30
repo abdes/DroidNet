@@ -8,7 +8,7 @@ using Oxygen.Managed.Core.Diagnostics;
 
 namespace Oxygen.Editor.Runtime.Engine;
 
-/// <summary>Observes loop completion without taking over native cleanup ownership.</summary>
+/// <content>Detects the end of a run and publishes the state changes in order.</content>
 public sealed partial class EngineService
 {
     private readonly ConcurrentQueue<EngineStateChangedEventArgs> stateChanges = new();
@@ -29,27 +29,30 @@ public sealed partial class EngineService
         }
     }
 
+    // An engine that ends without an exception has stopped in order, as when another program tells it to quit. The preview is gone, but
+    // nothing has failed.
     private static OperationResult CreateLoopFailure(EngineRun run, LoopCompletion completion)
     {
         var exception = completion.Exception;
-        var message = exception?.Message ?? "The engine loop exited without a shutdown request.";
+        var severity = exception is null ? DiagnosticSeverity.Warning : DiagnosticSeverity.Error;
+        var message = exception?.Message ?? "The engine has stopped, and the editor had not asked for it.";
         return new OperationResult
         {
             OperationId = run.Id,
             OperationKind = RuntimeOperationKinds.Loop,
             Status = OperationStatus.Failed,
-            Severity = DiagnosticSeverity.Error,
-            Title = "Engine preview stopped unexpectedly",
+            Severity = severity,
+            Title = exception is null ? "Engine stopped" : "Engine preview stopped unexpectedly",
             Message = message,
             StartedAt = run.StartedAt,
             CompletedAt = completion.CompletedAt,
             Diagnostics =
-            [
+            (DiagnosticRecord[])[
                 new DiagnosticRecord
                 {
                     OperationId = run.Id,
                     Domain = FailureDomain.RuntimeExecution,
-                    Severity = DiagnosticSeverity.Error,
+                    Severity = severity,
                     Code = exception is null ? RuntimeDiagnosticCodes.LoopExited : RuntimeDiagnosticCodes.LoopFaulted,
                     Message = message,
                     TechnicalMessage = exception?.ToString(),
@@ -145,7 +148,7 @@ public sealed partial class EngineService
             }
             else
             {
-                this.LogLoopTerminated(change.RunId, result.Message, change.Exception);
+                this.LogLoopEnded(change.RunId, result, change.Exception);
             }
 
             this.NotifySubscriber(() => this.operationResults.Publish(result));

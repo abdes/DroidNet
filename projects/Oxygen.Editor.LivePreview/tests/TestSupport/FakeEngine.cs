@@ -4,6 +4,7 @@
 
 using Microsoft.UI.Xaml.Controls;
 using Oxygen.Editor.Runtime.Engine;
+using Oxygen.Editor.Runtime.RemoteControl;
 using Oxygen.Editor.World;
 using Oxygen.Managed.Core;
 using Oxygen.Managed.Core.Diagnostics;
@@ -18,6 +19,7 @@ namespace Oxygen.Editor.LivePreview.Tests.TestSupport;
 internal sealed class FakeEngine(EngineServiceState state = EngineServiceState.Running) : IEngineService
 {
     private EngineServiceState state = state;
+    private CancellationTokenSource? starting;
 
     /// <inheritdoc/>
     public event EventHandler<EngineStateChangedEventArgs>? StateChanged;
@@ -47,8 +49,14 @@ internal sealed class FakeEngine(EngineServiceState state = EngineServiceState.R
     /// <summary>Gets or sets the failure of the next start, if any.</summary>
     public Exception? StartFailure { get; set; }
 
+    /// <summary>Gets or sets what a start waits for, if anything; a shutdown meanwhile calls the start off.</summary>
+    public Task? StartGate { get; set; }
+
     /// <summary>Gets how many times the engine was started.</summary>
     public int Starts { get; private set; }
+
+    /// <summary>Gets how many times the engine was shut down.</summary>
+    public int Shutdowns { get; private set; }
 
     /// <summary>Gets every set of cooked roots the engine was given, in order.</summary>
     public List<IReadOnlyList<RuntimeCookedRoot>> MountedRoots { get; } = [];
@@ -108,6 +116,9 @@ internal sealed class FakeEngine(EngineServiceState state = EngineServiceState.R
 
     /// <inheritdoc/>
     public IRuntimeInputCommands InputCommands => throw new NotSupportedException("LivePreview sends no input.");
+
+    /// <inheritdoc/>
+    public IEngineCommands Commands { get; set; } = new EngineCommands();
 
     /// <summary>Moves the engine to a state and raises <see cref="StateChanged"/>, as the engine service does.</summary>
     /// <param name="next">The new state.</param>
@@ -191,29 +202,52 @@ internal sealed class FakeEngine(EngineServiceState state = EngineServiceState.R
     }
 
     /// <inheritdoc/>
-    public ValueTask StartAsync()
+    public async ValueTask StartAsync()
     {
         ++this.Starts;
+        if (this.StartGate is { } gate)
+        {
+            this.ChangeState(EngineServiceState.Starting);
+            using var cancellation = new CancellationTokenSource();
+            this.starting = cancellation;
+            try
+            {
+                await gate.WaitAsync(cancellation.Token).ConfigureAwait(true);
+            }
+            finally
+            {
+                this.starting = null;
+            }
+        }
+
         if (this.StartFailure is { } failure)
         {
             this.StartFailure = null;
             this.ChangeState(EngineServiceState.Faulted);
-            return ValueTask.FromException(failure);
+            throw failure;
         }
 
         this.ChangeState(EngineServiceState.Running);
-        return ValueTask.CompletedTask;
     }
 
     /// <inheritdoc/>
-    public ValueTask ShutdownAsync()
+    public async ValueTask ShutdownAsync()
     {
+        ++this.Shutdowns;
+        if (this.starting is { } cancellation)
+        {
+            await cancellation.CancelAsync().ConfigureAwait(true);
+        }
+
         this.ChangeState(EngineServiceState.NoEngine);
-        return ValueTask.CompletedTask;
     }
 
     /// <inheritdoc/>
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    public ValueTask DisposeAsync()
+    {
+        this.starting?.Dispose();
+        return ValueTask.CompletedTask;
+    }
 
     /// <inheritdoc/>
     public ValueTask<IViewportSurfaceLease> AttachViewportAsync(ViewportSurfaceRequest request, SwapChainPanel panel, CancellationToken cancellationToken = default) => throw Viewports();
@@ -285,9 +319,9 @@ internal sealed class FakeEngine(EngineServiceState state = EngineServiceState.R
 
     private void RequireLive()
     {
-        if (this.state is not (EngineServiceState.Ready or EngineServiceState.Running))
+        if (this.state is not EngineServiceState.Running)
         {
-            throw new InvalidOperationException("The engine takes settings only while it is ready or running.");
+            throw new InvalidOperationException("The engine takes settings only while it runs.");
         }
     }
 }

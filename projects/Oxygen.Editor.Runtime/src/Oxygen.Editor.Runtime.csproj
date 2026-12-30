@@ -4,14 +4,13 @@
     <PropertyGroup>
         <UseWinUI>true</UseWinUI>
         <AllowUnsafeBlocks>True</AllowUnsafeBlocks>
-        <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+        <TargetFramework>$(NetWindowsTarget)</TargetFramework>
 
         <RootNamespace>Oxygen.Editor.Runtime</RootNamespace>
         <AssemblyName>$(MSBuildProjectName)</AssemblyName>
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
         <PackageReference Include="DryIoc.dll" />
         <PackageReference Include="System.Reactive" />
     </ItemGroup>

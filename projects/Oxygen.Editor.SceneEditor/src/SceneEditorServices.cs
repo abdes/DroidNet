@@ -7,6 +7,7 @@ using Oxygen.Editor.Assets;
 using Oxygen.Editor.ContentPipeline;
 using Oxygen.Editor.ContentPipeline.Cooking;
 using Oxygen.Editor.ContentPipeline.Relocation;
+using Oxygen.Editor.LivePreview.Consoles;
 using Oxygen.Editor.LivePreview.Play;
 using Oxygen.Editor.LivePreview.Scenes;
 using Oxygen.Editor.LivePreview.Settings;
@@ -15,6 +16,7 @@ using Oxygen.Editor.Runtime.Engine;
 using Oxygen.Editor.Scenes.Interaction;
 using Oxygen.Editor.Scenes.Selection;
 using Oxygen.Editor.Shell.Documents;
+using Oxygen.Editor.Shell.Windows;
 using Oxygen.Editor.Viewports;
 using Oxygen.Editor.Viewports.Settings;
 using Oxygen.Managed.Core.Diagnostics;
@@ -37,14 +39,16 @@ namespace Oxygen.Editor.SceneEditor;
 /// <param name="selection">The scene selection of each document.</param>
 /// <param name="interaction">The hide and lock state of the scene nodes.</param>
 /// <param name="views">The registry of the editors that frame and move cameras.</param>
+/// <param name="viewports">Creates the viewports, and outlines the selection in the engine's views.</param>
 /// <param name="previewSettings">The shared project preview preferences.</param>
 /// <param name="viewportStates">The stored viewport layouts and pane cameras.</param>
 /// <param name="transformTools">The gizmo preferences.</param>
-/// <param name="engineSettings">The engine startup settings, whose logging verbosity the editors edit.</param>
 /// <param name="loggerFactory">The logger factory.</param>
 /// <param name="play">The session's play sessions; without them, the editors have no Play controls.</param>
 /// <param name="assets">The project's assets; without them, Quick Add offers no model or scene to instance.</param>
 /// <param name="references">The saved authored references; without them, only a scene instancing itself is refused.</param>
+/// <param name="consoles">The consoles of the session's engines; without them, the toolbar shows no running lines.</param>
+/// <param name="engineVariables">Shows the engine's variables; without it, the viewports do not lead to them.</param>
 public sealed class SceneEditorServices(
     IEngineService engine,
     IScenePreview scenePreview,
@@ -65,7 +69,9 @@ public sealed class SceneEditorServices(
     ILoggerFactory loggerFactory,
     PlaySession? play = null,
     IAssetFeed? assets = null,
-    IAuthoredReferences? references = null)
+    IAuthoredReferences? references = null,
+    EngineConsoles? consoles = null,
+    IEngineVariables? engineVariables = null)
 {
     /// <summary>Gets the service that coordinates native engine usage for the documents.</summary>
     public IEngineService Engine { get; } = engine;
@@ -126,4 +132,10 @@ public sealed class SceneEditorServices(
 
     /// <summary>Gets the saved authored references that instance sources are checked against, if the session reads them.</summary>
     public IAuthoredReferences? References { get; } = references;
+
+    /// <summary>Gets the consoles of the session's engines, if the session has them.</summary>
+    public EngineConsoles? Consoles { get; } = consoles;
+
+    /// <summary>Gets what shows the engine's variables, if the session has it.</summary>
+    public IEngineVariables? EngineVariables { get; } = engineVariables;
 }

@@ -18,4 +18,8 @@ public sealed record ModelImportChoice(string SourcePath, string Name, AssetPath
     /// <summary>Gets the model this import replaces, reviewed in the dialog, or <see langword="null"/> for a new model.
     /// The replaced model keeps its record, which takes <see cref="Settings"/>.</summary>
     public AssetPath? Replaces { get; init; }
+
+    /// <summary>Gets a value indicating whether the user agreed to lose the import settings of a model already imported in
+    /// place, whose import record cannot be read: a new record with <see cref="Settings"/> replaces it.</summary>
+    public bool ReplacesUnreadableRecord { get; init; }
 }

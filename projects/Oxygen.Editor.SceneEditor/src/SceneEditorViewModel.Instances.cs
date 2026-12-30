@@ -16,10 +16,7 @@ using Oxygen.Managed.Core.Diagnostics;
 
 namespace Oxygen.Editor.SceneEditor;
 
-/// <summary>
-/// Placing instances (scene instances 6.1, 8.6): Quick Add's <em>Model…</em> and <em>Scene…</em> pick a source, and the
-/// instance root, named after it, is placed like every Quick Add node and selected.
-/// </summary>
+/// <content>Lets the user pick a model or a scene and places an instance of it.</content>
 public partial class SceneEditorViewModel
 {
     private IReadOnlyList<AssetEntry> latestAssets = [];
@@ -63,14 +60,14 @@ public partial class SceneEditorViewModel
 
         var placement = await this.GetPlacementAsync(alignToView: false).ConfigureAwait(true);
         var node = SceneNodeTemplates.Instance(authoring.Scene, source, placement);
-        var result = await authoring.ExecuteAsync(new InsertNodes([SceneNodeTemplates.Append(authoring.Scene, authoring.Layout, node)])).ConfigureAwait(true);
+        var result = await authoring.ExecuteAsync(new InsertNodes((NodeInsert[])[SceneNodeTemplates.Append(authoring.Scene, authoring.Layout, node)])).ConfigureAwait(true);
         if (!result.Succeeded)
         {
             this.PublishInstanceRefused(source, result);
             return false;
         }
 
-        this.SelectionService.Publish(this.Document.Id, SceneSelectionContext.ForNodes([NodeReference.To(node.Id)]), SelectionSource);
+        this.SelectionService.Publish(this.Document.Id, SceneSelectionContext.ForNodes((NodeReference[])[NodeReference.To(node.Id)]), SelectionSource);
         return true;
     }
 
@@ -98,8 +95,8 @@ public partial class SceneEditorViewModel
             await references.RefreshAsync(CancellationToken.None).ConfigureAwait(true);
         }
 
-        var scene = this.Document.File.Asset;
-        this.SceneChoices.Update(InstanceSources.Scenes(this.latestAssets, source => this.WouldCycle(scene, source)));
+        var openScene = this.Document.File.Asset;
+        this.SceneChoices.Update(InstanceSources.Scenes(this.latestAssets, source => this.WouldCycle(openScene, source)));
         this.RequestInstanceSourcePicker(this.SceneChoices, "No other scene can be instanced here.");
     }
 

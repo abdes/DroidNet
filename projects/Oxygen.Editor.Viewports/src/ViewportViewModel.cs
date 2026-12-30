@@ -10,6 +10,7 @@ using CommunityToolkit.Mvvm.Input;
 using DroidNet.Documents;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Oxygen.Editor.LivePreview.Scenes;
 using Oxygen.Editor.Runtime.Diagnostics;
 using Oxygen.Editor.Runtime.Engine;
 using Oxygen.Managed.Core;
@@ -56,6 +57,7 @@ public partial class ViewportViewModel : ObservableObject, IDisposable
     ];
 
     private readonly ILogger logger;
+    private readonly IScenePreview? preview;
     private readonly IOperationResultPublisher operationResults;
     private readonly IStatusReducer statusReducer;
     private readonly List<SceneCameraChoice> sceneCameraChoices = [];
@@ -75,14 +77,17 @@ public partial class ViewportViewModel : ObservableObject, IDisposable
     ///     The <see cref="ILoggerFactory" /> used to obtain an <see cref="ILogger" />. If the logger
     ///     cannot be obtained, a <see cref="NullLogger" /> is used silently.
     /// </param>
+    /// <param name="preview">Tells when an engine that runs again shows the document's scene.</param>
     public ViewportViewModel(
         DocumentId documentId,
         IEngineService engineService,
         IOperationResultPublisher operationResults,
         IStatusReducer statusReducer,
-        ILoggerFactory? loggerFactory = null)
+        ILoggerFactory? loggerFactory = null,
+        IScenePreview? preview = null)
     {
         this.LoggerFactory = loggerFactory;
+        this.preview = preview;
         this.logger = loggerFactory?.CreateLogger<ViewportViewModel>() ?? NullLogger<ViewportViewModel>.Instance;
 
         this.DocumentId = documentId;
@@ -117,17 +122,20 @@ public partial class ViewportViewModel : ObservableObject, IDisposable
             mask: "~.###");
 
         this.PerspectiveModes =
-        [
+        (ViewportOption[])[
             new ViewportOption("Turntable", "Orbit with a level horizon", () => this.ApplyPerspectiveCameraModeAsync(CameraControlMode.OrbitTurntable)),
             new ViewportOption("Trackball", "Orbit freely, including roll", () => this.ApplyPerspectiveCameraModeAsync(CameraControlMode.OrbitTrackball)),
         ];
-        this.OrthographicViews = [.. OrthographicViewValues.Select(type => new ViewportOption(type.ToString(), description: null, () => this.ApplyOrthographicCameraPresetAsync(type)))];
+        this.OrthographicViews = (ViewportOption[])[.. OrthographicViewValues.Select(type => new ViewportOption(type.ToString(), description: null, () => this.ApplyOrthographicCameraPresetAsync(type)))];
         this.ViewModeGroups = BuildViewModeGroups(this.ApplyViewModeAsync);
         this.LayoutGroups = this.BuildLayoutGroups();
         this.ToggleMaximizeCommand = new RelayCommand(() => this.IsMaximized = !this.IsMaximized);
         this.UpdateCameraOptions();
         this.UpdateViewModeOptions();
         this.UpdateLayoutOptions();
+        this.IsSceneShown = engineService.State == EngineServiceState.Running;
+        engineService.StateChanged += this.OnEngineStateChanged;
+        preview?.ReadyChanged += this.OnPreviewReadyChanged;
         this.LogInitialized();
     }
 
@@ -652,6 +660,8 @@ public partial class ViewportViewModel : ObservableObject, IDisposable
         {
             if (disposing)
             {
+                this.EngineService.StateChanged -= this.OnEngineStateChanged;
+                this.preview?.ReadyChanged -= this.OnPreviewReadyChanged;
                 this.CancelPilotCommit();
                 this.CancelNavigationSettled();
                 this.CancelNotice();

@@ -14,6 +14,7 @@ using Oxygen.Editor.Projects;
 using Oxygen.Editor.Scenes.Documents;
 using Oxygen.Editor.Scenes.Selection;
 using Oxygen.Editor.Shell.Documents;
+using Oxygen.Editor.Shell.Windows;
 using Oxygen.Editor.Viewports;
 using Oxygen.Editor.Viewports.Settings;
 using Oxygen.Managed.Core.Diagnostics;
@@ -43,6 +44,7 @@ namespace Oxygen.Editor.ModelEditor;
 /// <param name="materialTextures">Reads which textures a model's materials use.</param>
 /// <param name="cookRuns">The session's cook runs, after which a model's record and problems are read again.</param>
 /// <param name="loggerFactory">The logger factory.</param>
+/// <param name="engineVariables">Shows the engine's variables; without it, the viewports do not lead to them.</param>
 public sealed class ModelEditorServices(
     ViewportServices viewports,
     ViewportStateService viewportStates,
@@ -65,7 +67,8 @@ public sealed class ModelEditorServices(
     IGeometrySurfaceProvider surfaces,
     IMaterialTextures materialTextures,
     ICookRunService cookRuns,
-    ILoggerFactory loggerFactory)
+    ILoggerFactory loggerFactory,
+    IEngineVariables? engineVariables = null)
 {
     /// <summary>Gets what creates the editor's viewport and outlines its selection.</summary>
     public ViewportServices Viewports { get; } = viewports;
@@ -132,4 +135,7 @@ public sealed class ModelEditorServices(
 
     /// <summary>Gets the logger factory.</summary>
     public ILoggerFactory LoggerFactory { get; } = loggerFactory;
+
+    /// <summary>Gets what shows the engine's variables, if the session has it.</summary>
+    public IEngineVariables? EngineVariables { get; } = engineVariables;
 }

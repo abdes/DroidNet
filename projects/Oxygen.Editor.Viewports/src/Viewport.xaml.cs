@@ -126,15 +126,7 @@ public sealed partial class Viewport : UserControl, IAsyncDisposable // TODO: xa
     public ViewportViewModel? ViewModel
     {
         get => this.currentViewModel ?? this.DataContext as ViewportViewModel;
-        set
-        {
-            if (this.isDisposed)
-            {
-                return;
-            }
-
-            this.DataContext = value;
-        }
+        set => this.SetViewModel(value);
     }
 
     /// <summary>Gets whether the transform space and snapping show: in the focused pane of an editing viewport.</summary>
@@ -369,6 +361,10 @@ public sealed partial class Viewport : UserControl, IAsyncDisposable // TODO: xa
         {
             this.UpdateGizmoFeedback();
         }
+        else if (string.Equals(e.PropertyName, nameof(ViewportViewModel.IsSceneShown), StringComparison.Ordinal))
+        {
+            _ = this.FollowEngineAsync();
+        }
         else if (string.Equals(e.PropertyName, nameof(ViewportViewModel.IsGizmoDragging), StringComparison.Ordinal)
             && this.ViewModel?.IsGizmoDragging == true)
         {
@@ -553,6 +549,19 @@ public sealed partial class Viewport : UserControl, IAsyncDisposable // TODO: xa
         }
     }
 
+    // The surface belongs to the engine that runs: it goes with it, and the next engine gives another.
+    private async Task FollowEngineAsync()
+    {
+        if (this.ViewModel is not { IsSceneShown: true })
+        {
+            await this.DetachSurfaceAsync("EngineStopped").ConfigureAwait(true);
+        }
+        else if (this.IsLoaded && this.surfaceLease == null)
+        {
+            await this.AttachSurfaceAsync("SceneShown").ConfigureAwait(true);
+        }
+    }
+
     private async Task HandleViewModelChangeAsync(ViewportViewModel? previous, ViewportViewModel? current)
     {
         if (this.isDisposed)
@@ -717,6 +726,14 @@ public sealed partial class Viewport : UserControl, IAsyncDisposable // TODO: xa
         }
     }
 
+    private void SetViewModel(ViewportViewModel? value)
+    {
+        if (!this.isDisposed)
+        {
+            this.DataContext = value;
+        }
+    }
+
     private void OnUnloaded(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
     {
         if (this.isDisposed)
@@ -731,10 +748,10 @@ public sealed partial class Viewport : UserControl, IAsyncDisposable // TODO: xa
 
         // A layout that moves the control raises Unloaded and Loaded in either order. Only a control still out of
         // the tree once that layout settles has left, and releases its surface; a moved control keeps it.
-        _ = this.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, this.DetachIfLeft);
+        _ = this.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => _ = this.DetachIfLeftAsync());
     }
 
-    private async void DetachIfLeft()
+    private async Task DetachIfLeftAsync()
     {
         if (this.isDisposed)
         {

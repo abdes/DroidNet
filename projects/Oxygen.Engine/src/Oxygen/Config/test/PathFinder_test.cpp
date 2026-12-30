@@ -57,13 +57,11 @@ NOLINT_TEST(PathFinderTest, TheFilesOfTheEngineAreInItsRoot)
   const auto finder = FinderFor(PathFinderConfig::Create()
       .WithShaderLibraryPath("shaders.bin")
       .WithEngineContentPakPath("engine.pak")
-      .WithScriptBytecodeCachePath("scripts.bin")
-      .WithCVarsArchivePath("cvars.json"));
+      .WithScriptBytecodeCachePath("scripts.bin"));
 
   EXPECT_EQ(finder.ShaderLibraryPath(), Root() / "shaders.bin");
   EXPECT_EQ(finder.EngineContentPakPath(), Root() / "engine.pak");
   EXPECT_EQ(finder.ScriptBytecodeCachePath(), Root() / "scripts.bin");
-  EXPECT_EQ(finder.CVarsArchivePath(), Root() / "cvars.json");
 }
 
 NOLINT_TEST(PathFinderTest, SourceMountsAreFoldersInTheEngineRoot)
@@ -149,17 +147,6 @@ NOLINT_TEST(PathFinderTest, TheUserDataFolderCanBeAnotherOne)
   EXPECT_EQ(
     finder.Workspace().Root(), Root() / "Fight Club Studio" / "Harbour");
   EXPECT_EQ(finder.ControlFolder(), Root() / "Oxygen" / "control");
-}
-
-//! A host that sets the path of the variables itself keeps it.
-NOLINT_TEST(PathFinderTest, AnExplicitVariablesPathWins)
-{
-  const auto path = Root() / "elsewhere.json";
-  const auto finder = FinderFor(PathFinderConfig::Create()
-      .WithWorkspace(Root() / "harbour")
-      .WithCVarsArchivePath(path));
-
-  EXPECT_EQ(finder.CVarsArchivePath(), path);
 }
 
 //! With a full path, as from `--workspace`, nothing is left in the user's

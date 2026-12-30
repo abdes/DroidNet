@@ -4,7 +4,7 @@
 
     <PropertyGroup>
         <UseWinUI>true</UseWinUI>
-        <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+        <TargetFramework>$(NetWindowsTarget)</TargetFramework>
 
         <Title>Oxygen Editor Shell</Title>
         <Description>The editor's application frame: the services every editor part shares, such as documents and their areas, histories, layout, commands and desktop integration.</Description>
@@ -18,7 +18,6 @@
         <PackageReference Include="CommunityToolkit.Mvvm" />
         <PackageReference Include="CommunityToolkit.WinUI.Extensions" />
         <PackageReference Include="DryIoc.dll" />
-        <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
         <PackageReference Include="Microsoft.WindowsAppSDK" />
         <PackageReference Include="Microsoft.Windows.SDK.BuildTools" />
         <PackageReference Include="System.Reactive" />
@@ -27,6 +26,7 @@
     <ItemGroup>
         <ProjectReference Include="$(ProjectsRoot)/Aura/src/Aura.csproj" />
         <ProjectReference Include="$(ProjectsRoot)/Composition/src/Composition.csproj" />
+        <ProjectReference Include="$(ProjectsRoot)/Controls/Banner/src/Controls.Banner.csproj" />
         <ProjectReference Include="$(ProjectsRoot)/Controls/InPlaceEdit/src/Controls.InPlaceEdit.csproj" />
         <ProjectReference Include="$(ProjectsRoot)/Docking/src/Docking.csproj" />
         <ProjectReference Include="$(ProjectsRoot)/Documents/src/Documents.csproj" />
@@ -47,6 +47,7 @@
     </ItemGroup>
 
     <ItemGroup>
+        <InternalsVisibleTo Include="Oxygen.Editor.Shell.Unit.Tests" />
         <InternalsVisibleTo Include="Oxygen.Editor.Shell.Unit.UI.Tests" />
     </ItemGroup>
 

@@ -657,7 +657,6 @@ NOLINT_TEST_F(GraphicsBackendLoaderTest, ConfigSerialization)
   const auto path_config = oxygen::PathFinderConfig::Create()
                              .WithEngineRoot("F:/ws")
                              .WithShaderLibraryPath("bin/Oxygen/shaders.bin")
-                             .WithCVarsArchivePath("bin/Oxygen/cvars.json")
                              .Build();
 
   // Load backend with our config
@@ -700,8 +699,6 @@ NOLINT_TEST_F(GraphicsBackendLoaderTest, ConfigSerialization)
   EXPECT_TRUE(path_json.contains(R"("engine_root_path": "F:/ws")"));
   EXPECT_TRUE(
     path_json.contains(R"("shader_library_path": "bin/Oxygen/shaders.bin")"));
-  EXPECT_TRUE(
-    path_json.contains(R"("cvars_archive_path": "bin/Oxygen/cvars.json")"));
 }
 
 NOLINT_TEST_F(GraphicsBackendLoaderTest, PixConfigSerialization)

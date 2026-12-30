@@ -4,10 +4,10 @@
 
     <PropertyGroup>
         <UseWinUI>true</UseWinUI>
-        <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+        <TargetFramework>$(NetWindowsTarget)</TargetFramework>
 
         <Title>Oxygen Editor Output</Title>
-        <Description>The Output panel: the editor's log and the player's, over the output buffer.</Description>
+        <Description>The Output panel: the editor's log, the player's, and the lines typed for an engine with their answers, over the output buffer.</Description>
         <PackageTags>oxygen;gameengine</PackageTags>
         <RootNamespace>Oxygen.Editor.Output</RootNamespace>
         <AssemblyName>$(MSBuildProjectName)</AssemblyName>
@@ -16,7 +16,6 @@
     <ItemGroup>
         <PackageReference Include="CommunityToolkit.Mvvm" />
         <PackageReference Include="DryIoc.dll" />
-        <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
         <PackageReference Include="Microsoft.WindowsAppSDK" />
         <PackageReference Include="Microsoft.Windows.SDK.BuildTools" />
     </ItemGroup>

@@ -112,7 +112,8 @@ namespace oxygen::interop::module {
     }
 
     if (!context.Scene) {
-      DLOG_F(WARNING, "CreateViewCommand: scene missing during frame start");
+      LOG_F(WARNING,
+        "View '{}' is not created: the engine has no scene yet", cfg_.name);
       if (cb_)
         cb_(false, ViewId{});
       return;

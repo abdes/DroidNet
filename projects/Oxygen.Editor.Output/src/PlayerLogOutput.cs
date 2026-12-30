@@ -46,7 +46,10 @@ internal sealed partial class PlayerLogOutput : IDisposable
         this.log.LogReceived -= this.OnLogReceived;
     }
 
-    private static LogEventLevel LevelOf(LogLevel level) => level switch
+    /// <summary>Gets the level the panel shows for a severity.</summary>
+    /// <param name="level">The severity.</param>
+    /// <returns>The level.</returns>
+    internal static LogEventLevel LevelOf(LogLevel level) => level switch
     {
         LogLevel.Critical => LogEventLevel.Fatal,
         LogLevel.Error => LogEventLevel.Error,

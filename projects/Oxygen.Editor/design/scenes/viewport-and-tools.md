@@ -129,6 +129,10 @@ panes. ED-M02 validated one pane; ED-M08.V1 qualifies every variant.
 
 - Each pane holds one surface lease and one engine view. A layout change creates
   and releases only the panes that change and keeps the surviving panes' state.
+- The lease and the view belong to the engine that runs. When it ends, the pane
+  forgets both and asks that engine nothing more. When an engine runs again and
+  has the pane's scene, the pane takes new ones from it, and its cameras are as
+  they were. Before that, the engine refuses a view.
 - Panes are independent: editor camera, view preset, orthographic size, camera
   control mode and viewed scene camera are per pane. A camera piloted in one
   pane moves live wherever it is shown; one pane at a time pilots a given
@@ -223,6 +227,8 @@ ED-M02 commands and service calls:
 | Restore/change layout     | `SceneEditorViewModel` | create/remove viewport VMs.                       |
 | Viewport loaded           | `Viewport` control     | attach surface lease, create engine view, resize. |
 | Viewport unloaded/removed | `Viewport` control     | destroy engine view, dispose lease.               |
+| Engine ended              | `ViewportViewModel`    | forget engine view and lease.                     |
+| Scene in a new engine     | `ViewportViewModel`    | attach surface lease, create engine view, resize. |
 | Pane/window resized       | `Viewport` control     | debounce and resize surface lease.                |
 | Camera preset selected    | `ViewportViewModel`    | call `SetViewCameraPresetAsync`.                  |
 | FPS changed               | scene editor UI        | write `IEngineService.TargetFps`.                 |
@@ -444,6 +450,12 @@ One quiet, icon-led row, in which every control does something.
   (One Pane, Four Quadrants; Two, Three and Four Panes with Main
   Left/Right/Top/Bottom), current layout highlighted. It replaces the hamburger
   menu. Maximize/restore is presentation only, as in the layouts above.
+- **Changed variables.** While somebody has changed variables of the editor's
+  engine, the focused pane says how many beside its statistics, such as "2
+  engine variables changed": they change the picture, and nothing in the scene
+  tells why. A click opens the
+  [variables dialog](../preview/engine-console/README.md#the-variables-dialog)
+  with only these. The model editor's viewport says it too.
 - **Gesture hint.** The focused pane shows a quiet bottom-left chip with its
   mode and next gestures (for example "Alt+drag orbit · wheel zoom · RMB+WASD
   fly"); it hides while navigating and after first use per session.
@@ -665,7 +677,8 @@ and the vector fields.
 
 - **Panes render on demand; the user owns the frame clock.** A pane renders when
   an event may have changed what it shows: a scene-changing command, a completed
-  load, newly resident renderer content, input or a move of its camera. An idle
+  load, newly resident renderer content, input or a move of its camera, or a
+  command that somebody has run in the engine, which every pane follows. An idle
   pane keeps its last image and costs no rendering, composition or present.
   VSync and the frame-rate cap are engine-wide settings in the scene editor's
   Settings flyout; the editor imposes no rate of its own, and each frame has
@@ -699,8 +712,11 @@ frame.
   The editor imposes no rate of its own: `EngineConstants.DefaultTargetFps` is
   0, and preferences saved earlier keep their log verbosity but not their 60 FPS
   cap. `EngineRunner` exposes vsync through the engine's `gfx.vsync` setting and
-  the idle-pane choice through `EditorModule`. Renderer tuning variables (fog,
-  occlusion, atmosphere) stay console diagnostics.
+  the idle-pane choice through `EditorModule`. Vsync and the frame rate are
+  variables of the engine too: when a command changes one, the setting follows.
+  Every other variable (fog, occlusion, atmosphere) is in the
+  [variables dialog](../preview/engine-console/README.md#the-variables-dialog),
+  which "Engine variables…" in this flyout opens.
 - **Panes render on demand.** `EditorModule::OnPublishViews` published every
   visible pane every frame, so four panes rendered four full deferred pipelines
   while one was navigated. A pane now renders only when what it shows may have

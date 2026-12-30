@@ -38,11 +38,14 @@ public sealed partial class NativeLoopCleanupTests
             {
                 TargetFps = 30,
                 EnableAssetLoader = true,
-                Graphics = new GraphicsConfigManaged { Headless = true },
 
                 // The built-in assets, such as the basic shapes and the default material, ship in the engine content
                 // pak, which the editor's engine mounts beneath every project mount.
-                PathFinder = new PathFinderConfigManaged { EngineContentPakPath = EngineContentPak.Installed().Path.FullPath },
+                PathFinder = new PathFinderConfigManaged
+                {
+                    Workspace = this.workspace.FullName,
+                    EngineContentPakPath = EngineContentPak.Installed().Path.FullPath,
+                },
             });
         }
         finally
@@ -57,7 +60,7 @@ public sealed partial class NativeLoopCleanupTests
             var commands = new RuntimeCommandDispatcher();
             try
             {
-                await runner.WaitForEngineReadyAsync().WaitAsync(TimeSpan.FromSeconds(10), this.TestContext.CancellationToken).ConfigureAwait(false);
+                await runner.WaitForEngineReadyAsync().WaitAsync(TimeSpan.FromSeconds(30), this.TestContext.CancellationToken).ConfigureAwait(false);
                 var transport = new NativeRuntimeCommandTransport(context);
                 await transport.ReplaceCookedRootsAsync((cookedRoots ?? []).Select(static path => new RuntimeCookedRoot(path, RuntimeCookedRootKind.LooseFolder)).ToArray()).ConfigureAwait(false);
 

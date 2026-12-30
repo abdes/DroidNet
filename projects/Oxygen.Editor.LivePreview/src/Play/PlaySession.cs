@@ -12,6 +12,7 @@ using Oxygen.Editor.ContentPipeline.Publication;
 using Oxygen.Editor.Documents;
 using Oxygen.Editor.Projects;
 using Oxygen.Editor.Runtime.Player;
+using Oxygen.Editor.Runtime.RemoteControl;
 using Oxygen.Editor.Scenes.Documents;
 using Oxygen.Managed.Assets.Diagnostics;
 using Oxygen.Managed.Core;
@@ -41,6 +42,7 @@ public sealed partial class PlaySession : ObservableObject, IRuntimeProblemSourc
     private readonly ILogger logger;
     private readonly ILoggerFactory? loggerFactory;
     private readonly List<RuntimeScriptProblem> runtimeProblems = [];
+    private readonly EngineCommands commands = new();
     private PlayerConnection? player;
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "It refers to the cancellation of the Play under way, which PlayAsync owns and disposes.")]
     private CancellationTokenSource? play;
@@ -105,6 +107,9 @@ public sealed partial class PlaySession : ObservableObject, IRuntimeProblemSourc
     /// <summary>Gets a value indicating whether the installed SDK has a player.</summary>
     public bool IsPlayerInstalled => File.Exists(this.PlayerExecutable);
 
+    /// <summary>Gets the commands of the running game, which are available while a player runs.</summary>
+    public IEngineCommands Commands => this.commands;
+
     /// <summary>Gets what Play is doing.</summary>
     [ObservableProperty]
     public partial PlayStatus Status { get; private set; } = PlayStatus.Idle;
@@ -152,7 +157,7 @@ public sealed partial class PlaySession : ObservableObject, IRuntimeProblemSourc
         {
             await this.FailAsync(PlayDiagnosticCodes.LaunchFailed, "Launch failed", exception.Message, PlayStage.Launch, exception).ConfigureAwait(true);
         }
-        catch (PlayerCommandException exception) when (exception.Code == PlayerCommandException.ConnectionClosedCode)
+        catch (EngineCommandException exception) when (exception.Code == EngineCommandException.ConnectionClosedCode)
         {
             await this.FailAsync(PlayDiagnosticCodes.LaunchFailed, "Launch failed", "The player ended before the session began.", PlayStage.Launch, exception).ConfigureAwait(true);
         }
@@ -270,9 +275,7 @@ public sealed partial class PlaySession : ObservableObject, IRuntimeProblemSourc
                 $"{request.Scene.Name} - Oxygen Player",
                 this.Settings.WindowMode,
                 this.Settings.Width,
-                this.Settings.Height,
-                this.Settings.VSync,
-                this.Settings.FrameCap);
+                this.Settings.Height);
             var launch = new PlayerLaunchFile(mounts.Roots, scenePath, SourceMounts(project), window);
             var path = LaunchFilePath(project);
             await launch.WriteAsync(path, cancellationToken).ConfigureAwait(true);
@@ -300,6 +303,7 @@ public sealed partial class PlaySession : ObservableObject, IRuntimeProblemSourc
         started.EventReceived += this.OnPlayerEvent;
         started.SettingRefused += this.OnSettingRefused;
         started.Ended += this.OnPlayerEnded;
+        this.commands.Connect(started.Client);
         _ = started.BringToFront();
         this.Status = this.Status with { Activity = PlayActivity.LoadingScene };
         return await started.WaitForLaunchSceneAsync(cancellationToken).ConfigureAwait(true);
@@ -335,6 +339,7 @@ public sealed partial class PlaySession : ObservableObject, IRuntimeProblemSourc
         if (this.player is { } running)
         {
             this.player = null;
+            this.commands.Disconnect();
             await running.DisposeAsync().ConfigureAwait(true);
         }
     }
@@ -400,6 +405,19 @@ public sealed partial class PlaySession : ObservableObject, IRuntimeProblemSourc
         var operationId = Guid.NewGuid();
         var technical = playerOutput is { Count: > 0 } lines ? string.Join(Environment.NewLine, lines) : technicalMessage;
         this.LogPlayFailed(code, message);
+        DiagnosticRecord[] failure =
+        [
+            new DiagnosticRecord
+            {
+                OperationId = operationId,
+                Domain = FailureDomain.PlaySession,
+                Severity = DiagnosticSeverity.Error,
+                Code = code,
+                Message = message,
+                TechnicalMessage = technical,
+                ExceptionType = exception?.GetType().FullName,
+            },
+        ];
         this.operationResults.Publish(new OperationResult
         {
             OperationId = operationId,
@@ -410,21 +428,7 @@ public sealed partial class PlaySession : ObservableObject, IRuntimeProblemSourc
             Message = message,
             CompletedAt = DateTimeOffset.UtcNow,
             AffectedScope = new AffectedScope { ProjectId = this.session.Context.ProjectId },
-            Diagnostics = diagnostics is { Count: > 0 }
-                ? diagnostics
-                :
-                [
-                    new DiagnosticRecord
-                    {
-                        OperationId = operationId,
-                        Domain = FailureDomain.PlaySession,
-                        Severity = DiagnosticSeverity.Error,
-                        Code = code,
-                        Message = message,
-                        TechnicalMessage = technical,
-                        ExceptionType = exception?.GetType().FullName,
-                    },
-                ],
+            Diagnostics = diagnostics is { Count: > 0 } ? diagnostics : failure,
         });
     }
 }

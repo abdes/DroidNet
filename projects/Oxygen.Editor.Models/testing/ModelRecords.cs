@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Oxygen.Editor.Projects;
 using Oxygen.Managed.Core;
 
@@ -74,6 +75,34 @@ public static class ModelRecords
         var path = PathOf(project, record.Identity.VirtualPath);
         _ = project.FileSystem.Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         project.FileSystem.File.WriteAllBytes(path, record.ToBytes());
+        return path;
+    }
+
+    /// <summary>Writes <paramref name="record"/> with its surface provenance in the format before the current one, so that
+    /// the file is not a valid record though every other part of it is.</summary>
+    /// <param name="project">The project that holds the record.</param>
+    /// <param name="record">The record.</param>
+    /// <returns>The record's file path.</returns>
+    public static string WriteOutdated(ProjectContext project, ModelImportSettings record)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        var path = Write(project, record);
+        var root = JsonNode.Parse(record.ToBytes())!;
+        root["surface_provenance"]!["schema_version"] = ModelImportSettings.SurfaceProvenanceVersion - 1;
+        project.FileSystem.File.WriteAllText(path, root.ToJsonString());
+        return path;
+    }
+
+    /// <summary>Writes a file that is not JSON in place of the record of the model <paramref name="identity"/>, creating its
+    /// folders.</summary>
+    /// <param name="project">The project that holds the record.</param>
+    /// <param name="identity">The model's identity.</param>
+    /// <returns>The record's file path.</returns>
+    public static string WriteDamaged(ProjectContext project, string identity)
+    {
+        var path = PathOf(project, identity);
+        _ = project.FileSystem.Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        project.FileSystem.File.WriteAllText(path, "{");
         return path;
     }
 

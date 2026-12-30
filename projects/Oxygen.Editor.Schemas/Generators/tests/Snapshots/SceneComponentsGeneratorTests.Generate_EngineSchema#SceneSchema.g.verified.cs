@@ -1058,7 +1058,7 @@ public static class SceneSchema
             public static global::Oxygen.Managed.Core.PropertyUnit IntensityLux => global::Oxygen.Editor.World.SceneUnits.Lux;
 
             /// <summary>The unit of <c>/angular_size_radians</c>.</summary>
-            public static global::Oxygen.Managed.Core.PropertyUnit AngularSizeRadians => global::Oxygen.Editor.World.SceneUnits.Radian;
+            public static global::Oxygen.Managed.Core.PropertyUnit AngularSizeRadians => global::Oxygen.Editor.World.SceneUnits.Degree;
 
             /// <summary>The unit of <c>/exposure_compensation</c>.</summary>
             public static global::Oxygen.Managed.Core.PropertyUnit ExposureCompensation => global::Oxygen.Editor.World.SceneUnits.ExposureValue;
@@ -1604,4 +1604,28 @@ public static class SceneUnits
 
     /// <summary>Gets the <c>metre-per-second-squared</c> unit.</summary>
     public static global::Oxygen.Managed.Core.PropertyUnit MetrePerSecondSquared { get; } = new("metre-per-second-squared", "m/s²", "metres per second squared");
+
+    /// <summary>Finds a unit by its schema id.</summary>
+    /// <param name="id">The id, as whoever declares a value names its unit.</param>
+    /// <returns>The unit, or <see langword="null"/> when the schema has none of that id.</returns>
+    public static global::Oxygen.Managed.Core.PropertyUnit? Find(string id) => id switch
+    {
+        "metre" => Metre,
+        "degree" => Degree,
+        "radian" => Radian,
+        "lux" => Lux,
+        "lumen" => Lumen,
+        "exposure-value" => ExposureValue,
+        "per-second" => PerSecond,
+        "per-metre" => PerMetre,
+        "f-number" => FNumber,
+        "multiplier" => Multiplier,
+        "kilometre" => Kilometre,
+        "millisecond" => Millisecond,
+        "mebibyte" => Mebibyte,
+        "pixel" => Pixel,
+        "frame-per-second" => FramePerSecond,
+        "metre-per-second-squared" => MetrePerSecondSquared,
+        _ => null,
+    };
 }

@@ -113,6 +113,40 @@ public sealed class CloseAndExitTests
         _ = seen.Should().Be(new WindowClose { Window = Closing, IsLastWindow = others == 0 });
     }
 
+    /// <summary>A window that belongs to another one keeps no editor open, and closing it alone is never the last window's close.</summary>
+    /// <param name="closesOwner">Whether the owner closes, or the window that belongs to it.</param>
+    /// <returns>The asynchronous test.</returns>
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task OwnedWindowDoesNotCount(bool closesOwner)
+    {
+        WindowClose? seen = null;
+        var participant = new Mock<IWindowCloseParticipant>();
+        _ = participant.Setup(value => value.PrepareAsync(It.IsAny<WindowClose>()))
+            .Callback<WindowClose>(close => seen = close)
+            .ReturnsAsync(WindowCloseStep.None);
+        var other = new WindowId(2);
+        IManagedWindow[] open = closesOwner
+            ? [Window(Closing, owner: null), Window(other, owner: Closing)]
+            : [Window(Closing, owner: other), Window(other, owner: null)];
+        var windows = new Mock<IWindowManagerService>();
+        _ = windows.SetupGet(value => value.OpenWindows).Returns(open);
+        using var service = new CloseAndExit(windows.Object, [participant.Object]);
+
+        _ = await CloseAsync(windows).ConfigureAwait(false);
+
+        _ = seen!.IsLastWindow.Should().Be(closesOwner);
+    }
+
+    private static IManagedWindow Window(WindowId id, WindowId? owner)
+    {
+        var window = new Mock<IManagedWindow>();
+        _ = window.SetupGet(static value => value.Id).Returns(id);
+        _ = window.SetupGet(static value => value.Owner).Returns(owner);
+        return window.Object;
+    }
+
     private static Mock<IWindowManagerService> OpenWindows(params WindowId[] open)
     {
         var windows = new Mock<IWindowManagerService>();

@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -11,6 +12,7 @@ using Oxygen.Editor.Data.Settings;
 using Oxygen.Editor.Projects;
 using Oxygen.Editor.Runtime.Diagnostics;
 using Oxygen.Editor.Runtime.Engine;
+using Oxygen.Editor.Runtime.RemoteControl;
 using Oxygen.Managed.Core.Diagnostics;
 
 namespace Oxygen.Editor.LivePreview.Settings;
@@ -20,10 +22,14 @@ namespace Oxygen.Editor.LivePreview.Settings;
 ///     user-local persistence.
 /// </summary>
 /// <remarks>
-///     The scene editor restores the preferences when it opens. The engine takes them only while it is ready or running:
-///     the service applies them then, and again whenever the engine enters either state, so a start after a failed one
-///     shows them too. A change while the engine is down is kept and saved, and reaches the engine when it starts. Once
+///     The scene editor restores the preferences when it opens. The engine takes them only while it runs: the
+///     service applies them then, and again whenever the engine starts running, so a start after a failed one shows
+///     them too. A change while the engine is down is kept and saved, and reaches the engine when it starts. Once
 ///     the session's lifetime ends, a restoration still in flight no longer changes the shared engine.
+///     <para>
+///     Vsync and the frame rate are variables of the engine too. When a command has set one of them, the service takes
+///     the new value and keeps it, so there is one setting with two places to change it.
+///     </para>
 /// </remarks>
 /// <param name="engine">The shared embedded runtime.</param>
 /// <param name="settings">A dedicated settings manager, accessed serially by this service.</param>
@@ -31,19 +37,25 @@ namespace Oxygen.Editor.LivePreview.Settings;
 /// <param name="results">The visible diagnostic publisher.</param>
 /// <param name="status">The workspace diagnostic status.</param>
 /// <param name="loggerFactory">The optional logger factory.</param>
+/// <param name="variables">The engine's variables, if somebody can set them with commands.</param>
 public sealed partial class PreviewSettingsService(
     IEngineService engine,
     IEditorSettingsManager settings,
     IProjectSession session,
     IOperationResultPublisher results,
     IStatusReducer status,
-    ILoggerFactory? loggerFactory = null) : ObservableObject, IDisposable
+    ILoggerFactory? loggerFactory = null,
+    EngineCatalog? variables = null) : ObservableObject, IDisposable
 {
     /// <summary>The project-scoped preference identity in the editor database.</summary>
     public static readonly SettingKey<Preferences> Key = new("WorldEditor", "Preview");
 
     /// <summary>The user's ground grid preference identity, shared by every project.</summary>
     internal static readonly SettingKey<GroundGridSettings> GroundGridKey = new("WorldEditor", "GroundGrid");
+
+    private const string VSyncVariable = "gfx.vsync";
+    private const string FrameRateVariable = "ngin.target_fps";
+
     private readonly ILogger logger = loggerFactory?.CreateLogger<PreviewSettingsService>() ?? NullLogger<PreviewSettingsService>.Instance;
 
     // Loads and writes run one at a time, in request order.
@@ -101,6 +113,13 @@ public sealed partial class PreviewSettingsService(
 
     private ProjectContext Project => session.Context;
 
+    private bool IsEngineRunning => engine.State == EngineServiceState.Running;
+
+    /// <summary>Tells whether a variable of the engine is one of these settings, in the engine that draws the viewports.</summary>
+    /// <param name="variable">The variable's name.</param>
+    /// <returns><see langword="true"/> for vsync and the frame rate.</returns>
+    public static bool IsSetting(string variable) => variable is VSyncVariable or FrameRateVariable;
+
     /// <summary>Restores the project's preferences once; the scene editor calls it when it opens.</summary>
     /// <returns>The restoration task.</returns>
     public Task EnsureRestoredAsync()
@@ -133,6 +152,7 @@ public sealed partial class PreviewSettingsService(
         if (this.watchingEngine)
         {
             engine.StateChanged -= this.OnEngineStateChanged;
+            variables?.VariableSet -= this.OnVariableSet;
             this.watchingEngine = false;
         }
     }
@@ -154,7 +174,7 @@ public sealed partial class PreviewSettingsService(
 
         try
         {
-            if (IsLive(engine.State))
+            if (this.IsEngineRunning)
             {
                 engine.SetGroundGrid(next);
             }
@@ -178,8 +198,6 @@ public sealed partial class PreviewSettingsService(
         }
     }
 
-    private static bool IsLive(EngineServiceState state) => state is EngineServiceState.Ready or EngineServiceState.Running;
-
     private static string RejectionCode(string property) => property switch
     {
         nameof(VSyncEnabled) => "VSYNC_REJECTED",
@@ -192,14 +210,13 @@ public sealed partial class PreviewSettingsService(
     {
         await previous.ConfigureAwait(true);
         var project = this.Project;
-        var maxCap = IsLive(engine.State) ? (int)engine.MaxTargetFps : int.MaxValue;
         var value = new Preferences { ProjectId = project.ProjectId };
         try
         {
             var stored = await settings.LoadSettingAsync(Key, project.SettingsScope).ConfigureAwait(true);
             if (stored is not null && stored.ProjectId == project.ProjectId)
             {
-                if (stored.FrameRateCap < 1 || stored.FrameRateCap > maxCap)
+                if (stored.FrameRateCap < 1 || (this.IsEngineRunning && stored.FrameRateCap > engine.MaxTargetFps))
                 {
                     throw new InvalidDataException("Saved preview preferences contain an unsupported frame-rate cap.");
                 }
@@ -222,26 +239,12 @@ public sealed partial class PreviewSettingsService(
             return;
         }
 
-        if (IsLive(engine.State))
-        {
-            this.MaxFrameRateCap = maxCap;
-            try
-            {
-                this.ApplyToEngine(previous: null, value);
-                engine.SetGroundGrid(grid);
-            }
-            catch (InvalidOperationException failure)
-            {
-                // The preferences stay accepted; the engine takes them again when it next starts running.
-                this.ReportFailure("APPLY_FAILED", "Preview settings were not applied", "The runtime rejected the restored preview settings.", failure);
-            }
-        }
-
         this.restored = true;
         this.saveFailed = false;
         this.groundGridSaveFailed = false;
         this.SetAccepted(value);
         this.GroundGrid.Accept(grid);
+        this.ApplyAllToEngine();
     }
 
     [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "A preference-store failure is reported and uses the default grid without preventing project authoring.")]
@@ -282,7 +285,7 @@ public sealed partial class PreviewSettingsService(
                 return;
             }
 
-            if (IsLive(engine.State))
+            if (this.IsEngineRunning)
             {
                 this.ApplyToEngine(this.accepted, next);
             }
@@ -322,6 +325,32 @@ public sealed partial class PreviewSettingsService(
         {
             engine.SetAlwaysRenderPanes(next.AlwaysRenderPanes);
         }
+
+        // No command has set them, so nobody else tells that they have changed.
+        _ = variables?.ReadAgainAsync(VSyncVariable, FrameRateVariable);
+    }
+
+    // The engine has the value already; this makes it the project's.
+    private void OnVariableSet(object? sender, EngineVariableEventArgs args)
+    {
+        if (!this.restored || session.Lifetime.IsCancellationRequested)
+        {
+            return;
+        }
+
+        switch (args.Variable.Name)
+        {
+            case VSyncVariable when bool.TryParse(args.Variable.Value, out var isOn):
+                this.VSyncEnabled = isOn;
+                break;
+            case FrameRateVariable when int.TryParse(args.Variable.Value, CultureInfo.InvariantCulture, out var rate):
+                this.Apply(
+                    rate == 0 ? this.accepted with { FrameRateCapEnabled = false } : this.accepted with { FrameRateCapEnabled = true, FrameRateCap = rate },
+                    nameof(this.FrameRateCap));
+                break;
+            default:
+                break;
+        }
     }
 
     private void WatchEngine()
@@ -333,29 +362,31 @@ public sealed partial class PreviewSettingsService(
 
         this.owner = SynchronizationContext.Current;
         engine.StateChanged += this.OnEngineStateChanged;
+        variables?.VariableSet += this.OnVariableSet;
         this.watchingEngine = true;
     }
 
-    // An engine that becomes ready or starts running takes the accepted preferences again.
+    // An engine that starts running takes the accepted preferences again.
     private void OnEngineStateChanged(object? sender, EngineStateChangedEventArgs args)
     {
-        if (!IsLive(args.State))
+        if (args.State != EngineServiceState.Running)
         {
             return;
         }
 
         if (this.owner is { } context && SynchronizationContext.Current != context)
         {
-            context.Post(_ => this.ReapplyToEngine(), state: null);
+            context.Post(_ => this.ApplyAllToEngine(), state: null);
             return;
         }
 
-        this.ReapplyToEngine();
+        this.ApplyAllToEngine();
     }
 
-    private void ReapplyToEngine()
+    // The preferences stay accepted when the engine rejects them; it is asked again when it next starts running.
+    private void ApplyAllToEngine()
     {
-        if (!this.restored || session.Lifetime.IsCancellationRequested || !IsLive(engine.State))
+        if (!this.restored || session.Lifetime.IsCancellationRequested || !this.IsEngineRunning)
         {
             return;
         }
@@ -370,7 +401,7 @@ public sealed partial class PreviewSettingsService(
         }
         catch (InvalidOperationException failure)
         {
-            this.ReportFailure("APPLY_FAILED", "Preview settings were not applied", "The runtime rejected the preview settings when it started.", failure);
+            this.ReportFailure("APPLY_FAILED", "Preview settings were not applied", "The runtime rejected the preview settings.", failure);
         }
     }
 

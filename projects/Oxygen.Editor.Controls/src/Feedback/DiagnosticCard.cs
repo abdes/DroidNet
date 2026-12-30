@@ -17,13 +17,13 @@ namespace Oxygen.Editor.Controls;
 [TemplatePart(Name = PreviewPartName, Type = typeof(TextBlock))]
 [TemplatePart(Name = ExpandPartName, Type = typeof(Button))]
 [TemplatePart(Name = DetailsPartName, Type = typeof(ItemsControl))]
-[TemplateVisualState(GroupName = SeverityStates, Name = nameof(DiagnosticCardSeverity.Informational))]
-[TemplateVisualState(GroupName = SeverityStates, Name = nameof(DiagnosticCardSeverity.Warning))]
-[TemplateVisualState(GroupName = SeverityStates, Name = nameof(DiagnosticCardSeverity.Error))]
+[TemplateVisualState(GroupName = SeverityStates, Name = nameof(FindingSeverity.Informational))]
+[TemplateVisualState(GroupName = SeverityStates, Name = nameof(FindingSeverity.Warning))]
+[TemplateVisualState(GroupName = SeverityStates, Name = nameof(FindingSeverity.Error))]
 public sealed partial class DiagnosticCard : Control
 {
     /// <summary>Identifies the <see cref="Severity"/> property.</summary>
-    public static readonly DependencyProperty SeverityProperty = Register<DiagnosticCardSeverity>(nameof(Severity), DiagnosticCardSeverity.Informational);
+    public static readonly DependencyProperty SeverityProperty = Register<FindingSeverity>(nameof(Severity), FindingSeverity.Informational);
 
     /// <summary>Identifies the <see cref="Message"/> property.</summary>
     public static readonly DependencyProperty MessageProperty = Register<string>(nameof(Message), string.Empty);
@@ -53,7 +53,7 @@ public sealed partial class DiagnosticCard : Control
     }
 
     /// <summary>Gets or sets how serious the finding is.</summary>
-    public DiagnosticCardSeverity Severity { get => (DiagnosticCardSeverity)this.GetValue(SeverityProperty); set => this.SetValue(SeverityProperty, value); }
+    public FindingSeverity Severity { get => (FindingSeverity)this.GetValue(SeverityProperty); set => this.SetValue(SeverityProperty, value); }
 
     /// <summary>Gets or sets the finding's message.</summary>
     public string Message { get => (string)this.GetValue(MessageProperty); set => this.SetValue(MessageProperty, value); }
@@ -67,24 +67,6 @@ public sealed partial class DiagnosticCard : Control
 
     /// <summary>Gets or sets a value indicating whether every item shows, one per line.</summary>
     public bool IsExpanded { get => (bool)this.GetValue(IsExpandedProperty); set => this.SetValue(IsExpandedProperty, value); }
-
-    /// <summary>Gets the inline line of a list of items: every item when there are few, else the first ones and how
-    /// many more there are.</summary>
-    /// <param name="items">The items.</param>
-    /// <param name="previewCount">How many items show inline.</param>
-    /// <returns>The line, such as "Bun, Cheese, Sauce and 2 more"; empty without items.</returns>
-    public static string PreviewOf(IReadOnlyList<string> items, int previewCount)
-    {
-        ArgumentNullException.ThrowIfNull(items);
-        var shown = Math.Max(1, previewCount);
-        return items.Count switch
-        {
-            0 => string.Empty,
-            1 => items[0],
-            _ when items.Count <= shown => string.Join(", ", items.Take(items.Count - 1)) + " and " + items[^1],
-            _ => string.Join(", ", items.Take(shown)) + string.Create(CultureInfo.CurrentCulture, $" and {items.Count - shown} more"),
-        };
-    }
 
     /// <inheritdoc />
     protected override void OnApplyTemplate()
@@ -114,7 +96,7 @@ public sealed partial class DiagnosticCard : Control
         var expanded = expandable && this.IsExpanded;
         if (this.preview is not null)
         {
-            this.preview.Text = PreviewOf(items, this.PreviewCount);
+            this.preview.Text = FindingItems.Summarize(items, this.PreviewCount);
             this.preview.Visibility = items.Count != 0 && !expanded ? Visibility.Visible : Visibility.Collapsed;
         }
 

@@ -7,7 +7,7 @@ platform, it generates the necessary boilerplate code for implementing
 `IViewFor<T>` interface on your views, eliminating repetitive tasks and
 improving code maintainability.
 
-Part of the **DroidNet** mono-repository — a modular, WinUI 3 + .NET 10 platform
+Part of the **DroidNet** mono-repository — a modular, WinUI 3 + .NET platform
 for building sophisticated desktop applications with source-generated dependency
 injection, incremental UI routing, and flexible docking layouts.
 
@@ -26,7 +26,7 @@ while maintaining strong type safety and IDE support.
   code generation
 - **Template Engine:** HandlebarsDotNet for template rendering
 - **Testing:** MSTest 4.0 with snapshot testing (Verify library)
-- **Target Platforms:** WinUI 3 applications (.NET 10)
+- **Target Platforms:** WinUI 3 applications (.NET)
 - **Build Output:** Artifacts layout (UseArtifactsOutput=true) with centralized
   NuGet versioning
 
@@ -74,7 +74,7 @@ compiler pipeline:
 
 ### Prerequisites
 
-- .NET 10+ SDK (or compatible .NET Standard 2.0 consuming project)
+- .NET SDK (or compatible .NET Standard 2.0 consuming project)
 - Visual Studio 2026 or VS Code with C# extension
 - Basic understanding of MVVM patterns and WinUI
 

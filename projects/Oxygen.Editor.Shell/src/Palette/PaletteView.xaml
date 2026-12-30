@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<UserControl
+    x:Class="Oxygen.Editor.Shell.Palette.PaletteView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:local="using:Oxygen.Editor.Shell.Palette"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    AutomationProperties.Name="Command palette"
+    IsTabStop="False"
+    PreviewKeyDown="OnPreviewKeyDown"
+    mc:Ignorable="d">
+
+    <UserControl.Resources>
+        <!--  The fonts of Output, where the line and its answer appear.  -->
+        <FontFamily x:Key="LineFontFamily">Cascadia Mono, Consolas</FontFamily>
+
+        <!--  The palette is the frame of its line, so the line has none of its own.  -->
+        <Style
+            x:Key="LineTextBoxStyle"
+            BasedOn="{StaticResource DefaultTextBoxStyle}"
+            TargetType="TextBox">
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="FontFamily" Value="{StaticResource LineFontFamily}" />
+            <Setter Property="Padding" Value="10,7,6,5" />
+            <Setter Property="IsSpellCheckEnabled" Value="False" />
+            <Setter Property="IsTextPredictionEnabled" Value="False" />
+        </Style>
+    </UserControl.Resources>
+
+    <Border
+        Background="{ThemeResource FlyoutPresenterBackground}"
+        BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
+        BorderThickness="1"
+        CornerRadius="{ThemeResource OverlayCornerRadius}">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <Grid Padding="8,4" ColumnSpacing="6">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <ContentPresenter x:Name="Header" VerticalAlignment="Center" />
+                <TextBlock
+                    Grid.Column="1"
+                    VerticalAlignment="Center"
+                    AutomationProperties.AccessibilityView="Raw"
+                    FontFamily="{StaticResource LineFontFamily}"
+                    Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                    Text="&#x276F;" />
+                <TextBox
+                    x:Name="LineBox"
+                    Grid.Column="2"
+                    AutomationProperties.Name="Command line"
+                    IsReadOnly="{x:Bind local:PaletteView.Not(ViewModel.TakesLines), Mode=OneWay}"
+                    PlaceholderText="{x:Bind ViewModel.Prompt, Mode=OneWay}"
+                    SelectionChanged="OnLineSelectionChanged"
+                    Style="{StaticResource LineTextBoxStyle}"
+                    TextChanged="OnLineTextChanged">
+                    <TextBox.Resources>
+                        <SolidColorBrush x:Key="TextControlBackground" Color="Transparent" />
+                        <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
+                        <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
+                        <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
+                    </TextBox.Resources>
+                </TextBox>
+            </Grid>
+
+            <TextBlock
+                Grid.Row="1"
+                Padding="12,2,12,6"
+                FontSize="12"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Text="{x:Bind ViewModel.Note, Mode=OneWay}"
+                TextTrimming="CharacterEllipsis"
+                Visibility="{x:Bind ViewModel.HasNote, Mode=OneWay}" />
+
+            <ListView
+                x:Name="RowList"
+                Grid.Row="2"
+                MaxHeight="240"
+                Padding="0,4"
+                AutomationProperties.Name="Completions"
+                BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                BorderThickness="0,1,0,0"
+                IsItemClickEnabled="True"
+                IsTabStop="False"
+                ItemClick="OnRowClick"
+                SelectionMode="Single"
+                Visibility="{x:Bind ViewModel.HasRows, Mode=OneWay}">
+                <ListView.ItemContainerStyle>
+                    <Style BasedOn="{StaticResource DefaultListViewItemStyle}" TargetType="ListViewItem">
+                        <Setter Property="AllowFocusOnInteraction" Value="False" />
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        <Setter Property="IsTabStop" Value="False" />
+                        <Setter Property="MinHeight" Value="26" />
+                        <Setter Property="Padding" Value="12,2" />
+                    </Style>
+                </ListView.ItemContainerStyle>
+                <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="local:PaletteRow">
+                        <Grid ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                FontFamily="{StaticResource LineFontFamily}"
+                                FontSize="12"
+                                TextTrimming="CharacterEllipsis"><Run Text="{x:Bind Before}" /><Run Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" Text="{x:Bind Match}" /><Run Text="{x:Bind After}" /></TextBlock>
+                            <TextBlock
+                                Grid.Column="1"
+                                MaxWidth="200"
+                                VerticalAlignment="Center"
+                                FontSize="12"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Text="{x:Bind Entry.Detail}"
+                                TextTrimming="CharacterEllipsis" />
+                        </Grid>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+        </Grid>
+    </Border>
+</UserControl>

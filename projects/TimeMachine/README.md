@@ -14,7 +14,7 @@ asynchronously.
 ## Technology
 
 - **Language:** C# 13 (preview)
-- **Target frameworks:** .NET 10.0, .NET 10.0-windows10.0.26100.0
+- **Target frameworks:** .NET, with and without the Windows APIs
 - **Testing:** MSTest + AwesomeAssertions (+ Moq)
 
 ## Concepts

@@ -17,7 +17,7 @@
 #    endif
 #  endif
 #elif defined(__APPLE__) || defined(__linux__)
-#  ifdef OXGN_NGIN_EXPORTS
+#  ifdef OXGN_EI_EXPORTS
 #    define OXGN_EI_API __attribute__((visibility("default")))
 #  else
 #    define OXGN_EI_API

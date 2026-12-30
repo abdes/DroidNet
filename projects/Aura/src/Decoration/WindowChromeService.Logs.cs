@@ -8,9 +8,9 @@ using Microsoft.UI;
 
 namespace DroidNet.Aura.Decoration;
 
-/// <summary>
-/// Logging helpers for <see cref="WindowChromeService"/>.
-/// </summary>
+/// <content>
+///     What the chrome service writes to the log.
+/// </content>
 public partial class WindowChromeService
 {
     [LoggerMessage(
@@ -69,14 +69,4 @@ public partial class WindowChromeService
     [Conditional("DEBUG")]
     private void LogApplyingButtons(WindowId windowId, bool showMinimize, bool showMaximize)
         => LogApplyingButtons(this.logger, windowId.Value, showMinimize, showMaximize);
-
-    [LoggerMessage(
-        SkipEnabledCheck = true,
-        Level = LogLevel.Debug,
-        Message = "Applied tool window chrome - removed system title bar for window {WindowId}")]
-    private static partial void LogToolWindowChromeApplied(ILogger logger, ulong windowId);
-
-    [Conditional("DEBUG")]
-    private void LogToolWindowChromeApplied(WindowId windowId)
-        => LogToolWindowChromeApplied(this.logger, windowId.Value);
 }

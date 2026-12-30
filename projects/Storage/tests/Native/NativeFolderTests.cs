@@ -5,7 +5,6 @@
 using System.Diagnostics.CodeAnalysis;
 using AwesomeAssertions;
 using DroidNet.Storage.Native;
-using Testably.Abstractions.Helpers;
 using Testably.Abstractions.Testing;
 using Testably.Abstractions.Testing.FileSystem;
 
@@ -23,7 +22,7 @@ public class NativeFolderTests
     {
         this.fs = new MockFileSystem();
         _ = this.fs.WithAccessControlStrategy(
-                new CustomAccessControlStrategy(path => !path.Contains("FORBIDDEN", StringComparison.Ordinal)))
+                new DefaultAccessControlStrategy((path, _, _) => !path.Contains("FORBIDDEN", StringComparison.Ordinal)))
             .Initialize()
             .WithSubdirectory("c:/DELETE")
             .WithSubdirectory("c:/FORBIDDEN")
@@ -623,8 +622,10 @@ public class NativeFolderTests
         _ = documents.Should().HaveCount(1);
     }
 
+    /// <summary>Windows lists what one may not open; only opening it fails.</summary>
+    /// <returns>The asynchronous test.</returns>
     [TestMethod]
-    public async Task GetDocuments_ShouldSkipInaccessibleDocuments()
+    public async Task GetDocuments_ListsADocumentThatCannotBeOpened()
     {
         // Arrange
         using var cancellationTokenSource = new CancellationTokenSource();
@@ -632,14 +633,14 @@ public class NativeFolderTests
             .ConfigureAwait(false);
 
         // Act
-        var documents = new List<IDocument>();
+        var documents = new List<string>();
         await foreach (var document in folder.GetDocumentsAsync(cancellationTokenSource.Token).ConfigureAwait(false))
         {
-            documents.Add(document);
+            documents.Add(document.Name);
         }
 
         // Assert
-        _ = documents.Should().BeEmpty();
+        _ = documents.Should().Equal("FORBIDDEN-FILE");
     }
 
     [TestMethod]
@@ -701,8 +702,10 @@ public class NativeFolderTests
         _ = subfolders.Should().HaveCount(1);
     }
 
+    /// <summary>Windows lists what one may not open; only listing what is in it fails.</summary>
+    /// <returns>The asynchronous test.</returns>
     [TestMethod]
-    public async Task GetFolders_ShouldSkipInaccessibleFolders()
+    public async Task GetFolders_ListsAFolderThatCannotBeOpened()
     {
         // Arrange
         using var cancellationTokenSource = new CancellationTokenSource();
@@ -710,18 +713,18 @@ public class NativeFolderTests
             .ConfigureAwait(false);
 
         // Act
-        var subfolders = new List<IDocument>();
-        await foreach (var subfolder in folder.GetDocumentsAsync(cancellationTokenSource.Token).ConfigureAwait(false))
+        var subfolders = new List<string>();
+        await foreach (var subfolder in folder.GetFoldersAsync(cancellationTokenSource.Token).ConfigureAwait(false))
         {
-            subfolders.Add(subfolder);
+            subfolders.Add(subfolder.Name);
         }
 
         // Assert
-        _ = subfolders.Should().BeEmpty();
+        _ = subfolders.Should().Equal("FORBIDDEN-FOLDER");
     }
 
     [TestMethod]
-    public async Task GetItems_ShouldReturnAllItemsInFolderExceptInaccessible_FoldersFirst()
+    public async Task GetItems_ShouldReturnAllItemsInFolder_FoldersFirst()
     {
         // Arrange
         var folder = await this.nsp.GetFolderFromPathAsync(@"C:\folder1").ConfigureAwait(false);
@@ -747,12 +750,5 @@ public class NativeFolderTests
         _ = items[2].Should().BeAssignableTo<IDocument>();
         _ = items[3].Should().BeAssignableTo<IDocument>();
         _ = items[4].Should().BeAssignableTo<IDocument>();
-    }
-
-    private sealed class CustomAccessControlStrategy(Func<string, bool> accessController) : IAccessControlStrategy
-    {
-        /// <inheritdoc cref="IsAccessGranted(string, IFileSystemExtensibility)" />
-        public bool IsAccessGranted(string fullPath, IFileSystemExtensibility extensibility)
-            => accessController(fullPath);
     }
 }

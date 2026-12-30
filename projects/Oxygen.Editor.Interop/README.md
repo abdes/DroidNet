@@ -15,7 +15,7 @@ owners. See the [editor architecture](../Oxygen.Editor/ARCHITECTURE.md) and
 ## Technology and source layout
 
 [Oxygen.Editor.Interop.vcxproj](src/Oxygen.Editor.Interop.vcxproj) targets
-Windows x64, .NET 10, and MSVC v145 with C++20. Native command and rendering
+Windows x64, .NET, and MSVC v145 with C++20. Native command and rendering
 translation units are compiled without managed support; the facade and
 marshalling code use C++/CLI. Engine headers and libraries come from
 `projects/Oxygen.Engine/out/install/{Configuration}`.
@@ -28,7 +28,7 @@ example, recording-use retention returns `Result<void, RegistrationError>`.
 | Area                                                                                                  | Responsibility                                                                                   |
 | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | [EngineRunner](src/EngineRunner.h)                                                                    | Engine creation, lifetime task, logging, surface and view operations.                            |
-| [EngineContext](src/EngineContext.h)                                                                  | Managed ownership of a native shared engine context.                                             |
+| [EngineContext](src/EngineContext.h)                                                                  | One run of the engine, and the way to its editor module.                                         |
 | [World/OxygenWorld](src/World/OxygenWorld.h)                                                          | Scene/node operations, components, properties, materials, environment, and cooked-root requests. |
 | [Input/OxygenInput](src/Input/OxygenInput.h)                                                          | Managed input events forwarded to the native editor input path.                                  |
 | [EditorModule](src/EditorModule/EditorModule.h)                                                       | Engine-phase integration, command dispatch, viewport navigation, and Vortex integration.         |
@@ -41,9 +41,15 @@ example, recording-use retention returns `Result<void, RegistrationError>`.
 The lifecycle facade is `Oxygen.Interop.EngineRunner`; scene and input facades
 are in `Oxygen.Interop.World` and `Oxygen.Interop.Input`.
 
-- `CreateEngine` creates an `EngineContext` from managed configuration.
-- `RunEngineAsync` returns the engine lifetime task; `StopEngine` requests loop
-  termination. The lifetime task does not represent first-frame readiness.
+- `CreateEngine` prepares one run from managed configuration, and returns its
+  `EngineContext`. Nothing of the engine exists yet.
+- `RunEngineAsync` runs the engine on a thread of its own, and returns the
+  lifetime task. The engine's
+  [host](../Oxygen.Engine/design/runtime/host.md#a-program-inside-another-one)
+  starts and ends it; [EditorModules](src/EditorModule/EditorModules.h) says
+  which modules the editor adds. The task fails with the engine's own reason.
+- `WaitForEngineReadyAsync` completes when all modules are there. `StopEngine`
+  ends the run at any time, also before that, which is no failure.
 - `TryRegisterSurfaceAsync`, `TryResizeSurfaceAsync`, and
   `TryUnregisterSurfaceAsync` coordinate native surfaces.
 - `TryCreateViewAsync`, `TryDestroyViewAsync`, `TryShowViewAsync`, and
@@ -95,6 +101,12 @@ arrivals. Preserve this separation when adding command handlers or callbacks.
 [EngineContext](src/EngineContext.h) pairs deterministic managed disposal with a
 finalizer around the native `shared_ptr` holder. This ownership mechanism still
 requires correct lifecycle orchestration above it.
+
+The engine is created and released on its own thread. Every call from the UI
+thread reaches the editor module with `EngineContext::AccessEditorModule`, which
+is empty when the engine does not run. The engine waits with its end until these
+pointers are gone. So a call never keeps one, and never waits for the engine
+while it has one.
 
 ### Component-specific property application
 
@@ -192,7 +204,7 @@ severely degrade compile and link times or trigger CLR linker metadata errors.
   - _Why:_ Referenced .NET runtime assemblies are already imported via `/FU`.
     Manual forward declarations conflict with metadata when a generic BCL type
     shares a name with a non-generic type (e.g., `TaskCompletionSource` vs.
-    `TaskCompletionSource<TResult>` in .NET 10, causing `C2989`).
+    `TaskCompletionSource<TResult>` in .NET, causing `C2989`).
 - **DON'T** pass managed `^` handles directly to `std::make_shared<T>(...)` for
   native wrapper classes whose constructor accepts a managed handle.
   - _Why:_ `<memory>` is precompiled under `#pragma managed(push, off)`, so

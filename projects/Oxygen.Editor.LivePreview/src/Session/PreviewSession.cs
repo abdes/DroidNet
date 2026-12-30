@@ -31,7 +31,7 @@ namespace Oxygen.Editor.LivePreview.Session;
 /// </para>
 /// <para>
 /// The session raises its property changes on the thread that created it. Disposing it releases the project's cooked
-/// content; the engine keeps running for the next project.
+/// content; the engine keeps running for the next project. An engine that is still starting is called off instead.
 /// </para>
 /// </remarks>
 /// <param name="engine">The embedded engine, shared by every window.</param>
@@ -61,6 +61,7 @@ public sealed partial class PreviewSession(
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "A start under way at disposal still releases it; it never allocates a wait handle.")]
     private readonly SemaphoreSlim startGate = new(1, 1);
     private IDisposable? publicationRegistration;
+    private bool startingEngine;
     private bool disposed;
 
     /// <summary>Gets where the preview stands.</summary>
@@ -128,7 +129,11 @@ public sealed partial class PreviewSession(
         engine.StateChanged -= this.OnEngineStateChanged;
         this.publicationRegistration?.Dispose();
         this.publicationRegistration = null;
-        if (engine.State == EngineServiceState.Running)
+        if (this.startingEngine)
+        {
+            await engine.ShutdownAsync().ConfigureAwait(true);
+        }
+        else if (engine.State == EngineServiceState.Running)
         {
             await this.ReleaseCookedRootsAsync().ConfigureAwait(true);
         }

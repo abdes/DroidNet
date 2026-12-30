@@ -5,6 +5,7 @@
 using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Oxygen.Editor.Runtime.RemoteControl;
 
 namespace Oxygen.Editor.Runtime.Player;
 
@@ -27,7 +28,7 @@ public sealed partial class PlayerProcess : IAsyncDisposable
     private readonly Process process;
     private readonly ILogger logger;
     private readonly Queue<string> output = new();
-    private PlayerControlClient? client;
+    private RemoteControlClient? client;
     private bool started;
 
     private PlayerProcess(Process process, ILogger logger)
@@ -37,7 +38,7 @@ public sealed partial class PlayerProcess : IAsyncDisposable
     }
 
     /// <summary>Gets the control connection.</summary>
-    public PlayerControlClient Client => this.client ?? throw new InvalidOperationException("The player is not connected.");
+    public RemoteControlClient Client => this.client ?? throw new InvalidOperationException("The player is not connected.");
 
     /// <summary>Gets a value indicating whether the process has ended.</summary>
     public bool HasExited => this.process.HasExited;
@@ -49,7 +50,7 @@ public sealed partial class PlayerProcess : IAsyncDisposable
         {
             lock (this.output)
             {
-                return [.. this.output];
+                return (string[])[.. this.output];
             }
         }
     }
@@ -57,30 +58,28 @@ public sealed partial class PlayerProcess : IAsyncDisposable
     /// <summary>Starts a player on a launch file and connects to it as its owner.</summary>
     /// <param name="executable">The SDK's <c>Oxygen.Player.exe</c>.</param>
     /// <param name="launchFile">The launch file.</param>
+    /// <param name="variables">The console variables the player has from its first frame, for this run, as names and
+    /// values.</param>
     /// <param name="logger">The logger.</param>
     /// <param name="cancellationToken">Cancels the start; a started process is ended.</param>
     /// <returns>The running, connected player.</returns>
     /// <exception cref="PlayerLaunchException">The player is missing, failed to start or refused the editor.</exception>
-    public static async Task<PlayerProcess> StartAsync(string executable, string launchFile, ILogger? logger, CancellationToken cancellationToken)
+    public static async Task<PlayerProcess> StartAsync(
+        string executable,
+        string launchFile,
+        IReadOnlyList<KeyValuePair<string, string>> variables,
+        ILogger? logger,
+        CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrEmpty(executable);
         ArgumentException.ThrowIfNullOrEmpty(launchFile);
+        ArgumentNullException.ThrowIfNull(variables);
         if (!File.Exists(executable))
         {
             throw new PlayerLaunchException($"The installed SDK has no player at '{executable}'.");
         }
 
-        var start = new ProcessStartInfo(executable)
-        {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            WorkingDirectory = Path.GetDirectoryName(executable)!,
-        };
-        start.ArgumentList.Add("--launch");
-        start.ArgumentList.Add(launchFile);
-        var launched = new Process { StartInfo = start, EnableRaisingEvents = true };
+        var launched = new Process { StartInfo = StartInfoOf(executable, launchFile, variables), EnableRaisingEvents = true };
         var player = new PlayerProcess(launched, logger ?? NullLogger.Instance);
         launched.OutputDataReceived += player.OnOutput;
         launched.ErrorDataReceived += player.OnOutput;
@@ -94,9 +93,9 @@ public sealed partial class PlayerProcess : IAsyncDisposable
             player.started = true;
             launched.BeginOutputReadLine();
             launched.BeginErrorReadLine();
-            player.LogStarted(launched.Id, executable, launchFile);
-            var endpoint = await PlayerControlEndpoint.WaitForAsync(launched, StartTimeout, cancellationToken).ConfigureAwait(false);
-            player.client = await PlayerControlClient.ConnectAsync(endpoint, ClientName, owner: true, logger, cancellationToken).ConfigureAwait(false);
+            player.LogStarted(launched.Id, executable, launchFile, variables);
+            var endpoint = await RemoteControlEndpoint.WaitForAsync(launched, StartTimeout, cancellationToken).ConfigureAwait(false);
+            player.client = await RemoteControlClient.ConnectAsync(endpoint, ClientName, owner: true, logger, cancellationToken).ConfigureAwait(false);
             player.LogConnected(launched.Id, endpoint.Port);
             return player;
         }
@@ -105,11 +104,11 @@ public sealed partial class PlayerProcess : IAsyncDisposable
             await player.DisposeAsync().ConfigureAwait(false);
             throw new PlayerLaunchException($"'{executable}' could not be started: {exception.Message}", exception);
         }
-        catch (PlayerLaunchException exception) when (player.started)
+        catch (RemoteControlException exception)
         {
             // A player that ended explains why on its output; the wait reads the output to its end.
             await player.DisposeAsync().ConfigureAwait(false);
-            throw new PlayerLaunchException(exception.Message, exception) { PlayerOutput = player.RecentOutput };
+            throw new PlayerLaunchException("The player could not be reached. " + exception.Message, exception) { PlayerOutput = player.RecentOutput };
         }
         catch
         {
@@ -170,7 +169,7 @@ public sealed partial class PlayerProcess : IAsyncDisposable
                     // A notification: the player closes the connection as it ends, so no reply would arrive.
                     await connected.NotifyAsync("ngin.quit", parameters: null, timeout.Token).ConfigureAwait(false);
                 }
-                catch (PlayerCommandException)
+                catch (EngineCommandException)
                 {
                     // The connection closed, so the player is ending already.
                 }
@@ -197,6 +196,27 @@ public sealed partial class PlayerProcess : IAsyncDisposable
         }
 
         this.process.Dispose();
+    }
+
+    private static ProcessStartInfo StartInfoOf(string executable, string launchFile, IReadOnlyList<KeyValuePair<string, string>> variables)
+    {
+        var start = new ProcessStartInfo(executable)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            WorkingDirectory = Path.GetDirectoryName(executable)!,
+        };
+        start.ArgumentList.Add("--launch");
+        start.ArgumentList.Add(launchFile);
+        foreach (var (name, value) in variables)
+        {
+            start.ArgumentList.Add("--cvar");
+            start.ArgumentList.Add($"{name}={value}");
+        }
+
+        return start;
     }
 
     private void OnOutput(object sender, DataReceivedEventArgs args)

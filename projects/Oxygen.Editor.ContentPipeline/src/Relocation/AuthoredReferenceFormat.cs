@@ -55,7 +55,7 @@ internal static class AuthoredReferenceFormat
 
         var root = JsonNode.Parse(StripBom(content.Span));
         return [.. ReferenceFields(path).SelectMany(field => field.Select(root))
-            .Select(node => TryParseReference(path, identity, node.GetValue<string>(), out var target) ? new AuthoredReference(node.GetPath(), target, node.GetValue<string>()) : null)
+            .Select(node => TryParseReference(path, identity, node.GetValue<string>(), out var target) ? new AuthoredReference(node.GetPath(), target, node.GetValue<string>()) { Owner = OwnerOf(path, node) } : null)
             .OfType<AuthoredReference>()];
     }
 
@@ -99,7 +99,7 @@ internal static class AuthoredReferenceFormat
         return [.. ReferenceFields(path).SelectMany(field => field.Select(root))
             .Where(node => !AssetFileTypes.Is(path.Name, AssetFileCategory.Input) || new InputActionReference(node.GetValue<string>()).IsReference)
             .Select(node => AssetPath.TryResolveReference(identity, node.GetValue<string>(), VirtualPathRuleSet.Authored, out _, out var error)
-                ? null : new RefusedReference(node.GetPath(), node.GetValue<string>(), error.Value.ToCode()))
+                ? null : new RefusedReference(node.GetPath(), node.GetValue<string>(), error.Value.ToCode()) { Owner = OwnerOf(path, node) })
             .OfType<RefusedReference>()];
     }
 
@@ -215,8 +215,29 @@ internal static class AuthoredReferenceFormat
 
     // The editor authors scenes, and a model's preview, in its own format; the engine's formats are described by their
     // file types.
+    private static bool IsScene(FileSystemPath path)
+        => path.Name.EndsWith(AssetFileTypes.SceneDescriptor, StringComparison.Ordinal) || AssetFileTypes.Is(path.Name, AssetFileCategory.ModelPreview);
+
+    // The names of the nodes that hold a field of a scene, or of the named parts that hold one of an engine descriptor; the
+    // file's own name is not a part's.
+    private static string? OwnerOf(FileSystemPath path, JsonNode field)
+    {
+        var names = new Stack<string>();
+        for (var holder = field.Parent; holder?.Parent is not null; holder = holder.Parent)
+        {
+            if (holder is JsonObject part && (IsScene(path) ? SceneReferenceFields.NodeNameOf(part) : NameOf(part)) is { Length: > 0 } name)
+            {
+                names.Push(name);
+            }
+        }
+
+        return names.Count == 0 ? null : string.Join('/', names);
+
+        static string? NameOf(JsonObject part) => part["name"] is JsonValue value && value.TryGetValue<string>(out var name) ? name : null;
+    }
+
     private static IReadOnlyList<AssetReferenceField> ReferenceFields(FileSystemPath path)
-        => path.Name.EndsWith(AssetFileTypes.SceneDescriptor, StringComparison.Ordinal) || AssetFileTypes.Is(path.Name, AssetFileCategory.ModelPreview)
+        => IsScene(path)
             ? SceneReferenceFields.All
             : [.. (AssetFileTypes.Find(path.Name)?.ReferenceFields ?? []).Where(static field => !field.IsFile)];
 

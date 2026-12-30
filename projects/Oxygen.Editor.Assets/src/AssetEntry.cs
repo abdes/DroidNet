@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 using Oxygen.Editor.ContentPipeline.Status;
+using Oxygen.Editor.Models;
 using Oxygen.Managed.Assets.Catalog;
 using Oxygen.Managed.Core;
 using Oxygen.Managed.Core.Diagnostics;
@@ -32,6 +33,10 @@ public sealed record AssetEntry(
 
     /// <summary>Gets the retained model file for information and source navigation, not descriptor editing.</summary>
     public FileSystemPath? ImportSourcePath { get; init; }
+
+    /// <summary>Gets why the import record of this model cannot be read, which leaves the model neither imported nor cooked;
+    /// null when it can, and for anything but a model.</summary>
+    public ModelImportRecordProblem? ImportRecordProblem { get; init; }
 
     /// <summary>Gets a value indicating whether the row is a file to import: a model or an image with no asset at this
     /// identity. A record elsewhere may reference it; more settings can still be made of it.</summary>
@@ -80,6 +85,7 @@ public sealed record AssetEntry(
 
     /// <summary>Gets the primary asset-state badge.</summary>
     public string PrimaryBadge => this.IsPackaged ? this.PackagedBadge : this.IsRawSource ? "Not imported"
+        : this.ImportRecordProblem is not null ? AssetStatusText.ImportSettingsUnreadable
         : AssetStatusText.GetText(this.CookStatus, this.CookActivity, runtimeAvailability: this.RuntimeAvailability) ?? GetBadge(this.PrimaryState);
 
     /// <summary>Gets a concise explanation of engine ownership or the current authored status.</summary>
@@ -87,7 +93,8 @@ public sealed record AssetEntry(
         ? $"Packaged in {this.CookedMetadata?.ContainerPath.Name}: read-only, and cooks reference it without copying it."
             + (this.RuntimeReason is null ? string.Empty : " Preview: " + this.RuntimeReason)
         : this.IsRawSource ? (this.Kind == AssetKind.Model ? "Import this model to create usable geometry, materials and scenes." : "Import this image to create a texture.")
-        : AssetStatusText.GetDescription(this.CookStatus, this.CookActivity, runtimeAvailability: this.RuntimeAvailability, runtimeReason: this.RuntimeReason);
+        : this.ImportRecordProblem?.Message
+            ?? AssetStatusText.GetDescription(this.CookStatus, this.CookActivity, runtimeAvailability: this.RuntimeAvailability, runtimeReason: this.RuntimeReason);
 
     /// <summary>
     /// Gets where the asset comes from: the engine content pak (the <c>/Engine</c> mount, even while its pak is

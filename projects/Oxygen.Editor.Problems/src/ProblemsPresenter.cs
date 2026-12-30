@@ -46,8 +46,8 @@ public sealed partial class ProblemsPresenter : IProblemReveal, IDisposable
     public async Task<bool> RevealAsync(AssetProblem problem)
     {
         ArgumentNullException.ThrowIfNull(problem);
-        var selected = this.model.Select(problem);
-        return await this.placement.ShowPanelAsync(ProblemsModule.PanelId).ConfigureAwait(true) && selected;
+        var known = this.model.Request(problem);
+        return await this.placement.ShowPanelAsync(ProblemsModule.PanelId).ConfigureAwait(true) && known;
     }
 
     /// <inheritdoc />

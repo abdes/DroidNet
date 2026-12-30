@@ -57,11 +57,11 @@ public class WindowDecorationBuilderTests
 
         // Assert
         _ = options.Category.Should().Be(WindowCategory.Tool);
-        _ = options.ChromeEnabled.Should().BeFalse("tool windows use custom compact chrome");
+        _ = options.ChromeEnabled.Should().BeTrue("tool windows draw their own title bar");
         _ = options.TitleBar?.Height.Should().Be(24.0, "tool windows use compact title bar");
         _ = options.Buttons.ShowMinimize.Should().BeFalse("tool windows typically don't minimize");
         _ = options.Buttons.ShowMaximize.Should().BeFalse("tool windows typically don't maximize");
-        _ = options.Backdrop.Should().Be(BackdropKind.MicaAlt);
+        _ = options.Backdrop.Should().Be(BackdropKind.None, "a tool looks the same whether it or its owner is in use");
     }
 
     [TestMethod]

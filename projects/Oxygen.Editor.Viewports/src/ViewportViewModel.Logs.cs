@@ -8,9 +8,7 @@ using Oxygen.Editor.Runtime.Engine;
 
 namespace Oxygen.Editor.Viewports;
 
-/// <summary>
-/// Logging helpers for <see cref="ViewportViewModel"/>.
-/// </summary>
+/// <content>Logs the creation and destruction of the pane's view, and updates that failed.</content>
 public partial class ViewportViewModel
 {
     [LoggerMessage(

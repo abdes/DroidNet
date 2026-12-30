@@ -13,6 +13,7 @@ using Oxygen.Editor.Data;
 using Oxygen.Editor.Data.Services;
 using Oxygen.Editor.Documents;
 using Oxygen.Editor.LivePreview.Assets;
+using Oxygen.Editor.LivePreview.Consoles;
 using Oxygen.Editor.LivePreview.Play;
 using Oxygen.Editor.LivePreview.Scenes;
 using Oxygen.Editor.LivePreview.Session;
@@ -27,7 +28,8 @@ namespace Oxygen.Editor.LivePreview;
 
 /// <summary>
 ///     The engine in a project session's scope: the preview of the session's open scene documents, the project's
-///     preview session, the runtime status of its assets, Play, and the preview settings that apply to them.
+///     preview session, the runtime status of its assets, Play, the consoles of the preview's engine and of the running
+///     game, and the preview settings that apply to them.
 /// </summary>
 /// <remarks>
 ///     The project's preview also applies the content-mount changes the Content Explorer confirms, and those of the
@@ -37,12 +39,14 @@ namespace Oxygen.Editor.LivePreview;
 public sealed class LivePreviewSessionModule : IScopeModule<ISessionLayer>
 {
     // The preview follows the open scene documents; the preview and Play sessions follow the project session, and the
-    // project's mounts follow its .mounts.json files.
+    // project's mounts follow its .mounts.json files. A console asks its engine for its commands as soon as it runs, so
+    // that they are known when somebody types.
     private static readonly Type[] Activated =
     [
         typeof(IScenePreview),
         typeof(PreviewSession),
         typeof(PlaySession),
+        typeof(EngineConsoles),
         typeof(MountsFileWatcher),
     ];
 
@@ -59,6 +63,7 @@ public sealed class LivePreviewSessionModule : IScopeModule<ISessionLayer>
         scope.Register<IAssetRuntimeStatusSource, AssetRuntimeStatusSource>(Reuse.Singleton);
         RegisterPreview(scope);
         RegisterPlay(scope);
+        RegisterConsoles(scope);
         RegisterPreviewSettings(scope);
     }
 
@@ -93,8 +98,21 @@ public sealed class LivePreviewSessionModule : IScopeModule<ISessionLayer>
                 resolver.Resolve<IProjectSession>(),
                 resolver.Resolve<IOperationResultPublisher>(),
                 resolver.Resolve<IStatusReducer>(),
+                resolver.Resolve<ILoggerFactory>(),
+                resolver.Resolve<EngineConsoles>().Editor.Catalog),
+            Reuse.Singleton);
+    }
+
+    private static void RegisterConsoles(IRegistrator scope)
+    {
+        scope.RegisterDelegate(
+            resolver => new EngineConsoles(
+                resolver.Resolve<IEngineService>().Commands,
+                resolver.Resolve<PlaySession>().Commands,
+                TimeProvider.System,
                 resolver.Resolve<ILoggerFactory>()),
             Reuse.Singleton);
+        scope.RegisterMapping<IEngineLineLog, EngineConsoles>();
     }
 
     private static void RegisterPlay(IRegistrator scope)

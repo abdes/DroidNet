@@ -188,6 +188,51 @@
     </PropertyGroup>
 
     <!--
+      TODO: Remove this target once a Windows App SDK release has the fix of
+      https://github.com/microsoft/microsoft-ui-xaml/issues/11264
+      (commit ce96a1586e). The issue is closed, but 2.7.2 does not have the fix.
+      Before removing it, build, change the type of an x:Bind property without
+      touching the XAML, and build again: once with the type in the same
+      project, once in a referenced project. Both must build.
+
+      The XAML compiler writes the x:Bind code of a page (Page.g.cs) in its
+      second pass, from the types that a temporary compile (XamlPreCompile)
+      just produced. Its first pass must empty the files of the previous build:
+      they can name types that have changed since.
+
+      Windows App SDK 2.7.2 leaves the file of a page whose XAML did not change.
+      It believes that a setting changed in every build, because it compares a
+      setting that nobody set, null, with the empty text that it saved, and then
+      it skips that step. When the type of a bound property changes, the old
+      Page.g.cs fails the temporary compile, the second pass never runs, and
+      every build fails until the page is edited or the intermediate files are
+      deleted.
+
+      This does what the first pass skipped, in the same way: the content goes
+      to Page.g.cs.backup, where the second pass looks for it, and the time
+      stays, so a build without changes compiles nothing.
+
+      The issue suggests giving the setting an empty list (","). The first pass
+      then empties the files, but after a type changes in a referenced project,
+      the second pass puts the old ones back, and the build fails again.
+
+      - https://github.com/microsoft/microsoft-ui-xaml/blob/winui3/release/2.7.2/src/src/XamlCompiler/BuildTasks/CompileXamlInternal.cs
+        (ShortcutBackupRestoreGeneratedPass2Files_WhenNothingExternalHasChanged
+        and DidXamlOptionalChangesChange)
+    -->
+    <Target Name="EmptySecondPassXamlCode" BeforeTargets="XamlPreCompile"
+            Condition="'$(DesignTimeBuild)' != 'true' and '@(_GeneratedCodeFiles)' != ''">
+        <ItemGroup>
+            <_SecondPassXamlCode Include="@(_GeneratedCodeFiles)" KeepDuplicates="false"
+                                 Condition="$([System.String]::Copy('%(Filename)').EndsWith('.g')) and Exists('%(FullPath)')" />
+            <_StaleXamlCode Include="@(_SecondPassXamlCode)" WrittenAt="%(ModifiedTime)"
+                            Condition="$([System.IO.File]::ReadAllText('%(FullPath)').Length) != 0" />
+        </ItemGroup>
+        <Move SourceFiles="@(_StaleXamlCode)" DestinationFiles="@(_StaleXamlCode->'%(FullPath).backup')" />
+        <Touch Files="@(_StaleXamlCode)" Time="%(_StaleXamlCode.WrittenAt)" AlwaysCreate="true" />
+    </Target>
+
+    <!--
       Files of the installed engine SDK. Projects embed its schemas, give them
       to generators and copy its data and binaries. The CMake install keeps each
       file's source timestamp, so a reinstalled file can hold new content yet be

@@ -4,7 +4,9 @@
 
 using System.Text.Json;
 using AwesomeAssertions;
+using Json.Schema;
 using Oxygen.Editor.Runtime.Player;
+using Oxygen.Editor.Runtime.RemoteControl;
 
 namespace Oxygen.Editor.Runtime.Tests;
 
@@ -12,6 +14,8 @@ namespace Oxygen.Editor.Runtime.Tests;
 [TestClass]
 public sealed class PlayerLaunchFileTests
 {
+    private static readonly string PlayerSchemaPath = Path.Combine(AppContext.BaseDirectory, "Schemas", "oxygen.player-launch.schema.json");
+
     public TestContext TestContext { get; set; } = null!;
 
     [TestMethod]
@@ -22,15 +26,16 @@ public sealed class PlayerLaunchFileTests
         try
         {
             var launch = new PlayerLaunchFile(
-                [@"C:\Project\.cooked\generations\a", @"C:\Project\.cooked\generations\b"],
+                (string[])[@"C:\Project\.cooked\generations\a", @"C:\Project\.cooked\generations\b"],
                 "/Content/Scenes/Level.oscene",
                 new Dictionary<string, string>(StringComparer.Ordinal) { ["Content"] = @"C:\Project\Content" },
-                new PlayerLaunchWindow("Level - Oxygen Player", PlayerWindowMode.Borderless, 1600, 900, VSync: false, FrameCap: 60));
+                new PlayerLaunchWindow("Level - Oxygen Player", PlayerWindowMode.Borderless, 1600, 900));
 
             await launch.WriteAsync(path, this.TestContext.CancellationToken).ConfigureAwait(false);
 
             using var document = JsonDocument.Parse(await File.ReadAllTextAsync(path, this.TestContext.CancellationToken).ConfigureAwait(false));
             var root = document.RootElement;
+            _ = JsonSchema.FromText(await File.ReadAllTextAsync(PlayerSchemaPath, this.TestContext.CancellationToken).ConfigureAwait(false)).Evaluate(root).IsValid.Should().BeTrue("the installed player checks the file with this schema, and ends when it refuses it");
             _ = root.GetProperty("schema_version").GetInt32().Should().Be(PlayerLaunchFile.Version);
             _ = root.GetProperty("mounts").EnumerateArray().Select(static mount => mount.GetString()).Should()
                 .Equal(@"C:\Project\.cooked\generations\a", @"C:\Project\.cooked\generations\b");
@@ -42,8 +47,6 @@ public sealed class PlayerLaunchFileTests
             _ = window.GetProperty("mode").GetString().Should().Be("borderless");
             _ = window.GetProperty("width").GetInt32().Should().Be(1600);
             _ = window.GetProperty("height").GetInt32().Should().Be(900);
-            _ = window.GetProperty("vsync").GetBoolean().Should().BeFalse();
-            _ = window.GetProperty("frame_cap").GetInt32().Should().Be(60);
             _ = root.GetProperty("control").GetProperty("exit_when_owner_leaves").GetBoolean().Should().BeTrue();
             _ = File.Exists(path + ".tmp").Should().BeFalse();
         }
@@ -56,6 +59,18 @@ public sealed class PlayerLaunchFileTests
         }
     }
 
+    /// <summary>The player refuses any other version, so an engine that moves on fails here and not at Play.</summary>
+    /// <returns>A task that represents the test.</returns>
+    [TestMethod]
+    public async Task Version_IsTheOneOfTheInstalledPlayer()
+    {
+        using var schema = JsonDocument.Parse(await File.ReadAllTextAsync(PlayerSchemaPath, this.TestContext.CancellationToken).ConfigureAwait(false));
+
+        var version = schema.RootElement.GetProperty("properties").GetProperty("schema_version").GetProperty("const").GetInt32();
+
+        _ = version.Should().Be(PlayerLaunchFile.Version);
+    }
+
     [TestMethod]
     public void TryRead_ReadsACompleteDiscoveryFileOnly()
     {
@@ -64,17 +79,17 @@ public sealed class PlayerLaunchFileTests
         try
         {
             var path = Path.Combine(folder, "4242.json");
-            _ = PlayerControlEndpoint.TryRead(path).Should().BeNull("the server has not written it yet");
+            _ = RemoteControlEndpoint.TryRead(path).Should().BeNull("the server has not written it yet");
 
             File.WriteAllText(path, """{ "protocol": 1, "pid": 4242, "po""");
-            _ = PlayerControlEndpoint.TryRead(path).Should().BeNull("the server is still writing it");
+            _ = RemoteControlEndpoint.TryRead(path).Should().BeNull("the server is still writing it");
 
             File.WriteAllText(path, """{ "protocol": 1, "pid": 4242, "port": 50513, "token": "abc" }""");
-            _ = PlayerControlEndpoint.TryRead(path).Should().Be(new PlayerControlEndpoint(50513, "abc"));
+            _ = RemoteControlEndpoint.TryRead(path).Should().Be(new RemoteControlEndpoint(50513, "abc"));
 
             File.WriteAllText(path, """{ "protocol": 2, "pid": 4242, "port": 50513, "token": "abc" }""");
-            var read = () => PlayerControlEndpoint.TryRead(path);
-            _ = read.Should().Throw<PlayerLaunchException>().WithMessage("*protocol 2*");
+            var read = () => RemoteControlEndpoint.TryRead(path);
+            _ = read.Should().Throw<RemoteControlException>().WithMessage("*protocol 2*");
         }
         finally
         {

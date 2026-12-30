@@ -2,7 +2,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+        <TargetFramework>$(NetWindowsTarget)</TargetFramework>
 
         <Title>Oxygen Editor Schemas</Title>
         <Description>Property descriptor pipeline driven by engine JSON schemas plus editor overlays.</Description>
@@ -16,7 +16,6 @@
 
     <ItemGroup>
         <PackageReference Include="JsonSchema.Net" />
-        <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
     </ItemGroup>
 
     <ItemGroup>

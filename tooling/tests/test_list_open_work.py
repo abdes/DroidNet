@@ -41,6 +41,23 @@ class ListOpenWork(unittest.TestCase):
         self.assertIn("ValueError: first line second line", work.unreadable[0])
         self.assertEqual(len(whole.plans) - 1, len(work.plans))
 
+    def test_a_need_for_one_step_of_a_plan_waits_for_that_step_only(self):
+        work = list_open_work.OpenWork(ROOT)
+        work._ids["AB-M01"] = {"M01.1a", "M01.1b", "M01.1c"}
+        for step in ("AB-M01", "AB-M01 M01.1b", "AB-M01 M01.1c"):
+            work.items[step] = list_open_work.Item(step, "", "", "", "", "", "AB-M01")
+        work.plans["AB-M01"] = next(iter(work.plans.values()))
+        for needs, blockers in {
+            "AB-M01.1a": set(),
+            "AB-M01.1b": {"AB-M01 M01.1b"},
+            "AB-M01.1a\u2013c": {"AB-M01 M01.1b", "AB-M01 M01.1c"},
+            "AB-M01": {"AB-M01", "AB-M01 M01.1b", "AB-M01 M01.1c"},
+        }.items():
+            with self.subTest(needs):
+                item = list_open_work.Item("X", "", "", needs, "", "", "X")
+                work._resolve(item)
+                self.assertEqual(blockers, item.blockers)
+
     def test_a_failure_of_the_script_is_one_line(self):
         result = subprocess.run(
             [sys.executable, str(SCRIPT)],

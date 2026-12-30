@@ -8,9 +8,9 @@
     xmlns:converters="using:DroidNet.Converters"
     xmlns:ctk="using:CommunityToolkit.WinUI.Controls"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:dnc="using:DroidNet.Controls"
     xmlns:local="using:Oxygen.Editor.ProjectExplorer.Views"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-    xmlns:muxc="using:Microsoft.UI.Xaml.Controls"
     xmlns:pec="using:Oxygen.Editor.ProjectExplorer.Controls"
     xmlns:storage="using:DroidNet.Storage"
     xmlns:vm="using:Oxygen.Editor.ProjectExplorer.ViewModels"
@@ -143,15 +143,16 @@
             Style="{ThemeResource TitleTextBlockStyle}"
             Text="Open" />
 
-        <muxc:InfoBar
+        <dnc:Banner
             Title="{x:Bind ViewModel.OperationResultTitle, Mode=OneWay}"
             Grid.Row="1"
             Grid.ColumnSpan="3"
             Margin="0,0,0,12"
-            IsClosable="True"
-            IsOpen="{x:Bind ViewModel.IsOperationResultVisible, Mode=TwoWay}"
+            ActionCommand="{x:Bind ViewModel.DismissOperationResultCommand}"
+            ActionLabel="Toast me!"
             Message="{x:Bind ViewModel.OperationResultMessage, Mode=OneWay}"
-            Severity="{x:Bind ViewModel.OperationResultSeverity, Mode=OneWay}" />
+            Severity="{x:Bind ViewModel.OperationResultSeverity, Mode=OneWay}"
+            Visibility="{x:Bind ViewModel.IsOperationResultVisible, Mode=OneWay}" />
 
         <pec:KnownLocationsListView
             Grid.Row="2"

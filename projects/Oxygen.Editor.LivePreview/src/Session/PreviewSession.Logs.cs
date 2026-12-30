@@ -7,9 +7,7 @@ using Oxygen.Editor.Runtime.Engine;
 
 namespace Oxygen.Editor.LivePreview.Session;
 
-/// <summary>
-///     Logging helpers for <see cref="PreviewSession"/>.
-/// </summary>
+/// <content>Logs engine starts, content mounts and runs that ended.</content>
 public sealed partial class PreviewSession
 {
     [LoggerMessage(
@@ -24,20 +22,11 @@ public sealed partial class PreviewSession
     [LoggerMessage(
         SkipEnabledCheck = true,
         Level = LogLevel.Information,
-        Message = "Starting initialized embedded engine for the project preview.")]
-    private static partial void LogInitializedEngineStarting(ILogger logger);
+        Message = "The start of the embedded engine was called off.")]
+    private static partial void LogEngineStartCalledOff(ILogger logger);
 
-    private void LogInitializedEngineStarting()
-        => LogInitializedEngineStarting(this.logger);
-
-    [LoggerMessage(
-        SkipEnabledCheck = true,
-        Level = LogLevel.Warning,
-        Message = "Cannot start the project preview while the engine is in state {EngineState}.")]
-    private static partial void LogEngineStateNotReady(ILogger logger, EngineServiceState engineState);
-
-    private void LogEngineStateNotReady(EngineServiceState engineState)
-        => LogEngineStateNotReady(this.logger, engineState);
+    private void LogEngineStartCalledOff()
+        => LogEngineStartCalledOff(this.logger);
 
     [LoggerMessage(
         SkipEnabledCheck = true,
@@ -131,7 +120,7 @@ public sealed partial class PreviewSession
     [LoggerMessage(
         SkipEnabledCheck = true,
         Level = LogLevel.Warning,
-        Message = "Engine run {RunId} that previews project {ProjectRoot} was shut down (engine state {EngineState}); the preview is unavailable until it is retried.")]
+        Message = "Engine run {RunId} that previews project {ProjectRoot} has stopped (engine state {EngineState}); the preview is unavailable until it is retried.")]
     private static partial void LogEngineRunStopped(ILogger logger, Guid runId, string projectRoot, EngineServiceState engineState);
 
     private void LogEngineRunStopped(Guid runId, EngineServiceState engineState)

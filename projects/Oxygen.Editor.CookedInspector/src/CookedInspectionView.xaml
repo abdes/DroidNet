@@ -66,11 +66,13 @@
             </StackPanel>
             <ProgressBar IsIndeterminate="True" Visibility="{x:Bind ViewModel.BusyVisibility, Mode=OneWay}" />
         </StackPanel>
-        <InfoBar
+        <dnc:Banner
             Grid.Row="2"
-            IsOpen="{x:Bind ViewModel.HasMessage, Mode=OneWay}"
+            ActionCommand="{x:Bind ViewModel.DismissMessageCommand}"
+            ActionLabel="Toast me!"
             Message="{x:Bind ViewModel.Message, Mode=OneWay}"
-            Severity="Error" />
+            Severity="Error"
+            Visibility="{x:Bind ViewModel.HasMessage, Mode=OneWay}" />
         <SelectorBar
             Grid.Row="3"
             SelectedItem="{x:Bind GetSectionItem(ViewModel.Section), Mode=OneWay}"

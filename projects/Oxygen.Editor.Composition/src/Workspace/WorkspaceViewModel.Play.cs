@@ -6,10 +6,7 @@ using Oxygen.Editor.LivePreview.Play;
 
 namespace Oxygen.Editor.Workspace;
 
-/// <summary>
-/// Play sessions of the workspace: the player runs the scenes of this project and ends with the workspace. The
-/// workspace brings forward the panels the play bar asks for.
-/// </summary>
+/// <content>Quits the player when the workspace closes.</content>
 public partial class WorkspaceViewModel
 {
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "A singleton of the workspace window's scope, which disposes it.")]

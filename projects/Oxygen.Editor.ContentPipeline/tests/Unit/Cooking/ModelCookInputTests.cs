@@ -4,6 +4,7 @@
 
 using AwesomeAssertions;
 using Moq;
+using Oxygen.Editor.ContentPipeline.Import;
 using Oxygen.Editor.ContentPipeline.Relocation;
 using Oxygen.Editor.Models.Testing;
 using Oxygen.Editor.Projects;
@@ -61,6 +62,16 @@ internal sealed class ModelCookInputTests
     {
         _ = CookInputResolver.ResolveContainer(this.Project, Elsewhere.Combine("Body.ogeo"), ContentCookInputRole.Primary)!.AssetUri.Should().Be(Elsewhere);
         _ = CookInputResolver.ResolveContainer(this.Project, NotImported.Combine("Body.ogeo"), ContentCookInputRole.Primary).Should().BeNull("a model produces nothing until it has a record");
+    }
+
+    [TestMethod]
+    public void AModelWhoseRecordCannotBeReadIsRefusedWithItsProblem()
+    {
+        _ = ModelRecords.WriteDamaged(this.Project, Besides.VirtualPath);
+
+        _ = this.Invoking(static test => CookInputResolver.Resolve(test.Project, Besides, ContentCookInputRole.Primary)).Should().Throw<ModelRecordUnreadableException>();
+        _ = this.Invoking(static test => ModelRecordLookup.Find(test.Project, Besides)).Should().Throw<ModelRecordUnreadableException>("it is imported, so importing it is not what is missing");
+        _ = CookInputResolver.ResolveContainer(this.Project, Besides.Combine("Body.ogeo"), ContentCookInputRole.Primary).Should().BeNull();
     }
 
     [TestMethod]

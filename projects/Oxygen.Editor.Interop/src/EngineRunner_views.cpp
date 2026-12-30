@@ -15,8 +15,6 @@
 #include <utility>
 
 #include <Oxygen/Core/Types/View.h>
-#include <Oxygen/EditorInterface/EngineContext.h>
-#include <Oxygen/Engine/AsyncEngine.h>
 #include <Oxygen/Graphics/Common/Types/Color.h>
 
 #include <EditorModule/EditorModule.h>
@@ -228,8 +226,8 @@ namespace Oxygen::Interop {
     ui_dispatcher_->VerifyAccess(
       gcnew String(L"CreateViewAsync requires the UI thread. Call CreateEngine() on the UI thread first."));
 
-    auto native_ctx = ctx->NativePtr();
-    if (!native_ctx || !native_ctx->engine) {
+    const auto editor_module = ctx->AccessEditorModule();
+    if (!editor_module) {
       return System::Threading::Tasks::Task<ViewIdManaged>::FromResult(ViewIdManaged::Invalid);
     }
 
@@ -259,25 +257,10 @@ namespace Oxygen::Interop {
     std::function<void(bool, ::oxygen::ViewId)> cb =
       std::bind(&ResolveCreateViewCallback, handlePtr, std::placeholders::_1, std::placeholders::_2);
 
-    // Find the EditorModule and forward the request
-    auto native_ctx_shared = ctx->NativePtr();
-    auto editor_module_opt = native_ctx_shared->engine->GetModule<oxygen::interop::module::EditorModule>();
-    if (!editor_module_opt) {
-      // Fail fast: free handle and return invalid id
-      try {
-        System::IntPtr stored(handlePtr);
-        auto gh = System::Runtime::InteropServices::GCHandle::FromIntPtr(stored);
-        if (gh.IsAllocated) gh.Free();
-      }
-      catch (...) {}
-      tcs->TrySetResult(ViewIdManaged::Invalid);
-      return tcs->Task;
-    }
-
     // Forward to editor module (this enqueues into the engine thread and will
     // invoke our callback on the engine thread when processed)
     try {
-      editor_module_opt->get().CreateViewAsync(native_cfg, std::move(cb));
+      editor_module->CreateViewAsync(native_cfg, std::move(cb));
     }
     catch (...) {
       // make sure we free handle if forwarding failed
@@ -307,22 +290,16 @@ namespace Oxygen::Interop {
     ui_dispatcher_->VerifyAccess(
       gcnew String(L"DestroyViewAsync requires the UI thread. Call CreateEngine() on the UI thread first."));
 
-    auto native_ctx = ctx->NativePtr();
-    if (!native_ctx || !native_ctx->engine) {
+    const auto editor_module = ctx->AccessEditorModule();
+    if (!editor_module) {
       return System::Threading::Tasks::Task<bool>::FromResult(false);
     }
 
     auto nativeId = viewId.ToNative();
 
-    // Find the EditorModule
-    auto editor_module_opt = native_ctx->engine->GetModule<oxygen::interop::module::EditorModule>();
-    if (!editor_module_opt) {
-      return System::Threading::Tasks::Task<bool>::FromResult(false);
-    }
-
     try {
       // Forward destroy request to the EditorModule (synchronous)
-      editor_module_opt->get().DestroyView(nativeId);
+      editor_module->DestroyView(nativeId);
       return System::Threading::Tasks::Task<bool>::FromResult(true);
     }
     catch (...) {
@@ -344,21 +321,17 @@ namespace Oxygen::Interop {
     ui_dispatcher_->VerifyAccess(
       gcnew String(L"ShowViewAsync requires the UI thread. Call CreateEngine() on the UI thread first."));
 
-    auto native_ctx = ctx->NativePtr();
-    if (!native_ctx || !native_ctx->engine) {
+    const auto editor_module = ctx->AccessEditorModule();
+    if (!editor_module) {
       return System::Threading::Tasks::Task<bool>::FromResult(false);
     }
 
     auto nativeId = viewId.ToNative();
 
     // Find the EditorModule
-    auto editor_module_opt = native_ctx->engine->GetModule<oxygen::interop::module::EditorModule>();
-    if (!editor_module_opt) {
-      return System::Threading::Tasks::Task<bool>::FromResult(false);
-    }
 
     try {
-      editor_module_opt->get().ShowView(nativeId);
+      editor_module->ShowView(nativeId);
       return System::Threading::Tasks::Task<bool>::FromResult(true);
     }
     catch (...) {
@@ -380,21 +353,17 @@ namespace Oxygen::Interop {
     ui_dispatcher_->VerifyAccess(
       gcnew String(L"HideViewAsync requires the UI thread. Call CreateEngine() on the UI thread first."));
 
-    auto native_ctx = ctx->NativePtr();
-    if (!native_ctx || !native_ctx->engine) {
+    const auto editor_module = ctx->AccessEditorModule();
+    if (!editor_module) {
       return System::Threading::Tasks::Task<bool>::FromResult(false);
     }
 
     auto nativeId = viewId.ToNative();
 
     // Find the EditorModule
-    auto editor_module_opt = native_ctx->engine->GetModule<oxygen::interop::module::EditorModule>();
-    if (!editor_module_opt) {
-      return System::Threading::Tasks::Task<bool>::FromResult(false);
-    }
 
     try {
-      editor_module_opt->get().HideView(nativeId);
+      editor_module->HideView(nativeId);
       return System::Threading::Tasks::Task<bool>::FromResult(true);
     }
     catch (...) {
@@ -416,22 +385,17 @@ namespace Oxygen::Interop {
     ui_dispatcher_->VerifyAccess(
       gcnew String(L"SetViewCameraPresetAsync requires the UI thread. Call CreateEngine() on the UI thread first."));
 
-    auto native_ctx = ctx->NativePtr();
-    if (!native_ctx || !native_ctx->engine) {
+    const auto editor_module = ctx->AccessEditorModule();
+    if (!editor_module) {
       return System::Threading::Tasks::Task<bool>::FromResult(false);
     }
 
     auto nativeId = viewId.ToNative();
 
-    auto editor_module_opt =
-      native_ctx->engine->GetModule<oxygen::interop::module::EditorModule>();
-    if (!editor_module_opt) {
-      return System::Threading::Tasks::Task<bool>::FromResult(false);
-    }
 
     try {
       const auto native_preset = ToNativeCameraViewPreset(preset);
-      editor_module_opt->get().SetViewCameraPreset(nativeId, native_preset);
+      editor_module->SetViewCameraPreset(nativeId, native_preset);
       return System::Threading::Tasks::Task<bool>::FromResult(true);
     }
     catch (...) {
@@ -453,16 +417,11 @@ namespace Oxygen::Interop {
     ui_dispatcher_->VerifyAccess(
       gcnew String(L"SetViewSceneCameraAsync requires the UI thread. Call CreateEngine() on the UI thread first."));
 
-    auto native_ctx = ctx->NativePtr();
-    if (!native_ctx || !native_ctx->engine) {
+    const auto editor_module = ctx->AccessEditorModule();
+    if (!editor_module) {
       return System::Threading::Tasks::Task<bool>::FromResult(false);
     }
 
-    auto editor_module_opt =
-      native_ctx->engine->GetModule<oxygen::interop::module::EditorModule>();
-    if (!editor_module_opt) {
-      return System::Threading::Tasks::Task<bool>::FromResult(false);
-    }
 
     std::optional<oxygen::interop::module::UuidKey> node_key;
     if (cameraNodeId != System::Guid::Empty) {
@@ -475,7 +434,7 @@ namespace Oxygen::Interop {
     }
 
     try {
-      editor_module_opt->get().SetViewSceneCamera(viewId.ToNative(), node_key);
+      editor_module->SetViewSceneCamera(viewId.ToNative(), node_key);
       return System::Threading::Tasks::Task<bool>::FromResult(true);
     }
     catch (...) {
@@ -497,19 +456,14 @@ namespace Oxygen::Interop {
     ui_dispatcher_->VerifyAccess(
       gcnew String(L"SetViewScenePilotAsync requires the UI thread. Call CreateEngine() on the UI thread first."));
 
-    auto native_ctx = ctx->NativePtr();
-    if (!native_ctx || !native_ctx->engine) {
+    const auto editor_module = ctx->AccessEditorModule();
+    if (!editor_module) {
       return System::Threading::Tasks::Task<bool>::FromResult(false);
     }
 
-    auto editor_module_opt =
-      native_ctx->engine->GetModule<oxygen::interop::module::EditorModule>();
-    if (!editor_module_opt) {
-      return System::Threading::Tasks::Task<bool>::FromResult(false);
-    }
 
     try {
-      editor_module_opt->get().SetViewScenePilot(viewId.ToNative(), pilot);
+      editor_module->SetViewScenePilot(viewId.ToNative(), pilot);
       return System::Threading::Tasks::Task<bool>::FromResult(true);
     }
     catch (...) {
@@ -531,16 +485,11 @@ namespace Oxygen::Interop {
     ui_dispatcher_->VerifyAccess(
       gcnew String(L"GetViewCameraPoseAsync requires the UI thread. Call CreateEngine() on the UI thread first."));
 
-    auto native_ctx = ctx->NativePtr();
-    if (!native_ctx || !native_ctx->engine) {
+    const auto editor_module = ctx->AccessEditorModule();
+    if (!editor_module) {
       return System::Threading::Tasks::Task::FromResult<ViewCameraPoseManaged^>(nullptr);
     }
 
-    auto editor_module_opt =
-      native_ctx->engine->GetModule<oxygen::interop::module::EditorModule>();
-    if (!editor_module_opt) {
-      return System::Threading::Tasks::Task::FromResult<ViewCameraPoseManaged^>(nullptr);
-    }
 
     auto bytes = nodeId.ToByteArray();
     oxygen::interop::module::UuidKey key {};
@@ -557,7 +506,7 @@ namespace Oxygen::Interop {
     try {
       // The command answers exactly once, also when it is dropped unexecuted,
       // which frees the handle.
-      editor_module_opt->get().QueryViewCameraPose(viewId.ToNative(), key,
+      editor_module->QueryViewCameraPose(viewId.ToNative(), key,
         std::bind(&ResolveViewCameraPoseCallback, handlePtr,
           std::placeholders::_1));
     }
@@ -581,16 +530,11 @@ namespace Oxygen::Interop {
     ui_dispatcher_->VerifyAccess(
       gcnew String(L"GetViewEditorCameraAsync requires the UI thread. Call CreateEngine() on the UI thread first."));
 
-    auto native_ctx = ctx->NativePtr();
-    if (!native_ctx || !native_ctx->engine) {
+    const auto editor_module = ctx->AccessEditorModule();
+    if (!editor_module) {
       return System::Threading::Tasks::Task::FromResult<EditorCameraStateManaged^>(nullptr);
     }
 
-    auto editor_module_opt =
-      native_ctx->engine->GetModule<oxygen::interop::module::EditorModule>();
-    if (!editor_module_opt) {
-      return System::Threading::Tasks::Task::FromResult<EditorCameraStateManaged^>(nullptr);
-    }
 
     auto tcs = gcnew TaskCompletionSource<EditorCameraStateManaged^>(
       TaskCreationOptions::RunContinuationsAsynchronously);
@@ -601,7 +545,7 @@ namespace Oxygen::Interop {
     try {
       // The command answers exactly once, also when it is dropped unexecuted,
       // which frees the handle.
-      editor_module_opt->get().QueryViewEditorCamera(viewId.ToNative(),
+      editor_module->QueryViewEditorCamera(viewId.ToNative(),
         std::bind(&ResolveViewEditorCameraCallback, handlePtr,
           std::placeholders::_1));
     }
@@ -626,22 +570,17 @@ namespace Oxygen::Interop {
     ui_dispatcher_->VerifyAccess(
       gcnew String(L"SetViewCameraControlModeAsync requires the UI thread. Call CreateEngine() on the UI thread first."));
 
-    auto native_ctx = ctx->NativePtr();
-    if (!native_ctx || !native_ctx->engine) {
+    const auto editor_module = ctx->AccessEditorModule();
+    if (!editor_module) {
       return System::Threading::Tasks::Task<bool>::FromResult(false);
     }
 
     auto nativeId = viewId.ToNative();
 
-    auto editor_module_opt =
-      native_ctx->engine->GetModule<oxygen::interop::module::EditorModule>();
-    if (!editor_module_opt) {
-      return System::Threading::Tasks::Task<bool>::FromResult(false);
-    }
 
     try {
       const auto native_mode = ToNativeCameraControlMode(mode);
-      editor_module_opt->get().SetViewCameraControlMode(nativeId, native_mode);
+      editor_module->SetViewCameraControlMode(nativeId, native_mode);
       return System::Threading::Tasks::Task<bool>::FromResult(true);
     }
     catch (...) {
@@ -665,21 +604,16 @@ namespace Oxygen::Interop {
     ui_dispatcher_->VerifyAccess(
       gcnew String(L"SetViewCameraMovementSpeedAsync requires the UI thread. Call CreateEngine() on the UI thread first."));
 
-    auto native_ctx = ctx->NativePtr();
-    if (!native_ctx || !native_ctx->engine) {
+    const auto editor_module = ctx->AccessEditorModule();
+    if (!editor_module) {
       return System::Threading::Tasks::Task<bool>::FromResult(false);
     }
 
     auto nativeId = viewId.ToNative();
 
-    auto editor_module_opt =
-      native_ctx->engine->GetModule<oxygen::interop::module::EditorModule>();
-    if (!editor_module_opt) {
-      return System::Threading::Tasks::Task<bool>::FromResult(false);
-    }
 
     try {
-      editor_module_opt->get().SetViewCameraMovementSpeed(
+      editor_module->SetViewCameraMovementSpeed(
         nativeId, speedUnitsPerSecond);
       return System::Threading::Tasks::Task<bool>::FromResult(true);
     }
@@ -707,16 +641,11 @@ namespace Oxygen::Interop {
     ui_dispatcher_->VerifyAccess(
       gcnew String(L"SetViewRenderOptionsAsync requires the UI thread. Call CreateEngine() on the UI thread first."));
 
-    auto native_ctx = ctx->NativePtr();
-    if (!native_ctx || !native_ctx->engine) {
+    const auto editor_module = ctx->AccessEditorModule();
+    if (!editor_module) {
       return System::Threading::Tasks::Task<bool>::FromResult(false);
     }
 
-    auto editor_module_opt =
-      native_ctx->engine->GetModule<oxygen::interop::module::EditorModule>();
-    if (!editor_module_opt) {
-      return System::Threading::Tasks::Task<bool>::FromResult(false);
-    }
 
     try {
       // Member assignment, not designated initializers: those crash the
@@ -726,7 +655,7 @@ namespace Oxygen::Interop {
       options.show_grid = showGrid;
       options.show_selection_outline = showSelectionOutline;
       options.show_icons = showIcons;
-      editor_module_opt->get().SetViewRenderOptions(viewId.ToNative(), options);
+      editor_module->SetViewRenderOptions(viewId.ToNative(), options);
       return System::Threading::Tasks::Task<bool>::FromResult(true);
     }
     catch (...) {
@@ -749,14 +678,8 @@ namespace Oxygen::Interop {
     ui_dispatcher_->VerifyAccess(
       gcnew String(L"PickViewAsync requires the UI thread. Call CreateEngine() on the UI thread first."));
 
-    auto native_ctx = ctx->NativePtr();
-    if (!native_ctx || !native_ctx->engine || width == 0U || height == 0U) {
-      return System::Threading::Tasks::Task::FromResult<ViewPickResultManaged^>(nullptr);
-    }
-
-    auto editor_module_opt =
-      native_ctx->engine->GetModule<oxygen::interop::module::EditorModule>();
-    if (!editor_module_opt) {
+    const auto editor_module = ctx->AccessEditorModule();
+    if (!editor_module || width == 0U || height == 0U) {
       return System::Threading::Tasks::Task::FromResult<ViewPickResultManaged^>(nullptr);
     }
 
@@ -775,7 +698,7 @@ namespace Oxygen::Interop {
       rect.width = width;
       rect.height = height;
       // The module answers exactly once, which frees the handle.
-      editor_module_opt->get().PickView(viewId.ToNative(), rect,
+      editor_module->PickView(viewId.ToNative(), rect,
         std::bind(&ResolveViewPickCallback, handlePtr, std::placeholders::_1));
     }
     catch (...) {
@@ -798,18 +721,12 @@ namespace Oxygen::Interop {
     ui_dispatcher_->VerifyAccess(
       gcnew String(L"FrameViewAsync requires the UI thread. Call CreateEngine() on the UI thread first."));
 
-    auto native_ctx = ctx->NativePtr();
-    if (!native_ctx || !native_ctx->engine) {
+    const auto editor_module = ctx->AccessEditorModule();
+    if (!editor_module) {
       return System::Threading::Tasks::Task::FromResult(
         ViewFramingOutcomeManaged::NoView);
     }
 
-    auto editor_module_opt =
-      native_ctx->engine->GetModule<oxygen::interop::module::EditorModule>();
-    if (!editor_module_opt) {
-      return System::Threading::Tasks::Task::FromResult(
-        ViewFramingOutcomeManaged::NoView);
-    }
 
     std::vector<oxygen::interop::module::NodeReferenceKey> nodes;
     if (nodeIds != nullptr) {
@@ -828,7 +745,7 @@ namespace Oxygen::Interop {
     try {
       // The command answers exactly once, also when it is dropped unexecuted,
       // which frees the handle.
-      editor_module_opt->get().FrameView(viewId.ToNative(), std::move(nodes),
+      editor_module->FrameView(viewId.ToNative(), std::move(nodes),
         std::bind(&ResolveFrameViewCallback, handlePtr, std::placeholders::_1));
     }
     catch (...) {
@@ -849,13 +766,8 @@ namespace Oxygen::Interop {
       return false;
     }
 
-    auto native_ctx = ctx->NativePtr();
-    if (!native_ctx || !native_ctx->engine) {
-      return false;
-    }
-    auto editor_module_opt =
-      native_ctx->engine->GetModule<oxygen::interop::module::EditorModule>();
-    if (!editor_module_opt) {
+    const auto editor_module = ctx->AccessEditorModule();
+    if (!editor_module) {
       return false;
     }
 
@@ -871,7 +783,7 @@ namespace Oxygen::Interop {
       active = NodeReferenceManaged::ToNative(activeNodeId);
     }
     try {
-      editor_module_opt->get().SetSelectionOutline(std::move(nodes), active);
+      editor_module->SetSelectionOutline(std::move(nodes), active);
       return true;
     }
     catch (...) {
@@ -889,17 +801,30 @@ namespace Oxygen::Interop {
       return false;
     }
 
-    auto native_ctx = ctx->NativePtr();
-    if (!native_ctx || !native_ctx->engine) {
-      return false;
-    }
-    auto editor_module_opt =
-      native_ctx->engine->GetModule<oxygen::interop::module::EditorModule>();
-    if (!editor_module_opt) {
+    const auto editor_module = ctx->AccessEditorModule();
+    if (!editor_module) {
       return false;
     }
 
-    editor_module_opt->get().SetAlwaysRenderPanes(alwaysRender);
+    editor_module->SetAlwaysRenderPanes(alwaysRender);
+    return true;
+  }
+
+  auto EngineRunner::TryRenderPanesOnce(EngineContext^ ctx) -> bool
+  {
+    if (ctx == nullptr) {
+      throw gcnew ArgumentNullException("ctx");
+    }
+    if (disposed_) {
+      return false;
+    }
+
+    const auto editor_module = ctx->AccessEditorModule();
+    if (!editor_module) {
+      return false;
+    }
+
+    editor_module->RenderPanesOnce();
     return true;
   }
 
@@ -916,18 +841,13 @@ namespace Oxygen::Interop {
       return false;
     }
 
-    auto native_ctx = ctx->NativePtr();
-    if (!native_ctx || !native_ctx->engine) {
-      return false;
-    }
-    auto editor_module_opt =
-      native_ctx->engine->GetModule<oxygen::interop::module::EditorModule>();
-    if (!editor_module_opt) {
+    const auto editor_module = ctx->AccessEditorModule();
+    if (!editor_module) {
       return false;
     }
 
     try {
-      editor_module_opt->get().SetGroundGridConfig(config->ToNative());
+      editor_module->SetGroundGridConfig(config->ToNative());
       return true;
     }
     catch (...) {
@@ -948,13 +868,8 @@ namespace Oxygen::Interop {
       return false;
     }
 
-    auto native_ctx = ctx->NativePtr();
-    if (!native_ctx || !native_ctx->engine) {
-      return false;
-    }
-    auto editor_module_opt =
-      native_ctx->engine->GetModule<oxygen::interop::module::EditorModule>();
-    if (!editor_module_opt) {
+    const auto editor_module = ctx->AccessEditorModule();
+    if (!editor_module) {
       return false;
     }
 
@@ -978,7 +893,7 @@ namespace Oxygen::Interop {
       settings.active = NodeReferenceManaged::ToNative(activeNode);
     }
     try {
-      editor_module_opt->get().GetTransformGizmo().SetSettings(
+      editor_module->GetTransformGizmo().SetSettings(
         std::move(settings));
       return true;
     }
@@ -996,17 +911,12 @@ namespace Oxygen::Interop {
       return false;
     }
 
-    auto native_ctx = ctx->NativePtr();
-    if (!native_ctx || !native_ctx->engine) {
+    const auto editor_module = ctx->AccessEditorModule();
+    if (!editor_module) {
       return false;
     }
-    auto editor_module_opt =
-      native_ctx->engine->GetModule<oxygen::interop::module::EditorModule>();
-    if (!editor_module_opt) {
-      return false;
-    }
-    editor_module_opt->get().GetTransformGizmo().RequestCancel();
-    editor_module_opt->get().GetSceneHelpers().RequestCancel();
+    editor_module->GetTransformGizmo().RequestCancel();
+    editor_module->GetSceneHelpers().RequestCancel();
     return true;
   }
 
@@ -1021,13 +931,8 @@ namespace Oxygen::Interop {
       return false;
     }
 
-    auto native_ctx = ctx->NativePtr();
-    if (!native_ctx || !native_ctx->engine) {
-      return false;
-    }
-    auto editor_module_opt =
-      native_ctx->engine->GetModule<oxygen::interop::module::EditorModule>();
-    if (!editor_module_opt) {
+    const auto editor_module = ctx->AccessEditorModule();
+    if (!editor_module) {
       return false;
     }
 
@@ -1044,7 +949,7 @@ namespace Oxygen::Interop {
       }
     }
     try {
-      editor_module_opt->get().GetSceneHelpers().SetSettings(
+      editor_module->GetSceneHelpers().SetSettings(
         std::move(settings));
       return true;
     }
@@ -1060,18 +965,13 @@ namespace Oxygen::Interop {
       throw gcnew ArgumentNullException("ctx");
     }
 
-    auto native_ctx = ctx->NativePtr();
-    if (!native_ctx || !native_ctx->engine) {
-      return false;
-    }
-    auto editor_module_opt =
-      native_ctx->engine->GetModule<oxygen::interop::module::EditorModule>();
-    if (!editor_module_opt) {
+    const auto editor_module = ctx->AccessEditorModule();
+    if (!editor_module) {
       return false;
     }
 
-    auto& gizmo = editor_module_opt->get().GetTransformGizmo();
-    auto& helpers = editor_module_opt->get().GetSceneHelpers();
+    auto& gizmo = editor_module->GetTransformGizmo();
+    auto& helpers = editor_module->GetSceneHelpers();
     if (listener == nullptr) {
       gizmo.SetListener({});
       helpers.SetListener({});
@@ -1092,15 +992,13 @@ namespace Oxygen::Interop {
     }
 
     FrameStatisticsManaged statistics{};
-    auto native_ctx = ctx->NativePtr();
-    if (disposed_ || !native_ctx || !native_ctx->engine) {
+    if (disposed_) {
       return statistics;
     }
 
-    auto editor_module_opt =
-      native_ctx->engine->GetModule<oxygen::interop::module::EditorModule>();
-    if (editor_module_opt) {
-      const auto frame = editor_module_opt->get().GetFrameStatistics();
+    const auto editor_module = ctx->AccessEditorModule();
+    if (editor_module) {
+      const auto frame = editor_module->GetFrameStatistics();
       statistics.FramesPerSecond = frame.frames_per_second;
       statistics.FrameTimeMilliseconds = frame.frame_time_ms;
     }
@@ -1126,22 +1024,17 @@ namespace Oxygen::Interop {
     ui_dispatcher_->VerifyAccess(
       gcnew String(L"SetViewCameraSettingsAsync requires the UI thread. Call CreateEngine() on the UI thread first."));
 
-    auto native_ctx = ctx->NativePtr();
-    if (!native_ctx || !native_ctx->engine) {
+    const auto editor_module = ctx->AccessEditorModule();
+    if (!editor_module) {
       return System::Threading::Tasks::Task<bool>::FromResult(false);
     }
 
     auto nativeId = viewId.ToNative();
 
-    auto editor_module_opt =
-      native_ctx->engine->GetModule<oxygen::interop::module::EditorModule>();
-    if (!editor_module_opt) {
-      return System::Threading::Tasks::Task<bool>::FromResult(false);
-    }
 
     try {
       constexpr float degrees_to_radians = 0.01745329251994329576923690768489F;
-      editor_module_opt->get().SetViewCameraSettings(nativeId,
+      editor_module->SetViewCameraSettings(nativeId,
         fieldOfViewDegrees * degrees_to_radians, nearPlane, farPlane);
       return System::Threading::Tasks::Task<bool>::FromResult(true);
     }

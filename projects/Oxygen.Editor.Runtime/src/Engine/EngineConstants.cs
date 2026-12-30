@@ -9,6 +9,15 @@ namespace Oxygen.Editor.Runtime.Engine;
 /// </summary>
 public static class EngineConstants
 {
+    /// <summary>The name under which the editor's engine runs: in its log, and for the programs that send it commands.</summary>
+    public const string ApplicationName = "Oxygen Editor";
+
+    /// <summary>
+    /// The folder of the engine in the editor's data folder: its workspace, with its variables, console history,
+    /// scripts and captures. There is one for all projects of the user.
+    /// </summary>
+    public const string WorkspaceFolderName = "Engine";
+
     /// <summary>The default editor target frame rate: 0, no cap. The display paces frames when vsync is on.</summary>
     public const int DefaultTargetFps = 0;
 
@@ -35,4 +44,7 @@ public static class EngineConstants
 
     /// <summary>The maximum number of composition surfaces a single owner may keep alive.</summary>
     public const int MaxSurfacesPerOwner = 4;
+
+    /// <summary>How long the engine may take to open its remote control once it runs.</summary>
+    public static readonly TimeSpan RemoteControlTimeout = TimeSpan.FromSeconds(10);
 }

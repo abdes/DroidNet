@@ -26,6 +26,7 @@ using Oxygen.Editor.Data.Models;
 using Oxygen.Editor.Projects;
 using Oxygen.Editor.Projects.Testing;
 using Oxygen.Editor.Runtime.Engine;
+using Oxygen.Editor.Runtime.RemoteControl;
 using Oxygen.Editor.Services;
 using Oxygen.Editor.Sessions;
 using Oxygen.Editor.Shell.Documents;
@@ -56,7 +57,8 @@ public sealed class EditorCloseTests : VisualUserInterfaceTests
     public Task Close_SessionsLastWindow_OpensTheStartWindowThenClosesTheSession() => EnqueueAsync(async () =>
     {
         // Arrange
-        await using var scopes = await EditorScopes.CreateAsync().ConfigureAwait(true);
+        var scopes = await EditorScopes.CreateAsync().ConfigureAwait(true);
+        await using var scopesLifetime = scopes.ConfigureAwait(true);
         using var events = new Subject<RouterEvent>();
         var sessions = scopes.Host.Resolve<ProjectSessionHost>();
         var sessionOpenWhenStartOpened = false;
@@ -82,7 +84,8 @@ public sealed class EditorCloseTests : VisualUserInterfaceTests
     public Task Close_StartWindowDoesNotOpen_KeepsTheSessionsLastWindowOpen() => EnqueueAsync(async () =>
     {
         // Arrange
-        await using var scopes = await EditorScopes.CreateAsync().ConfigureAwait(true);
+        var scopes = await EditorScopes.CreateAsync().ConfigureAwait(true);
+        await using var scopesLifetime = scopes.ConfigureAwait(true);
         using var events = new Subject<RouterEvent>();
         _ = Router(scopes, events, navigationFails: true);
         _ = Engine(scopes);
@@ -109,7 +112,8 @@ public sealed class EditorCloseTests : VisualUserInterfaceTests
     public Task Close_LastWindowOutsideTheSession_ExitsTheEditor() => EnqueueAsync(async () =>
     {
         // Arrange
-        await using var scopes = await EditorScopes.CreateAsync().ConfigureAwait(true);
+        var scopes = await EditorScopes.CreateAsync().ConfigureAwait(true);
+        await using var scopesLifetime = scopes.ConfigureAwait(true);
         using var events = new Subject<RouterEvent>();
         var router = Router(scopes, events, navigationFails: false);
         var engine = Engine(scopes);
@@ -128,7 +132,8 @@ public sealed class EditorCloseTests : VisualUserInterfaceTests
     public Task Close_WindowWithOthersOpen_LeavesTheSessionAndTheEngine() => EnqueueAsync(async () =>
     {
         // Arrange
-        await using var scopes = await EditorScopes.CreateAsync().ConfigureAwait(true);
+        var scopes = await EditorScopes.CreateAsync().ConfigureAwait(true);
+        await using var scopesLifetime = scopes.ConfigureAwait(true);
         using var events = new Subject<RouterEvent>();
         var router = Router(scopes, events, navigationFails: false);
         var engine = Engine(scopes);
@@ -150,7 +155,8 @@ public sealed class EditorCloseTests : VisualUserInterfaceTests
     public Task Close_SessionsLastWorkspaceWindowWhileAnotherSessionWindowKeepsItsDocuments_KeepsTheSessionOpen() => EnqueueAsync(async () =>
     {
         // Arrange: a document window of the session keeps its documents when asked.
-        await using var scopes = await EditorScopes.CreateAsync().ConfigureAwait(true);
+        var scopes = await EditorScopes.CreateAsync().ConfigureAwait(true);
+        await using var scopesLifetime = scopes.ConfigureAwait(true);
         using var events = new Subject<RouterEvent>();
         var router = Router(scopes, events, navigationFails: false);
         _ = Engine(scopes);
@@ -173,13 +179,16 @@ public sealed class EditorCloseTests : VisualUserInterfaceTests
     public Task Close_FinalizedOffTheUiThread_SavesThePlacementReadOnTheUiThread() => EnqueueAsync(async () =>
     {
         // Arrange: a window with a saved placement, restored when it opened.
-        await using var scopes = await EditorScopes.CreateAsync().ConfigureAwait(true);
+        var scopes = await EditorScopes.CreateAsync().ConfigureAwait(true);
+        await using var scopesLifetime = scopes.ConfigureAwait(true);
         using var events = new Subject<RouterEvent>();
         var router = Router(scopes, events, navigationFails: false);
-        await using var database = new SqliteConnection("Data Source=:memory:");
+        var database = new SqliteConnection("Data Source=:memory:");
+        await using var databaseLifetime = database.ConfigureAwait(true);
         await database.OpenAsync().ConfigureAwait(true);
         PersistentState State() => new(new DbContextOptionsBuilder<PersistentState>().UseSqlite(database).Options);
-        await using (var seed = State())
+        var seed = State();
+        await using (seed.ConfigureAwait(true))
         {
             _ = await seed.Database.EnsureCreatedAsync().ConfigureAwait(true);
             _ = seed.Set<WindowPlacements>().Add(new WindowPlacements { PlacementKey = "workspace", PlacementData = "opened" });
@@ -210,7 +219,8 @@ public sealed class EditorCloseTests : VisualUserInterfaceTests
 
         // Assert: the window is read on the UI thread, which owns it, and its placement is saved.
         _ = readOnUiThread.Should().BeTrue();
-        await using var saved = State();
+        var saved = State();
+        await using var savedLifetime = saved.ConfigureAwait(true);
         _ = (await saved.Set<WindowPlacements>().SingleAsync(record => record.PlacementKey == "workspace").ConfigureAwait(true))
             .PlacementData.Should().Be("closed");
     });
@@ -244,6 +254,7 @@ public sealed class EditorCloseTests : VisualUserInterfaceTests
         var engine = new Mock<IEngineService>();
         _ = engine.SetupGet(value => value.State).Returns(EngineServiceState.Running);
         _ = engine.SetupGet(value => value.WorldCommands).Returns(Mock.Of<IRuntimeWorldCommands>());
+        _ = engine.SetupGet(value => value.Commands).Returns(Mock.Of<IEngineCommands>());
         _ = engine.Setup(value => value.ShutdownAsync()).Returns(ValueTask.CompletedTask);
         scopes.Host.RegisterInstance(engine.Object, IfAlreadyRegistered.Replace);
         return engine;
@@ -312,5 +323,4 @@ public sealed class EditorCloseTests : VisualUserInterfaceTests
 
         return true;
     }
-
 }

@@ -14,6 +14,7 @@
     </ProjectConfiguration>
   </ItemGroup>
   <!-- Global Properties -->
+  <Import Project="../../../../tooling/msbuild/Frameworks.props" />
   <PropertyGroup Label="Globals">
     <VCProjectVersion>17.0</VCProjectVersion>
     <ProjectGuid>{C9F1A1D1-8E37-4C3D-A6B3-8C2E3B9F4D12}</ProjectGuid>
@@ -33,9 +34,9 @@
     <!-- Mark as NetCoreCProj so msbuild treats this as a .NET-targeted C++/CLI project -->
     <Keyword>NetCoreCProj</Keyword>
     <RootNamespace>Oxygen.Editor.Interop.NativeTests</RootNamespace>
-    <WindowsTargetPlatformVersion>10.0.26100.0</WindowsTargetPlatformVersion>
+    <WindowsTargetPlatformVersion>$(WindowsSdkTarget)</WindowsTargetPlatformVersion>
     <!-- C++/CLI .NET Core/5+/6+/7+/8+/9+ -->
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>$(NetTarget)</TargetFramework>
     <ProjectName>Oxygen.Editor.Interop.NativeTests</ProjectName>
     <WindowsTargetPlatformMinVersion>7.0</WindowsTargetPlatformMinVersion>
   </PropertyGroup>
@@ -187,10 +188,6 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="MSTest.TestAdapter" />
     <PackageReference Include="MSTest.TestFramework" />
-  </ItemGroup>
-  <!-- Ensure consistent System.Diagnostics.DiagnosticSource version across projects to avoid MSB3277 warnings -->
-  <ItemGroup>
-    <PackageReference Include="System.Diagnostics.DiagnosticSource" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <!--

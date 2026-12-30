@@ -6,18 +6,17 @@ For more information see: <https://pre-commit.com/>.
 
 The repository root's `.pre-commit-config.yaml` is the single configuration for
 DroidNet, including Oxygen.Engine. It includes Prettier, oxyformat, gersemi,
-whitespace checks, Conventional Commits, and XamlStyler.
-The same configuration enforces the shared [line-ending policy](line-endings.md):
-LF for text and CRLF for batch scripts. A separate per-edit normalization script
-is not needed.
+whitespace checks, Conventional Commits, and XamlStyler. The same configuration
+enforces the shared [line-ending policy](line-endings.md): LF for text and CRLF
+for batch scripts. A separate per-edit normalization script is not needed.
 
 ## Prettier formatting
 
-The root configuration runs `prettier --write` on supplied CSS, HTML, JSON, JSONC,
-Markdown, TypeScript, TSX, YAML, and YML files using Prettier 3.9.8 with its default
-formatting rules. There are no style overrides or
-custom Prettier configuration files. The exact version is pinned in the hook so
-developers use the same formatting rules.
+The root configuration runs `prettier --write` on supplied CSS, HTML, JSON,
+JSONC, Markdown, TypeScript, TSX, YAML, and YML files using Prettier 3.9.8 with
+its default formatting rules. There are no style overrides or custom Prettier
+configuration files. The exact version is pinned in the hook so developers use
+the same formatting rules.
 
 Pre-commit installs the formatter and its Node environment in its external cache
 once, then reuses that environment. DroidNet does not need a `package.json`, npm
@@ -39,13 +38,11 @@ pre-commit run prettier --files README.md
 pip install pre-commit
 ```
 
-Install [dotnet-format](https://github.com/dotnet/format) and
-[XamlStyler](https://github.com/Xavalon/XamlStyler) locally, so that the
-versions used by `pre-commit` stay consistent with what is used in the repo
+Install [XamlStyler](https://github.com/Xavalon/XamlStyler) locally, so that the
+version used by `pre-commit` stays consistent with what is used in the repo
 command lines.
 
 ```shell
-dotnet tool install dotnet-format
 dotnet tool install xamlstyler.console
 ```
 
@@ -56,10 +53,6 @@ dotnet tool install xamlstyler.console
 ```json
   "tools": {
       ...
-      "dotnet-format": {
-          "version": "5.1.250801",
-          "commands": ["dotnet-format"]
-      },
       "xamlstyler.console": {
           "version": "3.2311.2",
           "commands": ["xstyler"]
@@ -87,7 +80,7 @@ repos:
 
   - repo: local
     hooks:
-      # Use dotnet format already installed locally
+      # Use dotnet format, which the .NET SDK includes
       - id: dotnet-format
         name: C# dotnet-format
         language: system
@@ -113,7 +106,9 @@ pre-commit install
 
 ### 4. Run against all the files (optional)
 
-It's usually a good idea to run the hooks against all of the files when adding new hooks (usually pre-commit will only run on the changed files during git hooks).
+It's usually a good idea to run the hooks against all of the files when adding
+new hooks (usually pre-commit will only run on the changed files during git
+hooks).
 
 ```shell
 pre-commit run --all-files
@@ -138,8 +133,9 @@ is created at the repo's root. This file is not under source control, and is
 used to subsequently skip the installation of pre-commit and its hooks.
 
 Additionally, through a common property group in the `Directory.build.props`
-file at the repo's root, every time a build is done, `MSBuild`` will check if
-the lock file exists, and if it does not, it will install`pre-commit` hooks.
+file at the repo's root, every time a build is done,
+`MSBuild`` will check if the lock file exists, and if it does not, it will install`pre-commit`
+hooks.
 
 Through these two mechanisms, the risk of using the repo without the hooks in
 place is almost zero.

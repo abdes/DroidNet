@@ -27,7 +27,6 @@ public sealed partial class ModelImportDialogViewModel
     {
         ArgumentNullException.ThrowIfNull(paths);
         var listed = this.Files.Select(static file => file.SourcePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var records = new ModelImportRecords(this.project);
         var added = new List<ModelImportFile>();
         var ignored = 0;
         foreach (var path in paths.Select(Path.GetFullPath))
@@ -44,9 +43,7 @@ public sealed partial class ModelImportDialogViewModel
                 // reading it starts from the settings of its last import, which it imports again.
                 var name = Path.GetFileNameWithoutExtension(path);
                 var folder = ImportDestination.OwnFolderOf(this.project, path) ?? ImportDestination.Parse(this.destination);
-                var settings = this.IsImportedFrom(path, folder.Combine(name + Path.GetExtension(path)), records, out var record)
-                    ? record!.Settings.Settings.Clone()
-                    : NewSettings(name);
+                var settings = this.FindImportedFrom(path, folder.Combine(name + Path.GetExtension(path)))?.Settings.Settings.Clone() ?? NewSettings(name);
                 added.Add(this.Append(new ModelImportFile(path, name, folder.VirtualPath, settings)));
             }
         }

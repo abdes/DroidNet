@@ -63,6 +63,40 @@ public sealed class EngineStartupSettingsTests
         _ = native.LoggingVerbosity.Should().Be(4);
     }
 
+    /// <summary>An engine that is only ready does not exist yet, so nothing could take the setting.</summary>
+    /// <returns>The asynchronous test.</returns>
+    [TestMethod]
+    public async Task SettingsOfTheViewportsNeedARunningEngine()
+    {
+        var native = new FakeEngineSession();
+        var service = Create(native, Settings(verbosity: EngineConstants.DefaultLoggingVerbosity));
+        await using var lifetime = service.ConfigureAwait(false);
+        _ = await service.InitializeAsync(this.TestContext.CancellationToken).ConfigureAwait(false);
+        Action[] settings =
+        [
+            () => service.TargetFps = 45,
+            () => service.SetVSyncEnabled(enabled: false),
+            () => service.SetAlwaysRenderPanes(alwaysRender: true),
+            () => service.SetGroundGrid(new GroundGridSettings()),
+        ];
+
+        foreach (var set in settings)
+        {
+            _ = set.Should().Throw<InvalidOperationException>();
+        }
+
+        await service.StartAsync().ConfigureAwait(false);
+        foreach (var set in settings)
+        {
+            _ = set.Should().NotThrow();
+        }
+
+        _ = native.TargetFps.Should().Be(45);
+        _ = native.VSyncEnabled.Should().BeFalse();
+        _ = native.AlwaysRenderPanes.Should().BeTrue();
+        _ = native.GroundGrid.Should().NotBeNull();
+    }
+
     private static Mock<ISettingsService<IEngineStartupSettings>> Settings(int verbosity)
     {
         var settings = new Mock<ISettingsService<IEngineStartupSettings>>();

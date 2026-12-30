@@ -131,10 +131,10 @@ public sealed partial class ContentPipelineService
         => ImportDestination.IdentityOf(request.Project, request.SourcePath, request.Name, request.DestinationFolder);
 
     // The record of the model a request names when it already reads the request's source in its mount, which the request
-    // imports again; null for any other.
+    // imports again, with what can be read of it; null for any other.
     private static ModelImportRecord? InPlaceRecord(ProjectContext project, SceneImportRequest request)
         => ImportDestination.IsMounted(project, request.SourcePath)
-            && ModelRecordLookup.TryFind(project, IdentityOf(request)) is { } record
+            && ModelImportRecords.TryRecover(project, IdentityOf(request)) is { } record
             && FileSystemPath.From(record.SourcePath) == FileSystemPath.From(Path.GetFullPath(request.SourcePath))
                 ? record
                 : null;
@@ -227,6 +227,18 @@ public sealed partial class ContentPipelineService
         var file = project.Find(identity.WithName(identity.Name + ModelImportSettings.RecordSuffix))
             ?? throw new InvalidDataException($"The model {identity} is outside the project's source mounts.");
 
+        // The settings of a record that cannot be read are lost only when the user agreed to it.
+        var baseline = DroidNet.Storage.FileVersion.Missing;
+        if (ModelImportRecords.FindUnreadable(project, identity) is { } problem)
+        {
+            if (!request.ReplacesUnreadableRecord || problem.IsInaccessible)
+            {
+                throw new ModelRecordUnreadableException(problem);
+            }
+
+            baseline = (await this.importRecordFiles.ReadAsync(file.File.FullPath, cancellationToken).ConfigureAwait(false)).Version;
+        }
+
         // A file already at the identity is another asset's, unless it is this model's own source.
         if (project.Find(identity)?.File is { } taken && taken != primary && project.FileSystem.File.Exists(taken.FullPath))
         {
@@ -238,7 +250,7 @@ public sealed partial class ContentPipelineService
         var record = ModelImportSettings.Create(identity, source, request.Settings ?? ModelImportSettings.DefaultSettings(request.Name), request.SourceIdentity);
         _ = project.FileSystem.Directory.CreateDirectory(file.File.Parent!.FullPath);
         this.cookCoordinator.VerifyWriter(operation);
-        _ = await this.importRecordFiles.WriteAsync(file.File.FullPath, record.ToBytes(), DroidNet.Storage.FileVersion.Missing, cancellationToken).ConfigureAwait(false);
+        _ = await this.importRecordFiles.WriteAsync(file.File.FullPath, record.ToBytes(), baseline, cancellationToken).ConfigureAwait(false);
     }
 
     private Task<ContentCookResult> CookImportedSourcesAsync(ContentCookOperation operation, List<AssetPath> sources, ImportRunSettings run, CancellationToken cancellationToken)
@@ -322,7 +334,7 @@ public sealed partial class ContentPipelineService
 
                 try
                 {
-                    await this.SaveRecordSettingsAsync(operation, record, request.Settings, token).ConfigureAwait(false);
+                    await this.SaveRecordAsync(operation, record, request.Settings, token).ConfigureAwait(false);
                     return await this.CookImportedSourcesAsync(operation, [uri], run, token).ConfigureAwait(false);
                 }
                 catch (CookInputDiscoveryException failure)
@@ -343,7 +355,7 @@ public sealed partial class ContentPipelineService
     private async Task<SceneImportReplacement> SaveReplacementSettingsAsync(ContentCookOperation operation, SceneImportReplacement replacement, JsonElement? settings, CancellationToken cancellationToken)
     {
         await VerifyReplacementTargetAsync(operation, replacement, cancellationToken).ConfigureAwait(false);
-        await this.SaveRecordSettingsAsync(operation, replacement.Record, settings, cancellationToken).ConfigureAwait(false);
+        await this.SaveRecordAsync(operation, replacement.Record, settings, cancellationToken).ConfigureAwait(false);
         return await replacement.AfterRecordSavedAsync(operation.Project, cancellationToken).ConfigureAwait(false);
     }
 
@@ -364,22 +376,39 @@ public sealed partial class ContentPipelineService
         _ = await this.importRecordFiles.WriteAsync(record.RecordPath, replacement, snapshot.Version, cancellationToken).ConfigureAwait(false);
     }
 
-    // Writes the chosen settings into a model's record, leaving it untouched when they are the same.
-    private async Task SaveRecordSettingsAsync(ContentCookOperation operation, ModelImportRecord target, JsonElement? settings, CancellationToken cancellationToken)
+    // Writes a record that cannot be read again with everything that can be, before its model is imported again; a readable
+    // one, and a model without one, are left as they are.
+    private Task RecoverRecordAsync(ContentCookOperation operation, AssetPath model, CancellationToken cancellationToken)
+        => ModelImportRecords.FindUnreadable(operation.Project, model) is not { } problem ? Task.CompletedTask
+            : problem.Recovered is { } record ? this.SaveRecordAsync(operation, record, settings: null, cancellationToken)
+            : throw new ModelRecordUnreadableException(problem);
+
+    // Writes the chosen settings into a model's record, leaving it untouched when they are the same. A record that cannot be
+    // read is written again with everything that can be; the import then establishes the rest.
+    private async Task SaveRecordAsync(ContentCookOperation operation, ModelImportRecord target, JsonElement? settings, CancellationToken cancellationToken)
     {
-        if (settings is not { } chosen)
+        var problem = ModelImportRecords.FindUnreadable(operation.Project, target.Identity);
+        if (problem is null && settings is null)
         {
             return;
         }
 
         this.cookCoordinator.VerifyWriter(operation);
         var snapshot = await this.importRecordFiles.ReadAsync(target.RecordPath, cancellationToken).ConfigureAwait(false);
-        var record = ModelImportSettings.Parse(snapshot.Content.AsMemory(), target.Identity);
-        var updated = (record with { Settings = chosen.Clone() }).ToBytes();
-        if (!updated.AsSpan().SequenceEqual(record.ToBytes()))
+        var content = snapshot.Content.AsMemory();
+        var record = problem is null
+            ? ModelImportSettings.Parse(content, target.Identity)
+            : ModelImportRecovery.From(content, target.Identity).Settings ?? throw new ModelRecordUnreadableException(problem);
+        var updated = (settings is { } chosen ? record with { Settings = chosen.Clone() } : record).ToBytes();
+        if (problem is not null || !updated.AsSpan().SequenceEqual(record.ToBytes()))
         {
             this.cookCoordinator.VerifyWriter(operation);
             _ = await this.importRecordFiles.WriteAsync(target.RecordPath, updated, snapshot.Version, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (problem is not null)
+        {
+            CookRunContext.Report(new(Message: $"Wrote the import settings of {target.Identity.Name} again with everything that could be read. {problem.Reason}"));
         }
     }
 }

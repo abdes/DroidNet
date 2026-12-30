@@ -10,7 +10,7 @@ using Oxygen.Editor.Runtime.Engine;
 
 namespace Oxygen.Editor.Viewports;
 
-/// <summary>The pane's side of the transform gizmo: hover, drag feedback and editing shortcuts.</summary>
+/// <content>Handles hovering and dragging of the transform gizmo, and the editing shortcuts.</content>
 public partial class ViewportViewModel
 {
     private double displayScale = 1.0;
@@ -43,14 +43,7 @@ public partial class ViewportViewModel
     public double DisplayScale
     {
         get => this.displayScale;
-        set
-        {
-            if (value > 0.0 && value != this.displayScale)
-            {
-                this.displayScale = value;
-                this.DisplayScaleChanged?.Invoke();
-            }
-        }
+        set => this.ApplyDisplayScale(value);
     }
 
     /// <summary>Gets or sets the receiver of <see cref="DisplayScale"/> changes, which resizes the gizmo and helpers.</summary>
@@ -237,4 +230,13 @@ public partial class ViewportViewModel
     /// <returns>A task that completes when the edit has run.</returns>
     internal Task RequestEditAsync(ViewportEditCommand command)
         => this.EditCommandRequested?.Invoke(command) ?? Task.CompletedTask;
+
+    private void ApplyDisplayScale(double value)
+    {
+        if (value > 0.0 && value != this.displayScale)
+        {
+            this.displayScale = value;
+            this.DisplayScaleChanged?.Invoke();
+        }
+    }
 }

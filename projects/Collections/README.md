@@ -28,8 +28,7 @@ extension methods for common collection patterns.
 
 ## Technology Stack
 
-- **Platform:** .NET 10.0 (cross-platform) and .NET 10.0-windows10.0.26100.0
-  (Windows)
+- **Platform:** .NET, with and without the Windows APIs (Windows)
 - **Language:** C# 13 preview with nullable reference types enabled
 - **Core Dependencies:** None (uses only .NET standard libraries)
 - **Testing:** MSTest 4.0 with AwesomeAssertions for fluent assertions

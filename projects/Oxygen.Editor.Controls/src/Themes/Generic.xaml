@@ -13,5 +13,9 @@
         <ResourceDictionary Source="ms-appx:///Oxygen.Editor.Controls/PropertyEditors/ColorField.xaml" />
         <ResourceDictionary Source="ms-appx:///Oxygen.Editor.Controls/PropertyEditors/SourceModeField.xaml" />
         <ResourceDictionary Source="ms-appx:///Oxygen.Editor.Controls/Feedback/DiagnosticCard.xaml" />
+        <ResourceDictionary Source="ms-appx:///Oxygen.Editor.Controls/Feedback/SeverityIcon.xaml" />
+        <ResourceDictionary Source="ms-appx:///Oxygen.Editor.Controls/Feedback/SeverityFilter.xaml" />
+        <ResourceDictionary Source="ms-appx:///Oxygen.Editor.Controls/Feedback/IssueRow.xaml" />
+        <ResourceDictionary Source="ms-appx:///Oxygen.Editor.Controls/Feedback/IssueItem.xaml" />
     </ResourceDictionary.MergedDictionaries>
 </ResourceDictionary>

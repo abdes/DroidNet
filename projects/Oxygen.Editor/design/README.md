@@ -9,6 +9,7 @@ The rules for writing one are in [designs](../../../rules/designs.md).
 | Workflows across subsystems                     | [Editor workflows](editor-workflows.md)                                                              |
 | Projects, sessions, windows and settings        | [Application](application)                                                                           |
 | Notifications                                   | [Editor shell](application/editor-shell.md#510-notifications)                                        |
+| The Problems panel                              | [Problems panel](application/problems-panel.md)                                                      |
 | Documents, commands, undo and saving            | [Documents](documents)                                                                               |
 | Scenes, inspector and viewports                 | [Scenes](scenes)                                                                                     |
 | When a viewport is drawn again                  | [Viewport and tools](scenes/viewport-and-tools.md#when-a-pane-is-drawn)                              |

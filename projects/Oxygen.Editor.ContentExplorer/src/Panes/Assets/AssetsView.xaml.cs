@@ -14,11 +14,14 @@ namespace Oxygen.Editor.ContentExplorer;
 [ViewModel(typeof(AssetsViewModel))]
 public sealed partial class AssetsView
 {
+    private readonly MenuFlyout historyActions;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="AssetsView"/> class.
     /// </summary>
     public AssetsView()
     {
+        this.historyActions = this.CreateHistoryActions();
         this.InitializeComponent();
     }
 
@@ -32,4 +35,24 @@ public sealed partial class AssetsView
     /// <param name="descending">Whether the order is descending.</param>
     /// <returns>Whether the order is ascending.</returns>
     internal static bool IsAscending(bool descending) => !descending;
+
+    private MenuFlyout? HistoryActionsFor(bool isHistoryAvailable) => isHistoryAvailable ? this.historyActions : null;
+
+    private MenuFlyout CreateHistoryActions()
+    {
+        var undo = new MenuFlyoutItem { Text = "Undo" };
+        undo.Click += (_, _) => this.ViewModel?.UndoRelocationCommand.Execute(parameter: null);
+        var redo = new MenuFlyoutItem { Text = "Redo" };
+        redo.Click += (_, _) => this.ViewModel?.RedoRelocationCommand.Execute(parameter: null);
+
+        var actions = new MenuFlyout { Items = { undo, redo } };
+        actions.Opening += (_, _) =>
+        {
+            undo.IsEnabled = this.ViewModel?.IsUndoAvailable == true;
+            redo.IsEnabled = this.ViewModel?.IsRedoAvailable == true;
+            ToolTipService.SetToolTip(undo, this.ViewModel?.UndoToolTip);
+            ToolTipService.SetToolTip(redo, this.ViewModel?.RedoToolTip);
+        };
+        return actions;
+    }
 }

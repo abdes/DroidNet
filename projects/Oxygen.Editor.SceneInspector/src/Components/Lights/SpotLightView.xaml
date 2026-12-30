@@ -7,7 +7,8 @@
     xmlns:editorcontrols="using:Oxygen.Editor.Controls"
     xmlns:lights="using:Oxygen.Editor.SceneInspector.Components.Lights"
     xmlns:local="using:Oxygen.Editor.SceneInspector"
-    xmlns:ui="using:CommunityToolkit.WinUI">
+    xmlns:ui="using:CommunityToolkit.WinUI"
+    xmlns:world="using:Oxygen.Editor.World">
     <UserControl.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
@@ -34,9 +35,9 @@
                 NumberValue="{x:Bind ViewModel.InnerConeAngleDegrees, Mode=TwoWay}"
                 OverrideActions="{x:Bind ViewModel.InnerConeAngleOverride}"
                 OverrideState="{x:Bind ViewModel.InnerConeAngleOverride.State, Mode=OneWay}"
+                PropertyUnit="{x:Bind world:SceneUnits.Degree}"
                 ResetCommand="{x:Bind ViewModel.InnerConeAngleOverride.ResetCommand}"
-                Tag="InnerConeAngleRadians"
-                Unit="°" />
+                Tag="InnerConeAngleRadians" />
             <editorcontrols:NumberField
                 EditSessionCompleted="NumberEditCompleted"
                 EditSessionStarted="NumberEditStarted"
@@ -48,9 +49,9 @@
                 NumberValue="{x:Bind ViewModel.OuterConeAngleDegrees, Mode=TwoWay}"
                 OverrideActions="{x:Bind ViewModel.OuterConeAngleOverride}"
                 OverrideState="{x:Bind ViewModel.OuterConeAngleOverride.State, Mode=OneWay}"
+                PropertyUnit="{x:Bind world:SceneUnits.Degree}"
                 ResetCommand="{x:Bind ViewModel.OuterConeAngleOverride.ResetCommand}"
-                Tag="OuterConeAngleRadians"
-                Unit="°" />
+                Tag="OuterConeAngleRadians" />
         </editorcontrols:PropertiesExpander.Items>
     </editorcontrols:PropertiesExpander>
 </UserControl>

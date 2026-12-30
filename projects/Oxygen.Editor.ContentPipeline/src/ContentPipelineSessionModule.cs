@@ -8,6 +8,7 @@ using DryIoc;
 using Microsoft.Extensions.Logging;
 using Oxygen.Editor.ContentPipeline.Authoring;
 using Oxygen.Editor.ContentPipeline.Cooking;
+using Oxygen.Editor.ContentPipeline.Import;
 using Oxygen.Editor.ContentPipeline.Inspection;
 using Oxygen.Editor.ContentPipeline.Publication;
 using Oxygen.Editor.ContentPipeline.Relocation;
@@ -24,7 +25,8 @@ namespace Oxygen.Editor.ContentPipeline;
 ///     The content pipeline in a project session's scope: the project's cook, the pipeline service over it and the ports
 ///     the service implements, the cook's publication, the mounts of cooked content, material cooks, the unsaved
 ///     documents a cook reads, the automatic cook, the cook status of the project's assets, their relocation and
-///     creation, the session's relocation record, the reference check, and the project's files and relocations as
+///     creation, the session's relocation record, the reference check, the model import records
+///     that cannot be read, and the project's files and relocations as
 ///     documents see them.
 /// </summary>
 /// <remarks>
@@ -32,10 +34,10 @@ namespace Oxygen.Editor.ContentPipeline;
 /// </remarks>
 public sealed class ContentPipelineSessionModule : IScopeModule<ISessionLayer>
 {
-    // The cook listens to the catalog's changes from the moment the session opens, the kept-change problems follow
-    // every cook of the session, whether or not the Problems pane is shown yet, and the reference check runs when the
-    // project opens and after each change of its mounts.
-    private static readonly Type[] Activated = [typeof(IAutomaticCookService), typeof(KeptChangeProblems), typeof(ReferenceCheck)];
+    // The cook listens to the catalog's changes from the moment the session opens, the kept-change problems and the failed
+    // reimports follow every cook of the session, whether or not the Problems pane is shown yet, and the reference check and the search for
+    // model import records that cannot be read run when the project opens and after each change of its mounts.
+    private static readonly Type[] Activated = [typeof(IAutomaticCookService), typeof(KeptChangeProblems), typeof(ReferenceCheck), typeof(UnreadableModelRecords), typeof(FailedModelReimports)];
 
     /// <inheritdoc />
     public IReadOnlyCollection<Type> Shadows => [];
@@ -75,6 +77,10 @@ public sealed class ContentPipelineSessionModule : IScopeModule<ISessionLayer>
         scope.Register<ReferenceCheck>(Reuse.Singleton);
         scope.RegisterMapping<IReferenceCheck, ReferenceCheck>();
         scope.RegisterMapping<IAssetProblemSource, ReferenceCheck>();
+        scope.Register<UnreadableModelRecords>(Reuse.Singleton);
+        scope.RegisterMapping<IAssetProblemSource, UnreadableModelRecords>();
+        scope.Register<FailedModelReimports>(Reuse.Singleton);
+        scope.RegisterMapping<IAssetProblemSource, FailedModelReimports>();
     }
 
     // The cook, the pipeline service over it and the ports the service implements, the cook's publication and the

@@ -106,60 +106,38 @@ namespace Oxygen::Interop {
     auto ConfigureLogging(LoggingConfig^ config, Object^ logger) -> bool;
 
     /// <summary>
-    /// Creates and initializes the engine using the supplied configuration.
+    /// Prepares a run of the engine with the supplied configuration, whose
+    /// paths must name the workspace. Nothing of the engine exists yet: it is
+    /// created by <see cref="RunEngineAsync"/>, which also tells when it cannot
+    /// be. The thread of this call becomes the UI thread of the runner.
     /// </summary>
-    /// <param name="config">
-    /// The engine configuration to use during initialization.
-    /// </param>
-    /// <param name="swapChainPanel">
-    /// The native IUnknown pointer to the WinUI 3 SwapChainPanel to render into.
-    /// If IntPtr::Zero, the engine will run in headless mode or create its own
-    /// window (depending on config).
-    /// </param>
-    /// <returns>
-    /// A new EngineContext if creation succeeded; otherwise, nullptr.
-    /// </returns>
-    auto CreateEngine(EditorEngineConfigManaged^ config,
-      System::IntPtr swapChainPanel)
-      -> EngineContext
-      ^
-      ;
-
-    auto CreateEngine(EngineConfig^ config, System::IntPtr swapChainPanel)
-      -> EngineContext
-      ^
-      ;
-
-    /// <summary>
-    /// Creates and initializes the engine using the supplied configuration
-    /// (headless or default window).
-    /// </summary>
+    /// <param name="config">What the engine is started with.</param>
+    /// <returns>The context of one run.</returns>
     auto CreateEngine(EditorEngineConfigManaged^ config) -> EngineContext^;
     auto CreateEngine(EngineConfig^ config) -> EngineContext^;
 
-    auto RunEngine(EngineContext^ ctx) -> void;
-
     /// <summary>
-    /// Set runtime target FPS via interop. 0 = uncapped. Caller must ensure
-    /// appropriate synchronization (UI thread) when invoking.
+    /// Limits the frames per second of the running engine; 0 is no limit. An
+    /// engine that does not run takes nothing.
     /// </summary>
     auto SetTargetFps(EngineContext^ ctx, System::UInt32 fps) -> void;
 
     /// <summary>
-    /// Turns graphics vsync on or off for every viewport surface; the engine
-    /// applies it at its next frame.
+    /// Turns graphics vsync on or off for every viewport surface; the running
+    /// engine applies it at its next frame.
     /// </summary>
     auto SetVSyncEnabled(EngineContext^ ctx, bool enabled) -> void;
 
     /// <summary>
-    /// Reads the current native EngineConfig for inspection. Returns a managed
-    /// `EngineConfig` object converted from the native config.
+    /// Reads the configuration that the running engine has now, or the one that
+    /// it will be started with.
     /// </summary>
     auto GetEngineConfig(EngineContext^ ctx) -> EngineConfig^;
 
     /// <summary>
-    /// Starts the engine loop on a dedicated background thread and returns a task
-    /// that completes when the engine stops.
+    /// Runs the engine on a thread of its own, which creates and releases it.
+    /// The task completes when everything is released, and fails with the
+    /// reason when the engine could not start or has ended with a failure.
     /// </summary>
     auto RunEngineAsync(EngineContext^ ctx) -> System::Threading::Tasks::Task^;
 
@@ -168,7 +146,10 @@ namespace Oxygen::Interop {
     /// <summary>Completes after the exited loop's UI cleanup has finished.</summary>
     auto WaitForLoopCleanupAsync() -> System::Threading::Tasks::Task^;
 
-    /// <summary>Completes after native startup has finished registering modules.</summary>
+    /// <summary>
+    /// Completes when the engine runs with all its modules. Is cancelled when it
+    /// was stopped before that, and fails with the reason when it cannot start.
+    /// </summary>
     auto WaitForEngineReadyAsync() -> System::Threading::Tasks::Task^;
 
     // Async variants that return a processed acknowledgement once the engine
@@ -344,6 +325,12 @@ namespace Oxygen::Interop {
     /// pane renders only when what it shows may have changed.
     /// </summary>
     auto TrySetAlwaysRenderPanes(EngineContext^ ctx, bool alwaysRender) -> bool;
+
+    /// <summary>
+    /// Renders every visible viewport pane once, in the next frame, for a
+    /// change that no pane can see, such as that of a console variable.
+    /// </summary>
+    auto TryRenderPanesOnce(EngineContext^ ctx) -> bool;
 
     /// <summary>
     /// Sets how every view draws the ground grid. The engine applies it at its

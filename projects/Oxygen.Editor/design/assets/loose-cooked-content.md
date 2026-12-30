@@ -98,9 +98,8 @@ The format, the mounts and the precedence are in the engine's
 - For `.pak`, browse using embedded browse/trace indexes (container-relative
   paths; no physical paths).
 
-## 9) Override/overlap policy and collision diagnostics
+## 9) Overlap policy and collision diagnostics
 
-- Implement deterministic last-mounted-wins resolution across sources.
 - Two mounts of a project cannot override each other: each name has one mount,
   and a cooked mount holds only the root of its name
   (`mount.cooked_root_mismatch`, `mount.cooked_root_multiple`).

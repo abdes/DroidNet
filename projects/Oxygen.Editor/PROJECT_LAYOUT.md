@@ -89,7 +89,10 @@ comes from the repository MSBuild hierarchy:
 Project files must follow these rules:
 
 1. Use SDK-style projects: `<Project Sdk="Microsoft.NET.Sdk">`.
-2. Use `TargetFrameworks`, not `TargetFramework`, even for a single target.
+2. Take the target framework from
+   [Frameworks.props](../../tooling/msbuild/Frameworks.props): `$(NetTarget)`,
+   or `$(NetWindowsTarget)` for Windows and WinUI. Never write a version of
+   .NET.
 3. Use central package management. `PackageReference` entries do not specify
    versions; versions belong in `Directory.packages.props`.
 4. Use `$(ProjectsRoot)` for repository project references.
@@ -158,8 +161,9 @@ project.
 | `projects/Oxygen.Editor.SceneExplorer`   | The Scene Explorer panel: the tree of the active scene's nodes and explorer folders, where nodes are created, renamed, moved, grouped, hidden, locked and selected.                                 | Scene edit rules and the shared selection.                                                                              |
 | `projects/Oxygen.Editor.CookedInspector` | The Cooked Inspector panel: a read-only report of the cooked output of a scope, and the information of the asset it inspects.                                                                       | Reading and validating cooked output.                                                                                   |
 | `projects/Oxygen.Editor.Cooking`         | The Cooking panel: the cook runs of the project with their issues, output and assets; saving what a cook reads, and showing where its issues and outputs are.                                       | Cook orchestration.                                                                                                     |
-| `projects/Oxygen.Editor.Output`          | The Output panel: the log view over the editor's output buffer, and the player's output in it.                                                                                                      | Log production.                                                                                                         |
-| `projects/Oxygen.Editor.Problems`        | The Problems panel: the problems of every asset family and of the running scene, grouped by file; selecting a runtime problem's node; coming forward on a runtime error.                            | Problem production.                                                                                                     |
+| `projects/Oxygen.Editor.Output`          | The Output panel: the log view over the editor's output buffer, with the player's output, and the lines typed for an engine and their answers.                                                      | Log production.                                                                                                         |
+| `projects/Oxygen.Editor.Console`         | The UI of the engine's commands and variables: their source of the command palette, the dialog of the variables, and the choice between the viewports' engine and the running game.                 | The console of an engine, which engine is the target, what a line means, a list of commands or variables.               |
+| `projects/Oxygen.Editor.Problems`        | The Problems panel: the problems of every asset family and of the running scene, a row for each cause with the action that fixes it; coming forward on a runtime error.                             | Problem production.                                                                                                     |
 | `projects/Oxygen.Editor.Physics`         | Shared physics authoring domain objects used by physics scenes and scene-attached physics components.                                                                                               | WinUI, editor documents, runtime engine handles, native interop.                                                        |
 | `projects/Oxygen.Editor.PhysicsEditor`   | Full physics scene sidecar editor workspace, physics scene documents/tools, physics validation presentation.                                                                                        | Shared physics domain ownership, reusable cook primitives, native engine calls, project policy.                         |
 | `projects/Oxygen.Editor.ContentExplorer` | The Content Explorer panel: the project's content folders and mounts, and the assets of the folders it shows, with their search, filters, layouts, details and import dialogs.                      | Relocation and creation logic (ContentPipeline), the asset pickers (Pickers), engine mounting.                          |

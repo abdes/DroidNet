@@ -1,0 +1,295 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<UserControl
+    x:Class="Oxygen.Editor.Console.Variables.EngineVariablesView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:editorcontrols="using:Oxygen.Editor.Controls"
+    xmlns:local="using:Oxygen.Editor.Console.Variables"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    AutomationProperties.Name="Engine variables"
+    IsTabStop="False"
+    mc:Ignorable="d">
+
+    <UserControl.Resources>
+        <!--  The engine's own words about a value that it did not take, under the row.  -->
+        <Style x:Key="ErrorTextStyle" TargetType="TextBlock">
+            <Setter Property="AutomationProperties.LiveSetting" Value="Polite" />
+            <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCriticalBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+
+        <DataTemplate x:Key="OnOffTemplate" x:DataType="local:EngineVariableCard">
+            <StackPanel Spacing="2">
+                <editorcontrols:ToggleField
+                    Description="{x:Bind Description, Mode=OneWay}"
+                    IsEnabled="{x:Bind CanChange, Mode=OneWay}"
+                    IsOn="{x:Bind IsOn, Mode=TwoWay}"
+                    Label="{x:Bind Label}"
+                    OverrideState="{x:Bind OverrideState, Mode=OneWay}"
+                    ResetCommand="{x:Bind ResetCommand}"
+                    ResetToolTip="{x:Bind ResetToolTip, Mode=OneWay}" />
+                <TextBlock
+                    Style="{StaticResource ErrorTextStyle}"
+                    Text="{x:Bind Error, Mode=OneWay}"
+                    Visibility="{x:Bind HasError, Mode=OneWay}" />
+            </StackPanel>
+        </DataTemplate>
+
+        <DataTemplate x:Key="NumberTemplate" x:DataType="local:EngineVariableCard">
+            <editorcontrols:NumberField
+                Description="{x:Bind Description, Mode=OneWay}"
+                ErrorText="{x:Bind Error, Mode=OneWay}"
+                HasError="{x:Bind HasError, Mode=OneWay}"
+                IsEnabled="{x:Bind CanChange, Mode=OneWay}"
+                Label="{x:Bind Label}"
+                Mask="{x:Bind Mask}"
+                Maximum="{x:Bind Maximum, Mode=OneWay}"
+                Minimum="{x:Bind Minimum, Mode=OneWay}"
+                NumberValue="{x:Bind Number, Mode=TwoWay}"
+                OverrideState="{x:Bind OverrideState, Mode=OneWay}"
+                PropertyUnit="{x:Bind Unit}"
+                QualifierGroup="numbers"
+                ResetCommand="{x:Bind ResetCommand}"
+                ResetToolTip="{x:Bind ResetToolTip, Mode=OneWay}" />
+        </DataTemplate>
+
+        <DataTemplate x:Key="ChoiceTemplate" x:DataType="local:EngineVariableCard">
+            <StackPanel Spacing="2">
+                <editorcontrols:PropertyCard
+                    Description="{x:Bind Description, Mode=OneWay}"
+                    IsEnabled="{x:Bind CanChange, Mode=OneWay}"
+                    OverrideState="{x:Bind OverrideState, Mode=OneWay}"
+                    PropertyName="{x:Bind Label}"
+                    ResetCommand="{x:Bind ResetCommand}"
+                    ResetToolTip="{x:Bind ResetToolTip, Mode=OneWay}">
+                    <ComboBox
+                        HorizontalAlignment="Stretch"
+                        AutomationProperties.HelpText="{x:Bind Description, Mode=OneWay}"
+                        AutomationProperties.Name="{x:Bind Label}"
+                        ItemsSource="{x:Bind Variable.Choices}"
+                        SelectedItem="{x:Bind Text, Mode=TwoWay}" />
+                </editorcontrols:PropertyCard>
+                <TextBlock
+                    Style="{StaticResource ErrorTextStyle}"
+                    Text="{x:Bind Error, Mode=OneWay}"
+                    Visibility="{x:Bind HasError, Mode=OneWay}" />
+            </StackPanel>
+        </DataTemplate>
+
+        <DataTemplate x:Key="TextTemplate" x:DataType="local:EngineVariableCard">
+            <StackPanel Spacing="2">
+                <editorcontrols:PropertyCard
+                    Description="{x:Bind Description, Mode=OneWay}"
+                    IsEnabled="{x:Bind CanChange, Mode=OneWay}"
+                    OverrideState="{x:Bind OverrideState, Mode=OneWay}"
+                    PropertyName="{x:Bind Label}"
+                    ResetCommand="{x:Bind ResetCommand}"
+                    ResetToolTip="{x:Bind ResetToolTip, Mode=OneWay}">
+                    <TextBox
+                        HorizontalAlignment="Stretch"
+                        AutomationProperties.HelpText="{x:Bind Description, Mode=OneWay}"
+                        AutomationProperties.Name="{x:Bind Label}"
+                        IsSpellCheckEnabled="False"
+                        KeyDown="OnTextKeyDown"
+                        Text="{x:Bind Text, Mode=TwoWay}" />
+                </editorcontrols:PropertyCard>
+                <TextBlock
+                    Style="{StaticResource ErrorTextStyle}"
+                    Text="{x:Bind Error, Mode=OneWay}"
+                    Visibility="{x:Bind HasError, Mode=OneWay}" />
+            </StackPanel>
+        </DataTemplate>
+
+        <local:EngineVariableTemplateSelector
+            x:Key="CardTemplateSelector"
+            Choice="{StaticResource ChoiceTemplate}"
+            Number="{StaticResource NumberTemplate}"
+            OnOff="{StaticResource OnOffTemplate}"
+            Text="{StaticResource TextTemplate}" />
+
+        <ItemsPanelTemplate x:Key="CardsPanel">
+            <StackPanel Spacing="4" />
+        </ItemsPanelTemplate>
+
+        <DataTemplate x:Key="PlainGroupTemplate" x:DataType="local:EngineVariableGroup">
+            <ItemsControl
+                IsTabStop="False"
+                ItemTemplateSelector="{StaticResource CardTemplateSelector}"
+                ItemsPanel="{StaticResource CardsPanel}"
+                ItemsSource="{x:Bind Cards}" />
+        </DataTemplate>
+
+        <!--  The heading is on the section, and its rows on a layer over it. The layer has room for the bar of a changed row.  -->
+        <DataTemplate x:Key="HeadedGroupTemplate" x:DataType="local:EngineVariableGroup">
+            <StackPanel Spacing="6">
+                <TextBlock
+                    AutomationProperties.HeadingLevel="Level3"
+                    Style="{StaticResource BodyStrongTextBlockStyle}"
+                    Text="{x:Bind Heading}" />
+                <Border
+                    Padding="12,8"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="{ThemeResource ControlCornerRadius}">
+                    <ItemsControl
+                        IsTabStop="False"
+                        ItemTemplateSelector="{StaticResource CardTemplateSelector}"
+                        ItemsPanel="{StaticResource CardsPanel}"
+                        ItemsSource="{x:Bind Cards}" />
+                </Border>
+            </StackPanel>
+        </DataTemplate>
+
+        <local:EngineVariableTemplateSelector
+            x:Key="GroupTemplateSelector"
+            HeadedGroup="{StaticResource HeadedGroupTemplate}"
+            PlainGroup="{StaticResource PlainGroupTemplate}" />
+
+        <DataTemplate x:Key="SectionTemplate" x:DataType="local:EngineVariableSection">
+            <editorcontrols:PropertiesExpander
+                Description="{x:Bind Domain.Guide}"
+                Header="{x:Bind Domain.Title}"
+                IsExpanded="{x:Bind IsExpanded, Mode=TwoWay}">
+                <editorcontrols:PropertiesExpander.HeaderIcon>
+                    <FontIcon Glyph="{x:Bind Domain.Glyph}" />
+                </editorcontrols:PropertiesExpander.HeaderIcon>
+                <editorcontrols:PropertiesExpander.HeaderActions>
+                    <TextBlock
+                        VerticalAlignment="Center"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource CaptionTextBlockStyle}"
+                        Text="{x:Bind ChangedText, Mode=OneWay}" />
+                </editorcontrols:PropertiesExpander.HeaderActions>
+                <editorcontrols:PropertiesExpander.Items>
+                    <ItemsControl
+                        IsTabStop="False"
+                        ItemTemplateSelector="{StaticResource GroupTemplateSelector}"
+                        ItemsSource="{x:Bind Groups, Mode=OneWay}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Spacing="16" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                </editorcontrols:PropertiesExpander.Items>
+            </editorcontrols:PropertiesExpander>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid Padding="8,4,0,0">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid Margin="0,0,8,0" ColumnSpacing="4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <AutoSuggestBox
+                VerticalAlignment="Center"
+                AutomationProperties.Name="Find a variable"
+                PlaceholderText="Find a variable…"
+                Text="{x:Bind ViewModel.Search, Mode=TwoWay}">
+                <AutoSuggestBox.QueryIcon>
+                    <FontIcon FontSize="14" Glyph="&#xE721;" />
+                </AutoSuggestBox.QueryIcon>
+            </AutoSuggestBox>
+            <Grid Grid.Column="1" VerticalAlignment="Center">
+                <ToggleButton
+                    AutomationProperties.Name="{x:Bind ViewModel.OnlyChangedToolTip, Mode=OneWay}"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    IsChecked="{x:Bind ViewModel.OnlyChanged, Mode=TwoWay}"
+                    ToolTipService.ToolTip="{x:Bind ViewModel.OnlyChangedToolTip, Mode=OneWay}">
+                    <FontIcon FontSize="14" Glyph="&#xE71C;" />
+                </ToggleButton>
+                <InfoBadge
+                    Margin="0,-4,-2,0"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Top"
+                    AutomationProperties.AccessibilityView="Raw"
+                    IsHitTestVisible="False"
+                    Visibility="{x:Bind ViewModel.HasChanges, Mode=OneWay}"
+                    Value="{x:Bind ViewModel.ChangedCount, Mode=OneWay}" />
+            </Grid>
+            <Button
+                Grid.Column="2"
+                VerticalAlignment="Center"
+                AutomationProperties.Name="Reset all changed variables"
+                Background="Transparent"
+                BorderThickness="0"
+                IsEnabled="{x:Bind ViewModel.HasChanges, Mode=OneWay}"
+                ToolTipService.ToolTip="Reset all changed variables">
+                <FontIcon FontSize="14" Glyph="&#xE777;" />
+                <Button.Flyout>
+                    <Flyout x:Name="ResetFlyout" Placement="BottomEdgeAlignedRight">
+                        <StackPanel MaxWidth="260" Spacing="12">
+                            <TextBlock Text="{x:Bind ViewModel.ResetQuestion, Mode=OneWay}" TextWrapping="Wrap" />
+                            <Button
+                                Click="OnResetAllClick"
+                                Command="{x:Bind ViewModel.ResetAllCommand}"
+                                Content="Reset all"
+                                Style="{StaticResource AccentButtonStyle}" />
+                        </StackPanel>
+                    </Flyout>
+                </Button.Flyout>
+            </Button>
+        </Grid>
+
+        <!--  It takes no room while there is no game: then the switch is not there, with its margin.  -->
+        <ContentPresenter
+            x:Name="TargetSwitch"
+            Grid.Row="1"
+            HorizontalAlignment="Left" />
+
+        <ScrollViewer
+            Grid.Row="2"
+            Margin="0,8,0,0"
+            Padding="0,0,12,8">
+            <ItemsControl
+                IsTabStop="False"
+                ItemTemplate="{StaticResource SectionTemplate}"
+                ItemsSource="{x:Bind ViewModel.Sections}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Spacing="8" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+            </ItemsControl>
+        </ScrollViewer>
+
+        <StackPanel
+            Grid.Row="2"
+            Margin="16,48,24,16"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Top"
+            AutomationProperties.LiveSetting="Polite"
+            Spacing="8"
+            Visibility="{x:Bind ViewModel.HasNotice, Mode=OneWay}">
+            <TextBlock
+                HorizontalAlignment="Center"
+                FontWeight="SemiBold"
+                Text="{x:Bind ViewModel.Notice.Title, Mode=OneWay}"
+                TextAlignment="Center"
+                TextWrapping="Wrap" />
+            <TextBlock
+                HorizontalAlignment="Center"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Text="{x:Bind ViewModel.Notice.Text, Mode=OneWay}"
+                TextAlignment="Center"
+                TextWrapping="Wrap"
+                Visibility="{x:Bind ViewModel.Notice.HasText, Mode=OneWay, FallbackValue=Collapsed}" />
+            <Button
+                HorizontalAlignment="Center"
+                Command="{x:Bind ViewModel.Notice.Action, Mode=OneWay}"
+                Content="{x:Bind ViewModel.Notice.ActionLabel, Mode=OneWay}"
+                Visibility="{x:Bind ViewModel.Notice.HasAction, Mode=OneWay, FallbackValue=Collapsed}" />
+        </StackPanel>
+    </Grid>
+</UserControl>

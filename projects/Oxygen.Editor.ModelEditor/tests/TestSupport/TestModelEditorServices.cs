@@ -71,7 +71,7 @@ internal sealed class TestModelEditorServices : IDisposable
         this.Problems = new ModelImportProblems(documents.Open, this.Scenes, this.CookRuns.Object, this.Published.Object, documents.Session);
         records?.Target = this.Imports;
         this.Services = new ModelEditorServices(
-            new ViewportServices(engine, this.PreviewSettings, engineSettings.Object, publisher, reducer),
+            new ViewportServices(engine, this.Preview.Object, this.PreviewSettings, engineSettings.Object, publisher, reducer),
             new ViewportStateService(documents.Session, Mock.Of<IEditorSettingsManager>(), publisher, reducer),
             this.Views,
             this.Preview.Object,

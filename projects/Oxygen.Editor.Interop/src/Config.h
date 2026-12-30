@@ -100,9 +100,12 @@ namespace Oxygen::Interop {
   public
   ref class PathFinderConfigManaged sealed {
   public:
-    System::String^ WorkspaceRootPath;
+    System::String^ EngineRootPath;
+    //! The folder where the program keeps its settings, scripts and captures.
+    //! A relative path is in the data folder of the user. The program must name
+    //! one.
+    System::String^ Workspace;
     System::String^ ShaderLibraryPath;
-    System::String^ CVarsArchivePath;
     //! Source mount folders by mount name; external scripts store mount
     //! paths, /<Mount>/<path in mount>, resolved through them.
     System::Collections::Generic::IDictionary<System::String^,
@@ -112,9 +115,9 @@ namespace Oxygen::Interop {
     System::String^ EngineContentPakPath;
 
     PathFinderConfigManaged()
-      : WorkspaceRootPath(gcnew System::String("")),
+      : EngineRootPath(gcnew System::String("")),
+      Workspace(gcnew System::String("")),
       ShaderLibraryPath(gcnew System::String("")),
-      CVarsArchivePath(gcnew System::String("")),
       SourceMounts(gcnew System::Collections::Generic::Dictionary<
         System::String^, System::String^>()),
       ScriptBytecodeCachePath(gcnew System::String("")),
@@ -124,9 +127,9 @@ namespace Oxygen::Interop {
     static PathFinderConfigManaged^ FromNative(
       native::PathFinderConfig const& n) {
       auto m = gcnew PathFinderConfigManaged();
-      m->WorkspaceRootPath = detail::ToManagedString(n.EngineRootPath().string());
+      m->EngineRootPath = detail::ToManagedString(n.EngineRootPath().string());
+      m->Workspace = detail::ToManagedString(n.Workspace().string());
       m->ShaderLibraryPath = detail::ToManagedString(n.ShaderLibraryPath().string());
-      m->CVarsArchivePath = detail::ToManagedString(n.CVarsArchivePath().string());
       m->SourceMounts = detail::ToManagedSourceMounts(n.SourceMounts());
       m->ScriptBytecodeCachePath =
         detail::ToManagedString(n.ScriptBytecodeCachePath().string());
@@ -137,17 +140,17 @@ namespace Oxygen::Interop {
 
     native::PathFinderConfig ToNative() {
       auto builder = native::PathFinderConfig::Create();
-      if (!System::String::IsNullOrWhiteSpace(WorkspaceRootPath)) {
+      if (!System::String::IsNullOrWhiteSpace(EngineRootPath)) {
         builder = std::move(builder).WithEngineRoot(
-          detail::ToStdString(WorkspaceRootPath));
+          detail::ToStdString(EngineRootPath));
+      }
+      if (!System::String::IsNullOrWhiteSpace(Workspace)) {
+        builder = std::move(builder).WithWorkspace(
+          detail::ToStdString(Workspace));
       }
       if (!System::String::IsNullOrWhiteSpace(ShaderLibraryPath)) {
         builder = std::move(builder).WithShaderLibraryPath(
           detail::ToStdString(ShaderLibraryPath));
-      }
-      if (!System::String::IsNullOrWhiteSpace(CVarsArchivePath)) {
-        builder = std::move(builder).WithCVarsArchivePath(
-          detail::ToStdString(CVarsArchivePath));
       }
       if (SourceMounts != nullptr) {
         for each (System::Collections::Generic::KeyValuePair<System::String^,
@@ -311,8 +314,6 @@ namespace Oxygen::Interop {
     bool EnableAftermath;
     System::String^ PreferredCardName;                // null => not specified
     System::Nullable<long long> PreferredCardDeviceId; // null => not specified
-    bool Headless;
-    bool EnableImGui;
     bool EnableVSync;
     FrameCaptureConfigManaged^ FrameCapture;
     System::String^ Extra; // JSON string
@@ -320,7 +321,7 @@ namespace Oxygen::Interop {
     GraphicsConfigManaged()
       : EnableDebug(native::DefaultGraphicsDebugLayerEnabled()),
       EnableValidation(false), EnableAftermath(native::DefaultGraphicsAftermathEnabled()),
-      PreferredCardName(nullptr), PreferredCardDeviceId(), Headless(false), EnableImGui(false),
+      PreferredCardName(nullptr), PreferredCardDeviceId(),
       EnableVSync(true), FrameCapture(gcnew FrameCaptureConfigManaged()),
       Extra(gcnew System::String("{}")) {
     }
@@ -337,8 +338,6 @@ namespace Oxygen::Interop {
         m->PreferredCardDeviceId =
           System::Nullable<long long>(*n.preferred_card_device_id);
       }
-      m->Headless = n.headless;
-      m->EnableImGui = n.enable_imgui;
       m->EnableVSync = n.enable_vsync;
       m->FrameCapture = FrameCaptureConfigManaged::FromNative(n.frame_capture);
       m->Extra = detail::ToManagedString(n.extra);
@@ -357,8 +356,6 @@ namespace Oxygen::Interop {
         n.preferred_card_device_id =
           static_cast<native::DeviceId>(PreferredCardDeviceId.Value);
       }
-      n.headless = Headless;
-      n.enable_imgui = EnableImGui;
       n.enable_vsync = EnableVSync;
       n.frame_capture = FrameCapture != nullptr
         ? FrameCapture->ToNative()
@@ -372,21 +369,20 @@ namespace Oxygen::Interop {
   public
   ref class PlatformConfigManaged sealed {
   public:
-    bool Headless;
     System::UInt32 ThreadPoolSize; // 0 = none
 
-    PlatformConfigManaged() : Headless(false), ThreadPoolSize(0) {}
+    PlatformConfigManaged()
+      : ThreadPoolSize(native::PlatformConfig {}.thread_pool_size) {
+    }
 
     static PlatformConfigManaged^ FromNative(native::PlatformConfig const& n) {
       auto m = gcnew PlatformConfigManaged();
-      m->Headless = n.headless;
       m->ThreadPoolSize = n.thread_pool_size;
       return m;
     }
 
     native::PlatformConfig ToNative() {
       native::PlatformConfig n;
-      n.headless = Headless;
       n.thread_pool_size = ThreadPoolSize;
       return n;
     }
@@ -403,10 +399,15 @@ namespace Oxygen::Interop {
     System::TimeSpan UncappedCooperativeSleep; // milliseconds
 
     TimingConfigManaged()
-      : FixedDelta(System::TimeSpan::FromTicks(0)),
-      MaxAccumulator(System::TimeSpan::FromTicks(0)), MaxSubsteps(0),
-      PacingSafetyMargin(System::TimeSpan::FromTicks(0)),
-      UncappedCooperativeSleep(System::TimeSpan::FromTicks(0)) {
+      : FixedDelta(
+          detail::NsToTimeSpan(native::TimingConfig {}.fixed_delta.get())),
+      MaxAccumulator(
+        detail::NsToTimeSpan(native::TimingConfig {}.max_accumulator.get())),
+      MaxSubsteps(native::TimingConfig {}.max_substeps),
+      PacingSafetyMargin(detail::MicrosecondsToTimeSpan(
+        native::TimingConfig {}.pacing_safety_margin)),
+      UncappedCooperativeSleep(detail::MillisecondsToTimeSpan(
+        native::TimingConfig {}.uncapped_cooperative_sleep)) {
     }
 
     static TimingConfigManaged^ FromNative(native::TimingConfig const& n) {
@@ -546,10 +547,12 @@ namespace Oxygen::Interop {
     PlatformConfigManaged^ Platform;
     EngineConfig^ Engine;
     RendererConfigManaged^ Renderer;
+    //! Lets other programs of this user run commands in the engine.
+    bool RemoteControl;
 
     EditorEngineConfigManaged()
       : Platform(gcnew PlatformConfigManaged()), Engine(gcnew EngineConfig()),
-      Renderer(gcnew RendererConfigManaged()) {
+      Renderer(gcnew RendererConfigManaged()), RemoteControl(false) {
     }
 
     static EditorEngineConfigManaged^ FromNative(
@@ -559,6 +562,7 @@ namespace Oxygen::Interop {
       m->Engine = EngineConfig::FromNative(n.engine);
       m->Engine->PathFinder = PathFinderConfigManaged::FromNative(n.paths);
       m->Renderer = RendererConfigManaged::FromNative(n.renderer);
+      m->RemoteControl = n.remote_control;
       return m;
     }
 
@@ -574,6 +578,7 @@ namespace Oxygen::Interop {
       n.renderer = Renderer != nullptr
         ? Renderer->ToNative()
         : native::RendererConfig {};
+      n.remote_control = RemoteControl;
       return n;
     }
   };
@@ -590,7 +595,6 @@ namespace Oxygen::Interop {
 
     static EditorEngineConfigManaged^ CreateDefaultEditorEngineConfig() {
       native::engine::interop::EditorEngineConfig native_default;
-      native_default.platform.headless = native_default.engine.graphics.headless;
       return EditorEngineConfigManaged::FromNative(native_default);
     }
   };

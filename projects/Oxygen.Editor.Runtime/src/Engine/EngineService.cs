@@ -7,6 +7,7 @@ using DroidNet.Config;
 using DroidNet.Hosting.WinUI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Oxygen.Editor.Runtime.RemoteControl;
 using Oxygen.Managed.Core.Compatibility;
 using Oxygen.Managed.Core.Diagnostics;
 
@@ -19,34 +20,20 @@ namespace Oxygen.Editor.Runtime.Engine;
 ///     Application-wide coordinator that keeps the native engine alive and arbitrates access to
 ///     presentation surfaces and views used by the editor.
 /// </summary>
-/// <param name="hostingContext">Provides access to the UI dispatcher context.</param>
-/// <param name="operationResults">Publishes structured runtime lifetime failures.</param>
-/// <param name="loggerFactory">Optional factory used to bridge native engine logging.</param>
-/// <param name="engineSettings">Editor native engine startup settings.</param>
-/// <param name="pathFinder">Resolves editor configuration paths.</param>
-/// <param name="nativeCompatibility">Checks the SDK recorded by the Interop build before native loading.</param>
-public sealed partial class EngineService(
-    HostingContext hostingContext,
-    IOperationResultPublisher operationResults,
-    ILoggerFactory? loggerFactory = null,
-    ISettingsService<IEngineStartupSettings>? engineSettings = null,
-    IPathFinder? pathFinder = null,
-    INativeCompatibilityService? nativeCompatibility = null) : IEngineService
+public sealed partial class EngineService : IEngineService
 {
-    private const string EditorCVarsArchiveFileName = "engine-cvars.json";
-
-    private readonly HostingContext hostingContext = hostingContext;
-    private readonly IOperationResultPublisher operationResults = operationResults;
-    private readonly IEngineStartupSettings engineSettings = engineSettings?.Settings ?? new EngineStartupSettings();
+    private readonly HostingContext hostingContext;
+    private readonly IOperationResultPublisher operationResults;
+    private readonly ILoggerFactory? loggerFactory;
+    private readonly IEngineStartupSettings engineSettings;
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "Injected; the container that created it disposes it. The service only unsubscribes from it.")]
-    private readonly ISettingsService<IEngineStartupSettings>? engineSettingsService = engineSettings;
-    private readonly IPathFinder? pathFinder = pathFinder;
-    private readonly ILogger<EngineService> logger = loggerFactory?.CreateLogger<EngineService>() ?? NullLogger<EngineService>.Instance;
+    private readonly ISettingsService<IEngineStartupSettings>? engineSettingsService;
+    private readonly ILogger<EngineService> logger;
 
     // This gate has no wait handles and remains available for concurrent/repeated cleanup.
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "Cleanup remains callable after disposal; SemaphoreSlim.AvailableWaitHandle is never used.")]
     private readonly SemaphoreSlim lifecycleGate = new(1, 1);
-    private readonly Func<CancellationToken, Task<EngineSession>> sessionFactory = token => CreateCompatibleSessionAsync(hostingContext, nativeCompatibility, token);
+    private readonly Func<CancellationToken, Task<EngineSession>> sessionFactory;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<SurfaceOwnerId, int> ownerSurfaceCounts = new();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<ViewportSurfaceKey, ViewportSurfaceLease> activeLeases = new();
     private readonly RuntimeCommandDispatcher commandDispatcher = new();
@@ -58,6 +45,24 @@ public sealed partial class EngineService(
     private volatile bool disposalRequested;
     private bool watchingEngineSettings;
 
+    /// <summary>Initializes a new instance of the <see cref="EngineService"/> class.</summary>
+    /// <param name="hostingContext">Provides access to the UI dispatcher context.</param>
+    /// <param name="operationResults">Publishes structured runtime lifetime failures.</param>
+    /// <param name="pathFinder">Knows the editor's data folder, which holds the workspace of the engine.</param>
+    /// <param name="loggerFactory">Optional factory used to bridge native engine logging.</param>
+    /// <param name="engineSettings">Editor native engine startup settings.</param>
+    /// <param name="nativeCompatibility">Checks the SDK recorded by the Interop build before native loading.</param>
+    public EngineService(
+        HostingContext hostingContext,
+        IOperationResultPublisher operationResults,
+        IPathFinder pathFinder,
+        ILoggerFactory? loggerFactory = null,
+        ISettingsService<IEngineStartupSettings>? engineSettings = null,
+        INativeCompatibilityService? nativeCompatibility = null)
+        : this(hostingContext, operationResults, CompatibleSessions(hostingContext, pathFinder, nativeCompatibility), loggerFactory, engineSettings)
+    {
+    }
+
     /// <summary>Initializes a new instance of the <see cref="EngineService"/> class with a native ownership factory.</summary>
     /// <param name="hostingContext">The UI context.</param>
     /// <param name="sessionFactory">Creates the native ownership boundary.</param>
@@ -65,9 +70,20 @@ public sealed partial class EngineService(
     /// <param name="loggerFactory">The optional logger factory.</param>
     /// <param name="engineSettings">The optional engine startup settings.</param>
     internal EngineService(HostingContext hostingContext, Func<EngineSession> sessionFactory, IOperationResultPublisher operationResults, ILoggerFactory? loggerFactory = null, ISettingsService<IEngineStartupSettings>? engineSettings = null)
-        : this(hostingContext, operationResults, loggerFactory, engineSettings)
+        : this(hostingContext, operationResults, _ => Task.FromResult(sessionFactory()), loggerFactory, engineSettings)
     {
-        this.sessionFactory = _ => Task.FromResult(sessionFactory());
+    }
+
+    private EngineService(HostingContext hostingContext, IOperationResultPublisher operationResults, Func<CancellationToken, Task<EngineSession>> sessionFactory, ILoggerFactory? loggerFactory, ISettingsService<IEngineStartupSettings>? engineSettings)
+    {
+        this.hostingContext = hostingContext;
+        this.operationResults = operationResults;
+        this.sessionFactory = sessionFactory;
+        this.loggerFactory = loggerFactory;
+        this.engineSettingsService = engineSettings;
+        this.engineSettings = engineSettings?.Settings ?? new EngineStartupSettings();
+        this.logger = loggerFactory?.CreateLogger<EngineService>() ?? NullLogger<EngineService>.Instance;
+        this.commands = new EngineCommands(this.QuitAsync);
     }
 
     /// <inheritdoc/>
@@ -82,30 +98,7 @@ public sealed partial class EngineService(
     public int EngineLoggingVerbosity
     {
         get => this.EnsureIsReadyOrRunning().LoggingVerbosity;
-
-        set
-        {
-            if (value is < EngineConstants.MinLoggingVerbosity or > EngineConstants.MaxLoggingVerbosity)
-            {
-                throw new ArgumentOutOfRangeException(
-                    nameof(value),
-                    value,
-                    string.Create(CultureInfo.InvariantCulture, $"Logging verbosity must be between {EngineConstants.MinLoggingVerbosity} and {EngineConstants.MaxLoggingVerbosity}."));
-            }
-
-            var runner = this.EnsureIsReadyOrRunning();
-            try
-            {
-                runner.LoggingVerbosity = value;
-
-                this.LogLoggingVerbositySet(value);
-            }
-            catch (Exception ex)
-            {
-                this.LogSetLoggingVerbosityFailed(value, ex);
-                throw;
-            }
-        }
+        set => this.SetLoggingVerbosity(value);
     }
 
     /// <inheritdoc/>
@@ -114,15 +107,8 @@ public sealed partial class EngineService(
     /// <inheritdoc/>
     public uint TargetFps
     {
-        get => this.EnsureIsReadyOrRunning().TargetFps;
-
-        set
-        {
-            var runner = this.EnsureIsReadyOrRunning();
-            var clamped = Math.Clamp(value, 0, this.MaxTargetFps);
-            runner.TargetFps = clamped;
-            this.LogTargetFpsSet(value, clamped);
-        }
+        get => this.EnsureIsRunning().TargetFps;
+        set => this.SetTargetFps(value);
     }
 
     /// <inheritdoc/>
@@ -145,9 +131,15 @@ public sealed partial class EngineService(
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1859:Use concrete types when possible for improved performance", Justification = "The factory signature stays on the managed boundary so service construction does not require the native session type.")]
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    private static EngineSession CreateNativeSession(HostingContext hostingContext, NativeArtifactLease artifacts) => new NativeEngineSession(hostingContext, artifacts);
+    private static EngineSession CreateNativeSession(HostingContext hostingContext, string workspace, NativeArtifactLease artifacts) => new NativeEngineSession(hostingContext, workspace, artifacts);
 
-    private static async Task<EngineSession> CreateCompatibleSessionAsync(HostingContext hostingContext, INativeCompatibilityService? compatibility, CancellationToken cancellationToken)
+    private static Func<CancellationToken, Task<EngineSession>> CompatibleSessions(HostingContext hostingContext, IPathFinder pathFinder, INativeCompatibilityService? compatibility)
+    {
+        var workspace = Path.Combine(pathFinder.LocalAppData, EngineConstants.WorkspaceFolderName);
+        return token => CreateCompatibleSessionAsync(hostingContext, workspace, compatibility, token);
+    }
+
+    private static async Task<EngineSession> CreateCompatibleSessionAsync(HostingContext hostingContext, string workspace, INativeCompatibilityService? compatibility, CancellationToken cancellationToken)
     {
         compatibility ??= EditorNativeCompatibilityService.ForCurrentProcess();
         var result = await compatibility.VerifyAsync(Guid.NewGuid(), cancellationToken).ConfigureAwait(false);
@@ -164,7 +156,7 @@ public sealed partial class EngineService(
             if (!string.Equals(artifacts.GetPath(NativeArtifactInventory.InteropId), interopPath, StringComparison.OrdinalIgnoreCase))
             {
                 throw new NativeCompatibilityException(
-                [
+                (DiagnosticRecord[])[
                     new DiagnosticRecord
                     {
                         OperationId = Guid.NewGuid(),
@@ -184,7 +176,7 @@ public sealed partial class EngineService(
                 Environment.SetEnvironmentVariable("PATH", string.IsNullOrEmpty(path) ? directory : directory + Path.PathSeparator + path);
             }
 
-            return CreateNativeSession(hostingContext, artifacts);
+            return CreateNativeSession(hostingContext, workspace, artifacts);
         }
         catch
         {
@@ -221,5 +213,37 @@ public sealed partial class EngineService(
         {
             throw new InvalidOperationException("Engine operations must be performed on the UI dispatcher thread.");
         }
+    }
+
+    private void SetLoggingVerbosity(int value)
+    {
+        if (value is < EngineConstants.MinLoggingVerbosity or > EngineConstants.MaxLoggingVerbosity)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(value),
+                value,
+                string.Create(CultureInfo.InvariantCulture, $"Logging verbosity must be between {EngineConstants.MinLoggingVerbosity} and {EngineConstants.MaxLoggingVerbosity}."));
+        }
+
+        var runner = this.EnsureIsReadyOrRunning();
+        try
+        {
+            runner.LoggingVerbosity = value;
+
+            this.LogLoggingVerbositySet(value);
+        }
+        catch (Exception ex)
+        {
+            this.LogSetLoggingVerbosityFailed(value, ex);
+            throw;
+        }
+    }
+
+    private void SetTargetFps(uint value)
+    {
+        var runner = this.EnsureIsRunning();
+        var clamped = Math.Clamp(value, 0, this.MaxTargetFps);
+        runner.TargetFps = clamped;
+        this.LogTargetFpsSet(value, clamped);
     }
 }

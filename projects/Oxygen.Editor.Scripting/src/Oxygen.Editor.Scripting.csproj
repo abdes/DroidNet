@@ -2,7 +2,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+        <TargetFramework>$(NetWindowsTarget)</TargetFramework>
 
         <Title>Oxygen Editor Scripting</Title>
         <Description>Script family module: scripts, their parameters and problems, the slot rules, the script facts and their ports, without any UI.</Description>
@@ -16,7 +16,6 @@
 
     <ItemGroup>
         <PackageReference Include="DryIoc.dll" />
-        <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
         <PackageReference Include="System.Reactive" />
         <PackageReference Include="Testably.Abstractions.FileSystem.Interface" />
     </ItemGroup>

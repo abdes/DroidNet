@@ -417,7 +417,11 @@ the Import run flyout,
 - **Imported again.** A model already imported in place, its source inside the
   project, is not refused: its settings start from its import record, an
   informational bar says Import imports it again with them, and Import writes
-  them into its record and reimports it.
+  them into its record and reimports it. When only part of the record can be
+  read, its settings start from that part, and the bar says what could not be.
+  When nothing can, the error bar says why, and _Replace_ accepts that the
+  settings are lost: they start from the defaults, and Import writes a new
+  record.
 - **Facts.** One full-width `InfoBar`. With one file selected, its message is
   one line from the analysis: the format and its version, the detected unit and
   axes, and the counts of scenes, nodes, meshes, materials and textures ("FBX

@@ -178,7 +178,19 @@ internal static partial class SceneComponentsEmitter
                 .Append(" { get; } = new(").Append(Literal(unit.Id)).Append(", ").Append(Literal(unit.Abbreviation)).Append(", ").Append(Literal(unit.Name)).AppendLine(");");
         }
 
-        return source.AppendLine("}");
+        _ = source
+            .AppendLine()
+            .AppendLine("    /// <summary>Finds a unit by its schema id.</summary>")
+            .AppendLine("    /// <param name=\"id\">The id, as whoever declares a value names its unit.</param>")
+            .AppendLine("    /// <returns>The unit, or <see langword=\"null\"/> when the schema has none of that id.</returns>")
+            .Append("    public static ").Append(UnitType).AppendLine("? Find(string id) => id switch")
+            .AppendLine("    {");
+        foreach (var unit in schema.Units)
+        {
+            _ = source.Append("        ").Append(Literal(unit.Id)).Append(" => ").Append(SceneComponentsTypes.Pascal(unit.Id)).AppendLine(",");
+        }
+
+        return source.AppendLine("        _ => null,").AppendLine("    };").AppendLine("}");
     }
 
     private static string Float(double value) => ((float)value).ToString("R", CultureInfo.InvariantCulture) + "f";

@@ -91,8 +91,6 @@ public partial class AssetsViewModel(
     ISceneViews? sceneViews = null,
     Packing.IBuildPakWorkflow? pakBuild = null) : AbstractOutletContainer, IRoutingAware
 {
-    private const string OutdatedPublicationTitle = "Cooked content needs upgrading";
-
     private bool disposed;
 
     private bool isInitialized;
@@ -123,10 +121,13 @@ public partial class AssetsViewModel(
     public partial InfoBarSeverity OperationResultSeverity { get; set; } = InfoBarSeverity.Informational;
 
     /// <summary>
-    /// Gets a value indicating whether the project's cooked content is in a format this editor does not read: the result
-    /// banner then offers Cook project, which upgrades it.
+    /// Gets a value indicating whether the project's cooked content is in a format this editor does not read: a banner
+    /// then offers Cook project, which upgrades it.
     /// </summary>
     public bool IsPublicationOutdated => contentExplorerState.OutdatedPublication is not null;
+
+    /// <summary>Gets why the project's cooked content cannot be read; empty when it can.</summary>
+    public string OutdatedPublicationReason => contentExplorerState.OutdatedPublication ?? string.Empty;
 
     /// <inheritdoc />
     public async Task OnNavigatedToAsync(IActiveRoute route, INavigationContext navigationContext)
@@ -149,7 +150,7 @@ public partial class AssetsViewModel(
 
             // Indexing is started by ContentExplorerViewModel - no need to start here
             this.isInitialized = true;
-            this.ShowPublicationState();
+            this.NotifyPublicationState();
         }
 
         // Asset indexing runs automatically in background with file watching
@@ -170,11 +171,8 @@ public partial class AssetsViewModel(
         }
 
         var details = diagnostic.Message;
-        return string.IsNullOrWhiteSpace(details)
-            || string.Equals(details, message, StringComparison.Ordinal)
-            || message.Contains(details, StringComparison.Ordinal)
-            ? message
-            : $"{message} {details}";
+        var addsNothing = string.IsNullOrWhiteSpace(details) || message.Contains(details, StringComparison.Ordinal);
+        return addsNothing ? message : $"{message} {details}";
     }
 
     /// <summary>Identifies explicit inspection operations whose successful result remains visible.</summary>
@@ -207,7 +205,7 @@ public partial class AssetsViewModel(
             var requests = new List<SceneImportRequest>(plan.Models.Length);
             foreach (var model in plan.Models)
             {
-                requests.Add(await ToRequestAsync(project, model).ConfigureAwait(true));
+                requests.Add(await SceneImportRequest.FromChoiceAsync(project, model, CancellationToken.None).ConfigureAwait(true));
             }
 
             await this.RunSourceImportsAsync(project, () => contentPipelineService.ImportSourcesAsync(requests, plan.Run, CancellationToken.None)).ConfigureAwait(true);
@@ -260,10 +258,7 @@ public partial class AssetsViewModel(
     private static List<DiagnosticRecord> NormalizeDiagnostics(
         Guid operationId,
         IEnumerable<DiagnosticRecord> diagnostics)
-        => [.. diagnostics
-            .Select(diagnostic => diagnostic.OperationId == operationId
-                ? diagnostic
-                : diagnostic with { OperationId = operationId })];
+        => [.. diagnostics.Select(diagnostic => diagnostic.OperationId == operationId ? diagnostic : diagnostic with { OperationId = operationId })];
 
     // A library's copy is inspected where the library shows it.
     private static AssetPath GetInspectionScope(AssetEntry asset)
@@ -282,21 +277,6 @@ public partial class AssetsViewModel(
         return (result.Validation?.CookedRoot ?? result.Inspection?.CookedRoot) is { } cookedRoot
             ? $"Cooked {result.CookedAssets.Count} assets to {cookedRoot}; reused {result.ReusedAssets.Count}."
             : $"Cooked {result.CookedAssets.Count} assets; reused {result.ReusedAssets.Count}.";
-    }
-
-    // A model the dialog was told to replace is checked again here, so the import replaces exactly that model.
-    private static async Task<SceneImportRequest> ToRequestAsync(ProjectContext project, ModelImportChoice model)
-    {
-        var request = new SceneImportRequest(project, model.SourcePath, model.Name, model.DestinationFolder) { Settings = model.Settings };
-        if (model.Replaces is not { } replaced)
-        {
-            return request;
-        }
-
-        var replacement = await SceneImportReplacement.ReviewAsync(project, model.DestinationFolder, model.Name, CancellationToken.None).ConfigureAwait(true);
-        return replacement.SourceUri == replaced
-            ? request with { Replacement = replacement }
-            : throw new InvalidOperationException($"The model {model.Name} would replace changed since its replacement was chosen. Choose Replace again.");
     }
 
     private async Task ImportImageSourceAsync(ProjectContext project, string sourcePath)
@@ -381,25 +361,14 @@ public partial class AssetsViewModel(
 
         if (!this.disposed && e.PropertyName is nameof(ContentExplorerState.OutdatedPublication))
         {
-            this.ShowPublicationState();
+            this.NotifyPublicationState();
         }
     }
 
-    // An outdated publication stays in the banner, with Cook project, until a cook upgrades it.
-    private void ShowPublicationState()
+    private void NotifyPublicationState()
     {
+        this.OnPropertyChanged(nameof(this.OutdatedPublicationReason));
         this.OnPropertyChanged(nameof(this.IsPublicationOutdated));
-        if (contentExplorerState.OutdatedPublication is { } reason)
-        {
-            this.OperationResultTitle = OutdatedPublicationTitle;
-            this.OperationResultMessage = reason;
-            this.OperationResultSeverity = InfoBarSeverity.Warning;
-            this.IsOperationResultVisible = true;
-        }
-        else if (string.Equals(this.OperationResultTitle, OutdatedPublicationTitle, StringComparison.Ordinal))
-        {
-            this.IsOperationResultVisible = false;
-        }
     }
 
     private async void OnAssetItemInvoked(object? sender, AssetsViewItemInvokedEventArgs args)
@@ -434,14 +403,15 @@ public partial class AssetsViewModel(
         {
             var project = session.Context;
 
-            // An imported model opens in its Model Editor; Reimport is a command of its own.
+            // An imported model opens in its Model Editor; Reimport is a command of its own. One whose record cannot be
+            // read has no settings to edit yet: the dialog imports it again with what could be read of them.
             if (ModelImportRecords.TryRead(project, args.InvokedItem.Identity) is not null)
             {
                 await this.OpenDocumentAsync(args.InvokedItem.Identity).ConfigureAwait(true);
             }
             else
             {
-                await this.ImportModelsAsync(project, [sourcePath.FullPath]).ConfigureAwait(true);
+                await this.ImportModelsAsync(project, (string[])[sourcePath.FullPath]).ConfigureAwait(true);
             }
         }
         else if (args.InvokedItem is { Kind: AssetKind.Image, IsRawSource: true, SourcePath: { } image })
@@ -631,7 +601,7 @@ public partial class AssetsViewModel(
             return;
         }
 
-        if (!await this.SaveInputsAsync(new CookRunRequest(CookTargetKind.Changes, ScopeUri: null) { Assets = [.. assets.Select(static asset => asset.Identity)] }).ConfigureAwait(true))
+        if (!await this.SaveInputsAsync(new CookRunRequest(CookTargetKind.Changes, ScopeUri: null) { Assets = (AssetPath[])[.. assets.Select(static asset => asset.Identity)] }).ConfigureAwait(true))
         {
             return;
         }
@@ -825,7 +795,7 @@ public partial class AssetsViewModel(
             ExceptionType = exception?.GetType().FullName,
             AffectedEntity = scope,
         };
-        this.PublishOperation(operationId, operationKind, OperationStatus.Failed, title, message, [diagnostic], scopeUri, showInBrowser);
+        this.PublishOperation(operationId, operationKind, OperationStatus.Failed, title, message, (DiagnosticRecord[])[diagnostic], scopeUri, showInBrowser);
     }
 
     private void PublishOperation(
@@ -860,6 +830,9 @@ public partial class AssetsViewModel(
             this.ApplyOperationResult(result);
         }
     }
+
+    [RelayCommand]
+    private void DismissOperationResult() => this.IsOperationResultVisible = false;
 
     private void ApplyOperationResult(OperationResult result)
     {
@@ -918,7 +891,7 @@ public partial class AssetsViewModel(
             var filters = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
             if (models && textures)
             {
-                filters["Supported assets"] = [.. modelTypes.Concat(textureTypes).Distinct(StringComparer.OrdinalIgnoreCase)];
+                filters["Supported assets"] = (string[])[.. modelTypes.Concat(textureTypes).Distinct(StringComparer.OrdinalIgnoreCase)];
             }
 
             if (models)
@@ -947,7 +920,7 @@ public partial class AssetsViewModel(
                 }
                 else
                 {
-                    await this.ImportModelsAsync(project, [path]).ConfigureAwait(true);
+                    await this.ImportModelsAsync(project, (string[])[path]).ConfigureAwait(true);
                 }
             }
         }
@@ -967,7 +940,7 @@ public partial class AssetsViewModel(
         {
             await (asset.Kind == AssetKind.Image
                 ? this.ImportImageSourceAsync(session.Context, source.FullPath)
-                : this.ImportModelsAsync(session.Context, [source.FullPath])).ConfigureAwait(true);
+                : this.ImportModelsAsync(session.Context, (string[])[source.FullPath])).ConfigureAwait(true);
         }
     }
 
@@ -985,7 +958,7 @@ public partial class AssetsViewModel(
         {
             if (this.LayoutViewModel is AssetsLayoutViewModel { SelectedAsset.ImportSource: { } source })
             {
-                if (assetReveal is null || !await assetReveal.RevealAsync([source]).ConfigureAwait(true))
+                if (assetReveal is null || !await assetReveal.RevealAsync((AssetPath[])[source]).ConfigureAwait(true))
                 {
                     await dialogService.ShowMessageAsync("Show source", "The retained model source is no longer available in Content Explorer.", session.Lifetime).ConfigureAwait(true);
                 }
@@ -1004,9 +977,17 @@ public partial class AssetsViewModel(
     [RelayCommand(CanExecute = nameof(CanReimportSelectedSource))]
     private async Task ReimportSelectedSourceAsync()
     {
-        if (this.LayoutViewModel is AssetsLayoutViewModel { SelectedAsset.ImportSource: { } source })
+        if (this.LayoutViewModel is AssetsLayoutViewModel { SelectedAsset: { ImportSource: { } source } asset })
         {
             var project = session.Context;
+
+            // Too little of the record can be read to import the model as it was: the dialog asks for its settings.
+            if (asset is { ImportRecordProblem: { Recovered: null, IsInaccessible: false }, ImportSourcePath: { } file })
+            {
+                await this.ImportModelsAsync(project, (string[])[file.FullPath]).ConfigureAwait(true);
+                return;
+            }
+
             await this.RunSourceImportAsync(project, () => contentPipelineService.ReimportSourceAsync(source, project, CancellationToken.None)).ConfigureAwait(true);
         }
     }

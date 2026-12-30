@@ -153,8 +153,7 @@ Persistence is path-driven through the `oxygen::PathFinder` that the console is
 constructed with:
 
 - CVar archive path: `PathFinder::CVarsArchivePath()`, `settings/cvars.json` in
-  the [workspace](../../../design/runtime/workspace.md) unless a host sets
-  another one
+  the [workspace](../../../design/runtime/workspace.md)
 - History path: sibling of the archive path, file name `console_history.json`
 
 Formats:

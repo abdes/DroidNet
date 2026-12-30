@@ -63,6 +63,8 @@ The contract answers the questions a user's actions raise:
 Where each rule of section 5 lives. The editor and the engine read and write
 only the current formats: content cooked in an older format, or settings of an
 older schema, are refused and recooked or re-imported, never converted.
+Importing a model again keeps every part of its import record that is still
+valid ([content pipeline](content-pipeline.md), section 17).
 
 | Rule                              | Engine                                                                      | Editor                                                                |
 | --------------------------------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------- |

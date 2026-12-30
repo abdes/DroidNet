@@ -29,7 +29,7 @@ internal sealed class AuthoredReferenceIndex
     /// <summary>Gets every readable descriptor with its references.</summary>
     public IReadOnlyList<Descriptor> Descriptors { get; }
 
-    /// <summary>Gets every valid model import and its settings.</summary>
+    /// <summary>Gets every model import whose source is known, and its settings.</summary>
     public IReadOnlyList<ImportSource> Imports { get; }
 
     /// <summary>Gets the descriptors and sidecars that could not be read or parsed; their references are unknown.</summary>
@@ -97,9 +97,11 @@ internal sealed class AuthoredReferenceIndex
 
         var records = new ModelImportRecords(project);
         // A record whose model is in a mount this machine has not bound is readable; it names no model here.
-        unreadable.AddRange(records.Problems.Where(static problem => problem.UnboundSource is null)
+        unreadable.AddRange(records.Problems.Where(static problem => problem is { UnboundSource: null, Recovered: null })
             .Select(static problem => FileSystemPath.From(problem.RecordPath)));
-        foreach (var record in records.All)
+
+        // A record of which the source can be read moves with its model, whatever else of it cannot be.
+        foreach (var record in records.Known)
         {
             var primary = FileSystemPath.From(record.SourcePath);
             if (RelocationPaths.ToVirtual(project, primary) is { } virtualPath)
@@ -107,6 +109,7 @@ internal sealed class AuthoredReferenceIndex
                 var recordPath = FileSystemPath.From(record.RecordPath);
                 imports.Add(new(recordPath, primary, virtualPath, record.Settings)
                 {
+                    IsReadable = records.TryFind(record.Identity, out _),
                     HasCompanionSource = RelocationPaths.ToVirtual(project, recordPath) is { } file && AssetFileTypes.CompanionsOf(file, virtualPath).Contains(virtualPath),
                 });
             }
@@ -175,6 +178,10 @@ internal sealed class AuthoredReferenceIndex
     {
         /// <summary>Gets the model's identity, which is where its record lives.</summary>
         public AssetPath Identity => this.Settings.Identity;
+
+        /// <summary>Gets a value indicating whether the whole record can be read; <see cref="Settings"/> holds what can be
+        /// of one that cannot.</summary>
+        public required bool IsReadable { get; init; }
 
         /// <summary>Gets a value indicating whether the source belongs to the model, beside its record with its name or in
         /// a folder of that name; a source anywhere else is only referenced.</summary>

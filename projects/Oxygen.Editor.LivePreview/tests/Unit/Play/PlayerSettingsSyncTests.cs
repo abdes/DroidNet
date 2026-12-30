@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using AwesomeAssertions;
 using Oxygen.Editor.LivePreview.Play;
 using Oxygen.Editor.Runtime.Player;
+using Oxygen.Editor.Runtime.RemoteControl;
 
 namespace Oxygen.Editor.LivePreview.Tests.Play;
 
@@ -33,6 +34,19 @@ public sealed class PlayerSettingsSyncTests
             """host.window.size {"width":1280,"height":720}""",
             """cvar.set {"name":"gfx.vsync","value":true}""",
             """cvar.set {"name":"ngin.target_fps","value":60}""");
+    }
+
+    /// <summary>The launch file sets no variables, so a player has them from its first frame only when it starts with them.</summary>
+    [TestMethod]
+    public void StartVariables_AreTheVSyncAndFrameRateSettings()
+    {
+        this.settings.VSync = false;
+        this.settings.FrameRateLimited = true;
+        this.settings.FrameRateLimit = 144;
+
+        _ = PlayerSettingsSync.StartVariables(this.settings).Should().Equal(
+            new(PlayerSettingsSync.VSyncCVar, "false"),
+            new KeyValuePair<string, string>(PlayerSettingsSync.TargetFrameRateCVar, "144"));
     }
 
     [TestMethod]
@@ -81,7 +95,7 @@ public sealed class PlayerSettingsSyncTests
             method,
             PlayerSettingsSync.WindowSizeMethod,
             StringComparison.Ordinal)
-                ? Task.FromException(new PlayerCommandException(-32000, "the window is full screen", data: null))
+                ? Task.FromException(new EngineCommandException(-32000, "the window is full screen", data: null))
                 : Task.CompletedTask;
         using var sut = this.CreateSync();
 
@@ -95,7 +109,7 @@ public sealed class PlayerSettingsSyncTests
     [TestMethod]
     public async Task AClosedConnectionOrDisposalEndsTheSync()
     {
-        this.reply = static (_, _) => Task.FromException(new PlayerCommandException(PlayerCommandException.ConnectionClosedCode, "closed", data: null));
+        this.reply = static (_, _) => Task.FromException(new EngineCommandException(EngineCommandException.ConnectionClosedCode, "closed", data: null));
         var sut = this.CreateSync();
 
         sut.SendAll();

@@ -6,19 +6,25 @@
 
 #pragma once
 
+#include <cstdint>
 #include <functional>
+#include <memory>
 
 #include <Oxygen/Config/EngineConfig.h>
-#include <Oxygen/Config/GraphicsConfig.h>
-#include <Oxygen/Config/PathFinderConfig.h>
-#include <Oxygen/Config/PlatformConfig.h>
 #include <Oxygen/Config/RendererConfig.h>
+#include <Oxygen/EditorInterface/EditorEngineConfig.h>
 #include <Oxygen/EditorInterface/EngineContext.h>
 #include <Oxygen/EditorInterface/api_export.h>
 
-namespace oxygen::graphics {
-class Surface;
-}
+namespace oxygen {
+class Graphics;
+namespace engine {
+  class EngineModule;
+} // namespace engine
+namespace graphics {
+  class Surface;
+} // namespace graphics
+} // namespace oxygen
 
 namespace oxygen::engine::interop {
 
@@ -32,51 +38,65 @@ struct LoggingConfig {
   const char* vmodules { nullptr };
 };
 
-struct EditorEngineConfig {
-  PlatformConfig platform;
-  //! Where the files of the engine and of the program are.
-  PathFinderConfig paths;
-  EngineConfig engine;
+//! What a program needs to add its modules to the engine.
+struct ModuleSetup {
+  std::weak_ptr<Graphics> graphics;
+  //! The renderer configuration of the program, with the queue for uploads
+  //! filled in when the program has named none.
   RendererConfig renderer;
+  //! Adds a module that the program cannot run without. Throws when the engine
+  //! refuses it.
+  std::function<void(std::unique_ptr<EngineModule>)> add;
 };
+
+//! Adds the modules of the program. The input system is there already.
+using RegisterModules = std::function<void(const ModuleSetup&)>;
 
 OXGN_EI_API auto ConfigureLogging(const LoggingConfig& config) -> bool;
 OXGN_EI_API auto LogInfoMessage(const char* message) -> void;
 
-OXGN_EI_API auto CreateEngine(const EditorEngineConfig& config)
+//! Prepares a run of the engine. Nothing is started or checked.
+OXGN_EI_NDAPI auto CreateEngine(EditorEngineConfig config)
   -> std::unique_ptr<EngineContext>;
-OXGN_EI_API auto RunEngine(const std::shared_ptr<EngineContext>& ctx) -> void;
-//! Run the loop and acknowledge completed platform, graphics, and module
-//! startup. The callback runs on the engine thread after startup module
-//! registration.
+
+//! Runs the engine on this thread, and returns when it has ended. Everything is
+//! released by then.
+/*!
+ A context runs once. `register_modules` and `on_started` are called on this
+ thread, when their time has come. `on_started` must not throw. It is not called
+ when the engine was stopped before its start was over, which is no failure.
+
+ \throws std::runtime_error with the reason when the engine could not start, or
+ has ended with a failure.
+*/
 OXGN_EI_API auto RunEngine(const std::shared_ptr<EngineContext>& ctx,
+  const RegisterModules& register_modules,
   const std::function<void()>& on_started) -> void;
-//! Request loop shutdown; safe to repeat or race with native loop teardown.
-//! A null context or a context whose engine has exited is a no-op.
+
+//! Ends the run, from any thread and at any time: before, during and after it,
+//! and as often as one likes. Does nothing without a context.
 OXGN_EI_API auto StopEngine(const std::shared_ptr<EngineContext>& ctx) -> void;
 
-// Runtime configuration helpers
-// Set the engine target frames per second for the given engine context.
-// Value is handled by AsyncEngine::SetTargetFps which clamps to allowed range.
+//! Limits the frames per second of the running engine; 0 is no limit. The
+//! engine takes the value at its next frame, and at most its maximum.
 OXGN_EI_API auto SetTargetFps(
   const std::shared_ptr<EngineContext>& ctx, uint32_t fps) -> void;
 
-// Turn graphics vsync on or off for every presented surface; applied by the
-// engine thread at the next frame start.
+//! Turns graphics vsync on or off for every presented surface of the running
+//! engine, which takes the value at its next frame.
 OXGN_EI_API auto SetVSyncEnabled(
   const std::shared_ptr<EngineContext>& ctx, bool enabled) -> void;
 
-// Returns a copy of the current engine configuration for inspection by
-// managed code or tests. If ctx or ctx->engine is null, returns a default
-// EngineConfig value-initialized to defaults.
-OXGN_EI_API auto GetEngineConfig(const std::shared_ptr<EngineContext>& ctx)
+//! Returns a copy of the configuration that the running engine has now, or of
+//! the one that it will be started with.
+OXGN_EI_NDAPI auto GetEngineConfig(const std::shared_ptr<EngineContext>& ctx)
   -> EngineConfig;
 
-OXGN_EI_API auto CreateScene(const char* name) -> bool;
-OXGN_EI_API auto RemoveScene(const char* name) -> bool;
-
-OXGN_EI_API auto CreateCompositionSurface(std::shared_ptr<EngineContext> ctx,
-  void** swap_chain_out) -> std::shared_ptr<graphics::Surface>;
+//! Creates a surface that another program can show, and gives its swap chain.
+//! Returns null when the engine does not run.
+OXGN_EI_NDAPI auto CreateCompositionSurface(
+  const std::shared_ptr<EngineContext>& ctx, void** swap_chain_out)
+  -> std::shared_ptr<graphics::Surface>;
 
 OXGN_EI_API auto RequestCompositionSurfaceResize(
   const std::shared_ptr<graphics::Surface>& surface, uint32_t width,

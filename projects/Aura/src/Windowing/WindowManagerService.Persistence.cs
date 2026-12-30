@@ -10,9 +10,10 @@ using Microsoft.UI.Windowing;
 
 namespace DroidNet.Aura.Windowing;
 
-/// <summary>
-///     Window placement persistence helpers for <see cref="WindowManagerService"/>.
-/// </summary>
+/// <content>
+///     Placement. This part describes where a window is as text that an application can keep, and puts a window back there,
+///     on a display that is still connected.
+/// </content>
 /// <remarks>
 ///     When Aura records your window layout, it looks at the window’s last “normal” size and
 ///     position (even if you currently have it minimized or maximized). It figures out which
@@ -123,6 +124,11 @@ public sealed partial class WindowManagerService
             {
                 // Clamp to work area to ensure visible
                 finalRect = ClampToWorkArea(saved, work);
+            }
+            else if (window.Owner is { } ownerId && this.windows.TryGetValue(ownerId, out var owner))
+            {
+                // The place is gone, and a window that belongs to another one is looked for there.
+                finalRect = BoundsOver(owner, saved.Width, saved.Height);
             }
             else
             {

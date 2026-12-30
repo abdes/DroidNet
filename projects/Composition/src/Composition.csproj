@@ -4,7 +4,7 @@
 
     <PropertyGroup>
         <IsPackable>true</IsPackable>
-        <TargetFrameworks>net10.0;net10.0-windows10.0.26100.0</TargetFrameworks>
+        <TargetFrameworks>$(NetTarget);$(NetWindowsTarget)</TargetFrameworks>
 
         <Title>DroidNet.Composition</Title>
         <Description>A chain of DryIoc scopes, each an empty container over its parent, populated by registration modules and owned by a tree of scope handles.</Description>

@@ -576,6 +576,7 @@ components:
         range: { min: 0, max: 3.14159265 }
         commit: clamp
         unit: radian
+        display_unit: degree
       - name: ExposureCompensation
         key: /exposure_compensation
         type: float

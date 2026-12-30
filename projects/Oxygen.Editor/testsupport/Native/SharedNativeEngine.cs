@@ -25,6 +25,7 @@ internal static class SharedNativeEngine
 {
     private static readonly RoutedResults Results = new();
     private static Oxygen.Managed.Core.Testing.TemporaryNativeArtifacts? compatibility;
+    private static DirectoryInfo? dataFolder;
     private static EngineService? engine;
 
     /// <summary>Gets the shared engine service, creating it (not yet started) on first use.</summary>
@@ -42,10 +43,12 @@ internal static class SharedNativeEngine
                     DispatcherScheduler = new DispatcherQueueScheduler(dispatcher),
                     IsRunning = true,
                 };
+                dataFolder = Directory.CreateTempSubdirectory("Oxygen-SharedEngine-");
+                var paths = Mock.Of<DroidNet.Config.IPathFinder>(value => value.LocalAppData == dataFolder.FullName);
                 var settings = new Mock<DroidNet.Config.ISettingsService<IEngineStartupSettings>>();
                 _ = settings.SetupGet(value => value.Settings).Returns(new EngineStartupSettings());
                 compatibility = Oxygen.Managed.Core.Testing.TemporaryNativeArtifacts.ForInstalledEngine();
-                engine = new EngineService(hosting, Results, loggerFactory: null, engineSettings: settings.Object, nativeCompatibility: compatibility);
+                engine = new EngineService(hosting, Results, paths, loggerFactory: null, engineSettings: settings.Object, nativeCompatibility: compatibility);
             }
 
             return engine;
@@ -68,8 +71,8 @@ internal static class SharedNativeEngine
             return false;
         }
 
-        service.TargetFps = 60;
         await service.StartAsync().ConfigureAwait(true);
+        service.TargetFps = 60;
         return true;
     }
 
@@ -129,6 +132,8 @@ internal static class SharedNativeEngine
             engine = null;
             compatibility?.Dispose();
             compatibility = null;
+            dataFolder?.Delete(recursive: true);
+            dataFolder = null;
         }
     }
 

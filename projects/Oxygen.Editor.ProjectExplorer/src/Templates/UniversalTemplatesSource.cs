@@ -5,10 +5,7 @@
 namespace Oxygen.Editor.ProjectExplorer.Templates;
 
 /// <summary>A composite template source that invokes the specific template source based on the template uri.</summary>
-/// <param name="sources">
-/// The collection of implementations of <see cref="ITemplatesSource" /> registered with the DI container using keyed
-/// registrations. This collection should naturally exclude this implementation class.
-/// </param>
+/// <param name="sources">The specific sources, asked in this order.</param>
 public class UniversalTemplatesSource(ITemplatesSource[] sources) : ITemplatesSource
 {
     /// <inheritdoc/>

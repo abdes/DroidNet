@@ -37,7 +37,6 @@ namespace oxygen {
 
   namespace engine {
     class FrameContext; // used as reference in method signatures
-    class InputSystem;
   } // namespace engine
 
   namespace scene {
@@ -261,6 +260,11 @@ namespace oxygen::interop::module {
     //! content may have changed. Callable from any thread.
     void SetAlwaysRenderPanes(bool always_render) noexcept;
 
+    //! Renders every visible pane once, in the next frame: for a change that
+    //! no pane can see, such as that of a console variable. Callable from any
+    //! thread.
+    void RenderPanesOnce() noexcept;
+
     //! Sets how every view draws the ground grid; applied at the next scene
     //! mutation phase, and every pane renders again.
     void SetGroundGridConfig(const vortex::GroundGridConfig& config);
@@ -298,8 +302,6 @@ namespace oxygen::interop::module {
       std::function<void(bool, std::string)> complete);
 
   private:
-    struct SubscriptionToken;
-
     //! A visible pane that can render this frame, and whether it will.
     struct PaneCandidate {
       EditorView* view { nullptr };
@@ -348,9 +350,6 @@ namespace oxygen::interop::module {
       oxygen::engine::FrameContext& context,
       const std::vector<std::shared_ptr<oxygen::graphics::Surface>>& surfaces)
       -> void;
-
-    auto InitInputBindings(oxygen::engine::InputSystem& input_system) noexcept
-      -> bool;
 
     struct PendingPick {
       ViewId view_id { kInvalidViewId };
@@ -413,6 +412,7 @@ namespace oxygen::interop::module {
     //! Which panes render; see PaneRenderPolicy. Engine thread only.
     PaneRenderPolicy pane_policy_;
     std::atomic<bool> always_render_panes_ { false };
+    std::atomic<bool> render_panes_once_ { false };
     //! Set by anything that changes what every pane shows since the last
     //! publication: scene commands, completed loads, cooked content.
     bool scene_changed_ { true };
@@ -449,10 +449,6 @@ namespace oxygen::interop::module {
     // - hover_view_id_: wheel navigation (last-hovered viewport)
     ViewId active_view_id_{ kInvalidViewId };
     ViewId hover_view_id_{ kInvalidViewId };
-
-    // Input actions / mapping contexts (Phase 1: navigation only)
-    bool input_bindings_initialized_ { false };
-    std::unique_ptr<SubscriptionToken> input_system_subscription_token_ {};
   };
 
 } // namespace oxygen::interop::module

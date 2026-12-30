@@ -1,6 +1,6 @@
 # Aura
 
-[![Windows][windows-badge]][WinUI] [![.NET 10.0][dotnet-badge]][dotnet]
+[![Windows][windows-badge]][WinUI] [![.NET][dotnet-badge]][dotnet]
 [![License: MIT][license-badge]][license]
 
 > A comprehensive WinUI 3 shell framework providing window management, theming,
@@ -8,7 +8,7 @@
 
 [windows-badge]: https://img.shields.io/badge/OS-Windows-blue
 [WinUI]: https://learn.microsoft.com/en-us/windows/apps/winui/
-[dotnet-badge]: https://img.shields.io/badge/.NET-9.0-512BD4
+[dotnet-badge]: https://img.shields.io/badge/.NET-512BD4
 [dotnet]: https://dotnet.microsoft.com/download
 [license-badge]: https://img.shields.io/badge/License-MIT-yellow.svg
 [license]: https://opensource.org/licenses/MIT
@@ -29,20 +29,18 @@ and integrates deeply with WinUI 3's modern design principles.
 
 ### Core Technologies
 
-- **.NET 10.0** - Targeting `net10.0-windows10.0.26100.0`
-- **WinUI 3** - Windows App SDK 1.8
+- **.NET** - Targeting Windows
+- **WinUI 3** - Windows App SDK
 - **C# Preview Features** - Latest language features with strict mode enabled
 - **XAML** - Declarative UI design
 
 ### Key Dependencies
 
-- **Microsoft.WindowsAppSDK** (1.8.251003001) - Core WinUI 3 framework
-- **CommunityToolkit.Mvvm** (8.4.0) - MVVM infrastructure and source generators
-- **WinUIEx** (2.9.0) - Extended WinUI utilities
-- **Microsoft.Extensions.Logging.Abstractions** (9.0.10) - Logging
-  infrastructure
-- **DryIoc** (6.0.0) - Dependency injection container
-- **Serilog** (4.1.0) - Structured logging
+- **Microsoft.WindowsAppSDK** - Core WinUI 3 framework
+- **CommunityToolkit.Mvvm** - MVVM infrastructure and source generators
+- **Microsoft.Extensions.Logging.Abstractions** - Logging infrastructure
+- **DryIoc** - Dependency injection container
+- **Serilog** - Structured logging
 
 ### DroidNet Integration
 
@@ -310,12 +308,35 @@ Aura/
   restore and close windows using the manager API (`ActivateWindow`,
   `MinimizeWindowAsync`, `MaximizeWindowAsync`, `RestoreWindowAsync`,
   `CloseWindowAsync`).
+- **Tool windows** - A small window with a thin title bar that belongs to
+  another window: it can be moved anywhere, stays above its owner, is hidden,
+  restored and closed with it, and has no button in the taskbar. See
+  [Tool windows](#tool-windows).
 - **Metadata & Menu Providers** - Attach arbitrary metadata to windows using
   `SetMetadata` and integrate UI menus using `IMenuProvider` when decoration
   contains a menu provider ID.
 - **Router Integration** - The `WindowManagerService` integrates with the
   `IRouter` to automatically track windows created by route targets and attach
   route metadata.
+
+### Tool Windows
+
+`ToolWindow` is ready to use: give it a title and a view, and the window it
+belongs to.
+
+```csharp
+var window = await windowFactory.CreateOwnedWindow<ToolWindow>(WindowCategory.Tool, ownerId);
+window.Title = "Brushes";
+window.View = new BrushesView { ViewModel = brushes };
+window.SetSize(new Size(280, 320), minimum: new Size(200, 160));
+window.Activate();
+```
+
+The close button and Esc raise `WindowClosing`, as the button of any other
+window does. Closing the owner asks its tool windows too, and all of them stay
+open when one refuses. What belonging to a window means is in
+[the design](docs/design.md#windows-that-belong-to-another-window), and holds
+for a window of any category that is created with an owner.
 
 ### 🎯 MVVM Architecture
 

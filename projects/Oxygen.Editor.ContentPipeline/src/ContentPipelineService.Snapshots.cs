@@ -5,6 +5,7 @@
 using System.Collections.Immutable;
 using System.Security.Cryptography;
 using Oxygen.Editor.ContentPipeline.Cooking;
+using Oxygen.Editor.ContentPipeline.Import;
 using Oxygen.Editor.ContentPipeline.Publication;
 using Oxygen.Editor.ContentPipeline.Snapshots;
 using Oxygen.Editor.Projects;
@@ -29,7 +30,12 @@ public sealed partial class ContentPipelineService
                     OperationId = operation.OperationId,
                     Domain = FailureDomain.ContentPipeline,
                     Severity = DiagnosticSeverity.Error,
-                    Code = exception is CookMountUnavailableException unavailable ? unavailable.Code : AssetCookDiagnosticCodes.CookFailed,
+                    Code = exception switch
+                    {
+                        CookMountUnavailableException unavailable => unavailable.Code,
+                        ModelRecordUnreadableException => ModelRecordUnreadableException.Code,
+                        _ => AssetCookDiagnosticCodes.CookFailed,
+                    },
                     Message = exception.Message,
                     TechnicalMessage = exception.ToString(),
                     ExceptionType = exception.GetType().FullName,

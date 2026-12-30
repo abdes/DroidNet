@@ -8,7 +8,7 @@ using Oxygen.Managed.Core.Diagnostics;
 
 namespace Oxygen.Editor.Runtime.Engine;
 
-/// <summary>Serialized initialization and ownership-aware teardown.</summary>
+/// <content>Initializes, starts and shuts down the engine, one operation at a time.</content>
 public sealed partial class EngineService
 {
     private readonly Lock startupGate = new();
@@ -64,20 +64,16 @@ public sealed partial class EngineService
 
             try
             {
-                this.ChangeState(EngineServiceState.Starting);
-                this.LogStartingEngineLoop();
-                startup.Token.ThrowIfCancellationRequested();
-                this.engineLoopTask = this.session!.RunAsync();
-                await this.session.WaitForStartupAsync().WaitAsync(startup.Token).ConfigureAwait(true);
-                startup.Token.ThrowIfCancellationRequested();
-                var runId = this.commandDispatcher.BeginRun(this.session.Commands, this.engineLoopTask);
-                this.currentRun = new(runId, this.engineLoopTask);
-                this.ChangeState(EngineServiceState.Running);
-                _ = this.ObserveLoopAsync(this.currentRun);
+                await this.RunSessionAsync(this.session!, startup.Token).ConfigureAwait(true);
             }
-            catch
+            catch (Exception exception)
             {
-                this.ChangeState(EngineServiceState.Faulted);
+                // A start that a shutdown has called off is no failure.
+                if (exception is not OperationCanceledException || !startup.IsCancellationRequested)
+                {
+                    this.ChangeState(EngineServiceState.Faulted);
+                }
+
                 _ = await this.ShutdownCoreAsync().ConfigureAwait(true);
                 throw;
             }
@@ -147,7 +143,7 @@ public sealed partial class EngineService
         try
         {
             this.session = await this.sessionFactory(cancellationToken).ConfigureAwait(true);
-            this.session.Initialize(this.engineSettings, this.pathFinder?.GetConfigFilePath(EditorCVarsArchiveFileName), loggerFactory?.CreateLogger(EngineConstants.LogCategory));
+            this.session.Initialize(this.engineSettings, this.loggerFactory?.CreateLogger(EngineConstants.LogCategory));
             this.ChangeState(EngineServiceState.Ready);
             this.WatchEngineSettings();
             this.LogContextReady();
@@ -193,6 +189,7 @@ public sealed partial class EngineService
 
         this.ChangeState(EngineServiceState.ShuttingDown);
         this.LogShutdownRequested();
+        await this.DisconnectCommandsAsync().ConfigureAwait(true);
         foreach (var lease in this.activeLeases.Values.ToArray())
         {
             _ = await this.TryCleanupAsync(() => this.ReleaseLeaseCoreAsync(lease), "Release surface", failures).ConfigureAwait(true);
@@ -321,5 +318,20 @@ public sealed partial class EngineService
             this.LogCleanupFailure(exception, stage);
             return false;
         }
+    }
+
+    private async Task RunSessionAsync(EngineSession started, CancellationToken cancellationToken)
+    {
+        this.ChangeState(EngineServiceState.Starting);
+        this.LogStartingEngineLoop();
+        cancellationToken.ThrowIfCancellationRequested();
+        this.engineLoopTask = started.RunAsync();
+        await started.WaitForStartupAsync().WaitAsync(cancellationToken).ConfigureAwait(true);
+        cancellationToken.ThrowIfCancellationRequested();
+        var runId = this.commandDispatcher.BeginRun(started.Commands, this.engineLoopTask);
+        this.currentRun = new(runId, this.engineLoopTask);
+        this.ChangeState(EngineServiceState.Running);
+        _ = this.ObserveLoopAsync(this.currentRun);
+        this.connecting = this.ConnectCommandsAsync(started);
     }
 }

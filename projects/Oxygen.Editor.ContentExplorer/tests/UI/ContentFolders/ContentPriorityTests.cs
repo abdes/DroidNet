@@ -21,7 +21,7 @@ internal sealed class ContentPriorityTests : DroidNet.Tests.VisualUserInterfaceT
 {
     public TestContext TestContext { get; set; } = null!;
 
-    /// <summary>Higher rows win, move actions preserve selection, and the committed order is the inverse display order.</summary>
+    /// <summary>The highest source comes first, move actions preserve selection, and the committed order is the inverse display order.</summary>
     /// <param name="light">Whether to render the light theme.</param>
     /// <returns>The asynchronous priority-control regression.</returns>
     [TestMethod]

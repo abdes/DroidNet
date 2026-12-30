@@ -4,7 +4,7 @@
 
     <PropertyGroup>
         <IsPackable>true</IsPackable>
-        <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+        <TargetFramework>$(NetWindowsTarget)</TargetFramework>
 
         <Title>DroidNet Storage</Title>
         <Description>Abstracts document and entity storage and includes implementations for storage providers, including the native filesystem.</Description>

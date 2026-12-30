@@ -18,17 +18,15 @@ using Oxygen.Managed.Core;
 
 namespace Oxygen.Editor.SceneEditor;
 
-/// <summary>
-/// Scene-camera viewing for the scene's viewports: which cameras exist, which one is selected,
-/// committing a pose read from a viewport as undoable edits, and camera actions requested by
-/// other panes (Scene Explorer) for the active viewport.
-/// </summary>
+/// <content>Lets viewports look through and pilot the cameras of the scene.</content>
 public partial class SceneEditorViewModel
 {
     private const float PositionTolerance = 1.0e-4F;
     private const float RotationDotTolerance = 1.0e-6F;
     private const float SizeTolerance = 1.0e-4F;
     private const float FieldOfViewTolerance = 1.0e-3F;
+
+    private SceneNodeInteraction Interaction => this.services.Interaction;
 
     /// <summary>Runs a camera command in the focused viewport, while this editor is the window's active one.</summary>
     /// <param name="nodeId">The camera node.</param>
@@ -46,7 +44,12 @@ public partial class SceneEditorViewModel
             ? new SceneCameraViewState(viewport.SceneCamera?.NodeId, viewport.IsPilotingSceneCamera)
             : null;
 
-    private SceneNodeInteraction Interaction => this.services.Interaction;
+    private static bool HasPose(TransformComponent transform, RuntimeViewCameraPose pose)
+    {
+        var rotation = TransformConverter.EulerDegreesToQuaternion(pose.RotationEulerDegrees);
+        return Vector3.Distance(transform.LocalPosition, pose.Position) <= PositionTolerance
+            && Math.Abs(Quaternion.Dot(Quaternion.Normalize(transform.LocalRotation), Quaternion.Normalize(rotation))) >= 1.0F - RotationDotTolerance;
+    }
 
     private void AttachCameraServices(ViewportViewModel viewport)
     {
@@ -119,9 +122,7 @@ public partial class SceneEditorViewModel
     private IReadOnlyList<SceneCameraChoice> GetSceneCameras()
         => this.scene is null
             ? []
-            : [.. this.scene.AllNodes
-                .Where(static node => node.Components.OfType<CameraComponent>().Any())
-                .Select(static node => new SceneCameraChoice(node.Id, node.Metadata.Name))];
+            : (SceneCameraChoice[])[.. this.scene.AllNodes.Where(static node => node.Components.OfType<CameraComponent>().Any()).Select(static node => new SceneCameraChoice(node.Id, node.Metadata.Name))];
 
     private SceneCameraChoice? GetSelectedCamera()
     {
@@ -187,12 +188,5 @@ public partial class SceneEditorViewModel
         // One undo step however many properties the view changed.
         var edit = edits.Count == 1 ? edits[0] : new SceneEditBatch($"Move camera '{node.Metadata.Name}'", edits);
         return (await authoring.ExecuteAsync(edit).ConfigureAwait(true)).Succeeded;
-    }
-
-    private static bool HasPose(TransformComponent transform, RuntimeViewCameraPose pose)
-    {
-        var rotation = TransformConverter.EulerDegreesToQuaternion(pose.RotationEulerDegrees);
-        return Vector3.Distance(transform.LocalPosition, pose.Position) <= PositionTolerance
-            && Math.Abs(Quaternion.Dot(Quaternion.Normalize(transform.LocalRotation), Quaternion.Normalize(rotation))) >= 1.0F - RotationDotTolerance;
     }
 }

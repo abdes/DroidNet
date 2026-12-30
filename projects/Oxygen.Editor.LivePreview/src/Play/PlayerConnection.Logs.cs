@@ -6,9 +6,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Oxygen.Editor.LivePreview.Play;
 
-/// <summary>
-///     Logging helpers for <see cref="PlayerConnection"/>.
-/// </summary>
+/// <content>Logs the player's sessions and the end of its connection.</content>
 internal sealed partial class PlayerConnection
 {
     [LoggerMessage(

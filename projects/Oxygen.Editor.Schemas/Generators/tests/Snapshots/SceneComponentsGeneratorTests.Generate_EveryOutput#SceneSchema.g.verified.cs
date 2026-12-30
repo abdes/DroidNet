@@ -189,4 +189,15 @@ public static class SceneUnits
 
     /// <summary>Gets the <c>radian</c> unit.</summary>
     public static global::Oxygen.Managed.Core.PropertyUnit Radian { get; } = new("radian", "rad", "radians");
+
+    /// <summary>Finds a unit by its schema id.</summary>
+    /// <param name="id">The id, as whoever declares a value names its unit.</param>
+    /// <returns>The unit, or <see langword="null"/> when the schema has none of that id.</returns>
+    public static global::Oxygen.Managed.Core.PropertyUnit? Find(string id) => id switch
+    {
+        "metre" => Metre,
+        "degree" => Degree,
+        "radian" => Radian,
+        _ => null,
+    };
 }

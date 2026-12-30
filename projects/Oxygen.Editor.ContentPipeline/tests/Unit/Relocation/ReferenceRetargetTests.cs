@@ -7,6 +7,8 @@ using AwesomeAssertions;
 using DroidNet.TimeMachine;
 using Microsoft.Extensions.Logging.Abstractions;
 using Oxygen.Editor.ContentPipeline.Relocation;
+using Oxygen.Editor.World;
+using Oxygen.Editor.World.Components;
 using Oxygen.Managed.Core;
 
 namespace Oxygen.Editor.ContentPipeline.Unit.Tests.Relocation;
@@ -38,6 +40,23 @@ internal sealed class ReferenceRetargetTests
         _ = plan.Moves.Should().BeEmpty();
         _ = history.UndoStack.Should().ContainSingle();
         _ = (await this.FindAsync(workspace).ConfigureAwait(false)).Should().BeEmpty();
+    }
+
+    [TestMethod]
+    public async Task AReferenceOfASceneIsOwnedByItsNode_ThroughTheNodesThatHoldIt()
+    {
+        using var workspace = CreateProject();
+        var scene = new Scene { Name = "Harbor" };
+        var dock = new SceneNode(scene, "Dock");
+        var seat = new SceneNode(scene, "Seat");
+        _ = seat.AddComponent(new GeometryComponent { Name = "Geometry", Geometry = AssetPath.Parse("/Content/Geometry/Gone.ogeo") });
+        dock.Hierarchy.AddChild(seat);
+        scene.RootNodes.Add(dock);
+        _ = await workspace.WriteSceneAsync("Content/Scenes/Harbor.oscene.json", scene, this.TestContext.CancellationToken).ConfigureAwait(false);
+
+        var references = await this.FindAsync(workspace).ConfigureAwait(false);
+
+        _ = references.Single(static reference => reference.File.Name == "Harbor.oscene.json").Owner.Should().Be("Dock/Seat");
     }
 
     [TestMethod]

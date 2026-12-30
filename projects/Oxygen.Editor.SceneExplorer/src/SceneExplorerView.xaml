@@ -165,16 +165,13 @@
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <InfoBar
+        <dnc:Banner
             Title="Scene unavailable"
-            IsClosable="False"
-            IsOpen="{x:Bind ViewModel.HasUnavailableScene, Mode=OneWay}"
+            ActionCommand="{x:Bind ViewModel.ReloadPreviousSceneCommand}"
+            ActionLabel="Reload previous scene"
             Message="The previous scene was closed, but its replacement could not be loaded. Reload the previous saved scene to resume editing."
-            Severity="Error">
-            <InfoBar.ActionButton>
-                <Button Command="{x:Bind ViewModel.ReloadPreviousSceneCommand}" Content="Reload previous saved scene" />
-            </InfoBar.ActionButton>
-        </InfoBar>
+            Severity="Error"
+            Visibility="{x:Bind ViewModel.HasUnavailableScene, Mode=OneWay}" />
         <StackPanel
             Grid.Row="1"
             Margin="0,8,0,6"

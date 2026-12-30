@@ -35,6 +35,7 @@
                             <Grid
                                 x:Name="PropertyHeader"
                                 VerticalAlignment="Center"
+                                Background="Transparent"
                                 ColumnSpacing="8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
@@ -45,8 +46,7 @@
                                     FontSize="{TemplateBinding FontSize}"
                                     Text="{TemplateBinding PropertyName}"
                                     TextTrimming="CharacterEllipsis"
-                                    TextWrapping="NoWrap"
-                                    ToolTipService.ToolTip="{TemplateBinding PropertyName}" />
+                                    TextWrapping="NoWrap" />
                                 <TextBlock
                                     x:Name="HeaderQualifier"
                                     Grid.Column="1"

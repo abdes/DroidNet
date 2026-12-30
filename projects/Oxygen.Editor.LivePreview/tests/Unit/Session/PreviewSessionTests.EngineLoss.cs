@@ -10,11 +10,7 @@ using Oxygen.Managed.Core.Diagnostics;
 
 namespace Oxygen.Editor.LivePreview.Tests.Session;
 
-/// <summary>
-/// Checks an engine run that ends after the session started: an engine that leaves <c>Running</c> outside the session's
-/// own start makes the engine unavailable, with a failure code and a published result, and Retry restarts the engine
-/// and remounts the content (LLD live-preview 5.6).
-/// </summary>
+/// <content>Checks that an engine run that ends after the start is reported, and that Retry recovers from it.</content>
 internal sealed partial class PreviewSessionTests
 {
     [TestMethod]
@@ -47,6 +43,7 @@ internal sealed partial class PreviewSessionTests
 
         _ = fixture.Session.State.Should().Be(PreviewSessionState.EngineUnavailable);
         _ = fixture.Session.Failure!.Code.Should().Be(RuntimeDiagnosticCodes.Stopped);
+        _ = fixture.Session.Failure.Severity.Should().Be(DiagnosticSeverity.Info, "an engine that was told to stop has not failed");
         _ = fixture.Results.Should().ContainSingle(static result => result.Diagnostics.Any(static diagnostic => diagnostic.Code == RuntimeDiagnosticCodes.Stopped))
             .Which.Severity.Should().Be(DiagnosticSeverity.Warning);
 
@@ -171,7 +168,7 @@ internal sealed partial class PreviewSessionTests
             Title = "Engine preview stopped unexpectedly",
             Message = "Device removed.",
             Diagnostics =
-            [
+            (DiagnosticRecord[])[
                 new DiagnosticRecord
                 {
                     OperationId = operation,

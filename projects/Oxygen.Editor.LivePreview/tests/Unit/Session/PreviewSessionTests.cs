@@ -66,6 +66,7 @@ internal sealed partial class PreviewSessionTests
         _ = ready.Should().BeFalse();
         _ = fixture.Session.State.Should().Be(PreviewSessionState.EngineUnavailable);
         _ = fixture.Session.Failure!.Code.Should().Be(RuntimeDiagnosticCodes.StartFailed);
+        _ = fixture.Session.Failure.Message.Should().Be("No device.", "the author reads the engine's own reason");
         _ = fixture.Results.SelectMany(static result => result.Diagnostics).Should().Contain(static diagnostic => diagnostic.Code == RuntimeDiagnosticCodes.StartFailed);
         _ = fixture.Engine.MountedRoots.Should().BeEmpty();
 
@@ -73,6 +74,49 @@ internal sealed partial class PreviewSessionTests
         _ = fixture.Session.State.Should().Be(PreviewSessionState.Ready, fixture.Session.Failure?.Message);
         _ = fixture.Session.Failure.Should().BeNull();
         _ = fixture.Engine.MountedRoots.Should().ContainSingle();
+    }
+
+    [TestMethod]
+    public async Task ProjectClosedWhileTheEngineStarts_CallsTheStartOffWithoutAFailure()
+    {
+        using var fixture = new SessionFixture(EngineServiceState.NoEngine);
+        fixture.Engine.StartGate = new TaskCompletionSource().Task;
+        var start = fixture.Session.StartAsync(this.TestContext.CancellationToken);
+        _ = fixture.Engine.State.Should().Be(EngineServiceState.Starting);
+
+        await fixture.Session.DisposeAsync().ConfigureAwait(false);
+
+        _ = (await start.ConfigureAwait(false)).Should().BeFalse();
+        _ = fixture.Engine.Shutdowns.Should().Be(1);
+        _ = fixture.Session.Failure.Should().BeNull();
+        _ = fixture.Results.Should().BeEmpty();
+    }
+
+    [TestMethod]
+    public async Task EngineShutDownWhileItStarts_IsNoFailure()
+    {
+        using var fixture = new SessionFixture(EngineServiceState.NoEngine);
+        fixture.Engine.StartGate = new TaskCompletionSource().Task;
+        var start = fixture.Session.StartAsync(this.TestContext.CancellationToken);
+
+        await fixture.Engine.ShutdownAsync().ConfigureAwait(false);
+
+        _ = (await start.ConfigureAwait(false)).Should().BeFalse();
+        _ = fixture.Session.State.Should().Be(PreviewSessionState.NotStarted);
+        _ = fixture.Session.Failure.Should().BeNull();
+        _ = fixture.Results.Should().BeEmpty();
+    }
+
+    [TestMethod]
+    [DataRow(EngineServiceState.Ready)]
+    [DataRow(EngineServiceState.ShuttingDown)]
+    public async Task EngineThatIsBusyOrReady_IsStarted(EngineServiceState state)
+    {
+        using var fixture = new SessionFixture(state);
+
+        _ = (await fixture.Session.StartAsync(this.TestContext.CancellationToken).ConfigureAwait(false)).Should().BeTrue();
+
+        _ = fixture.Session.State.Should().Be(PreviewSessionState.Ready, fixture.Session.Failure?.Message);
     }
 
     [TestMethod]

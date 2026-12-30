@@ -124,13 +124,13 @@ public sealed partial class AssetCookStatusReader(
         {
             return (CookInputResolver.Resolve(project, requested, ContentCookInputRole.Primary), null);
         }
-        catch (Exception failure) when (failure is InvalidDataException or CookMountUnavailableException)
+        catch (Exception failure) when (failure is InvalidDataException or CookMountUnavailableException or ModelRecordUnreadableException)
         {
-            return (null, CreateUnresolvedStatus(requested, failure.Message));
+            return (null, CreateUnresolvedStatus(requested, failure is ModelRecordUnreadableException ? ModelRecordUnreadableException.Code : InputUnresolvedCode, failure.Message));
         }
     }
 
-    private static AssetCookStatus CreateUnresolvedStatus(AssetPath requested, string reason)
+    private static AssetCookStatus CreateUnresolvedStatus(AssetPath requested, string code, string reason)
         => new(
             requested,
             AssetCookFreshness.InvalidSource,
@@ -143,7 +143,7 @@ public sealed partial class AssetCookStatusReader(
                     OperationId = Guid.Empty,
                     Domain = FailureDomain.AssetCook,
                     Severity = DiagnosticSeverity.Error,
-                    Code = InputUnresolvedCode,
+                    Code = code,
                     Message = reason,
                     AffectedVirtualPath = requested.VirtualPath,
                 },

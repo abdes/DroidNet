@@ -18,8 +18,6 @@
 
 #include <Oxygen/Base/Sha256.h>
 #include <Oxygen/Content/IAssetLoader.h>
-#include <Oxygen/EditorInterface/EngineContext.h>
-#include <Oxygen/Engine/AsyncEngine.h>
 
 #include <Commands/ReadSceneHierarchyCommand.h>
 #include <Commands/ReadSceneNodeCommand.h>
@@ -240,20 +238,15 @@ auto MakeSceneNodeCallback(
   };
 }
 
-auto RequireEditorModule(
-  const oxygen::engine::interop::EngineContext* native_context,
-  String^ operation) -> EditorModule&
+auto RequireEditorModule(EngineContext^ context, String^ operation)
+  -> std::shared_ptr<EditorModule>
 {
-  if (!native_context || !native_context->engine) {
-    throw gcnew System::InvalidOperationException(
-      operation + " has no engine context.");
-  }
-  auto module = native_context->engine->GetModule<EditorModule>();
+  auto module = context->AccessEditorModule();
   if (!module) {
     throw gcnew System::InvalidOperationException(
-      operation + " has no editor module.");
+      operation + " has no running engine.");
   }
-  return module->get();
+  return module;
 }
 
 } // namespace
@@ -264,11 +257,11 @@ Task<SceneHierarchyManaged>^ OxygenWorld::ReadSceneHierarchyAsync(
   if (virtualPath == nullptr) {
     throw gcnew System::ArgumentNullException("virtualPath");
   }
-  auto& module
-    = RequireEditorModule(context_->NativePtr(), "Scene hierarchy reading");
+  const auto module
+    = RequireEditorModule(context_, "Scene hierarchy reading");
   auto completion = gcnew TaskCompletionSource<SceneHierarchyManaged>(
     TaskCreationOptions::RunContinuationsAsynchronously);
-  module.Enqueue(std::make_unique<ReadSceneHierarchyCommand>(
+  module->Enqueue(std::make_unique<ReadSceneHierarchyCommand>(
     ToUtf8(virtualPath), MakeSceneHierarchyCallback(completion)));
   return completion->Task;
 }
@@ -292,10 +285,10 @@ Task<SceneNodeValuesManaged>^ OxygenWorld::ReadSceneNodeAsync(
     }
     native_path.push_back(*parsed);
   }
-  auto& module = RequireEditorModule(context_->NativePtr(), "Scene node reading");
+  const auto module = RequireEditorModule(context_, "Scene node reading");
   auto completion = gcnew TaskCompletionSource<SceneNodeValuesManaged>(
     TaskCreationOptions::RunContinuationsAsynchronously);
-  module.Enqueue(std::make_unique<ReadSceneNodeCommand>(ToUtf8(virtualPath),
+  module->Enqueue(std::make_unique<ReadSceneNodeCommand>(ToUtf8(virtualPath),
     std::move(native_path), MakeSceneNodeCallback(completion)));
   return completion->Task;
 }

@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 using AwesomeAssertions;
+using DroidNet.Config;
 using DroidNet.Hosting.WinUI;
 using Moq;
 using Oxygen.Editor.Runtime.Engine;
@@ -29,7 +30,7 @@ public sealed class EngineCompatibilityTests
         var published = new List<OperationResult>();
         var publisher = new Mock<IOperationResultPublisher>();
         _ = publisher.Setup(value => value.Publish(It.IsAny<OperationResult>())).Callback<OperationResult>(published.Add);
-        var engine = new EngineService(new HostingContext { Dispatcher = null!, Application = null!, DispatcherScheduler = null! }, publisher.Object, nativeCompatibility: compatibility.Object);
+        var engine = new EngineService(new HostingContext { Dispatcher = null!, Application = null!, DispatcherScheduler = null! }, publisher.Object, PathFinder(), nativeCompatibility: compatibility.Object);
         await using var lifetime = engine.ConfigureAwait(false);
 
         Func<Task> initialize = () => engine.InitializeAsync(this.TestContext.CancellationToken).AsTask();
@@ -55,7 +56,7 @@ public sealed class EngineCompatibilityTests
             await Task.Delay(Timeout.Infinite, token).ConfigureAwait(false);
             throw new InvalidOperationException("Unreachable");
         });
-        var engine = new EngineService(new HostingContext { Dispatcher = null!, Application = null!, DispatcherScheduler = null! }, Mock.Of<IOperationResultPublisher>(), nativeCompatibility: compatibility.Object);
+        var engine = new EngineService(new HostingContext { Dispatcher = null!, Application = null!, DispatcherScheduler = null! }, Mock.Of<IOperationResultPublisher>(), PathFinder(), nativeCompatibility: compatibility.Object);
         await using var lifetime = engine.ConfigureAwait(false);
         using var cancellation = new CancellationTokenSource();
         var initialize = engine.InitializeAsync(cancellation.Token).AsTask();
@@ -66,4 +67,7 @@ public sealed class EngineCompatibilityTests
         _ = engine.State.Should().Be(EngineServiceState.NoEngine);
         _ = engine.WorldCommands.RunId.Should().BeEmpty();
     }
+
+    private static IPathFinder PathFinder()
+        => Mock.Of<IPathFinder>(static paths => paths.LocalAppData == Path.GetTempPath());
 }

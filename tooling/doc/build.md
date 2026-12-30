@@ -5,11 +5,12 @@ Use [Visual Studio](#visual-studio),
 [packaging](#packaging). Engine CMake builds are separate; the editor consumes
 an installed Debug or Release engine SDK.
 
-Runtime projects and tests target .NET 10, with Windows-specific projects
-retaining their Windows SDK target. Source generators and their compiler-facing
-attribute assemblies retain `netstandard2.0`. Use the SDK selected by
-`global.json`. The editor's EF Core packages and SQLite driver have one version,
-in `Directory.packages.props`.
+[Frameworks.props](../msbuild/Frameworks.props) says, once, which .NET and which
+Windows SDK the runtime projects and tests target: a project writes
+`$(NetTarget)` or `$(NetWindowsTarget)`, never a version. Source generators and
+their compiler-facing attribute assemblies retain `netstandard2.0`. Use the SDK
+selected by `global.json`; it cannot be older than that .NET. The editor's EF
+Core packages and SQLite driver have one version, in `Directory.packages.props`.
 
 ## Windows tool policy
 
@@ -142,8 +143,7 @@ traverse Invoke-Tests --start projects/Oxygen.Editor.ContentExplorer/tests/UI --
 traverse Invoke-Tests --start projects/UITests.Shared/tests -- --filter FullyQualifiedName~ReusesWindowAcrossContentLoads
 ```
 
-The SDK is pinned to stable `4.5.1` (MTP `2.5.1`) from nuget.org. The preview
-feed has been removed.
+`global.json` pins the stable MSTest SDK, from nuget.org.
 [DroidNet #19](https://github.com/abdes/DroidNet/issues/19) records the
 completed version adoption. The DynamicTree UI suite passed in Debug and
 Release; package-identity coverage remains a separate integration gap. See the

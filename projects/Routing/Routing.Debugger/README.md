@@ -40,7 +40,7 @@ This tool is essential for:
 ## Technology Stack
 
 - **Language**: C# 13 (with nullable reference types enabled)
-- **.NET Target Framework**: .NET 10.0 Windows (`net10.0-windows10.0.26100.0`)
+- **.NET Target Framework**: .NET for Windows
 - **UI Framework**: WinUI 3 with Microsoft.WindowsAppSDK 1.8+
 - **Key DroidNet Components**:
   - `Routing.Router`: Core routing engine

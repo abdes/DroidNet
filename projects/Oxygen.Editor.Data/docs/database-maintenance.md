@@ -36,13 +36,13 @@ If not installed, the repository's `init.ps1` script will install it for you.
 Install globally:
 
 ```powershell
-dotnet tool install --global dotnet-ef --version 10.0.12
+dotnet tool install --global dotnet-ef --version 11.0.1
 ```
 
 Update existing installation:
 
 ```powershell
-dotnet tool update --global dotnet-ef --version 10.0.12
+dotnet tool update --global dotnet-ef --version 11.0.1
 ```
 
 Verify installation:
@@ -55,9 +55,9 @@ dotnet ef --version
 
 The following packages are already referenced in `Oxygen.Editor.Data.csproj`:
 
-- `Microsoft.EntityFrameworkCore` (10.0.12)
-- `Microsoft.EntityFrameworkCore.Sqlite` (10.0.12)
-- `Microsoft.EntityFrameworkCore.Design` (10.0.12)
+- `Microsoft.EntityFrameworkCore` (11.0.1)
+- `Microsoft.EntityFrameworkCore.Sqlite` (11.0.1)
+- `Microsoft.EntityFrameworkCore.Design` (11.0.1)
 
 Versions are managed centrally in `Directory.packages.props`. Keep the EF Core
 package family and `Microsoft.Data.Sqlite` aligned when upgrading.
@@ -139,7 +139,6 @@ class.
 dotnet ef migrations add <DescriptiveName> `
   --project projects/Oxygen.Editor.Data/src `
   --startup-project projects/Oxygen.Editor.Data/src `
-  --framework net10.0-windows10.0.26100.0 `
   -- --use-in-memory-db
 ```
 
@@ -149,7 +148,6 @@ dotnet ef migrations add <DescriptiveName> `
 dotnet ef migrations add <DescriptiveName> `
   --project projects/Oxygen.Editor.Data/src `
   --startup-project projects/Oxygen.Editor.Data/src `
-  --framework net10.0-windows10.0.26100.0 `
   -- --mode=dev
 ```
 
@@ -159,7 +157,6 @@ dotnet ef migrations add <DescriptiveName> `
 dotnet ef migrations add <DescriptiveName> `
   --project projects/Oxygen.Editor.Data/src `
   --startup-project projects/Oxygen.Editor.Data/src `
-  --framework net10.0-windows10.0.26100.0 `
   -- --db-path="F:\path\to\PersistentState.db"
 ```
 
@@ -191,7 +188,6 @@ dotnet ef migrations add <DescriptiveName> `
 dotnet ef database update `
   --project projects/Oxygen.Editor.Data/src `
   --startup-project projects/Oxygen.Editor.Data/src `
-  --framework net10.0-windows10.0.26100.0 `
   -- --mode=dev
 ```
 
@@ -201,7 +197,6 @@ dotnet ef database update `
 dotnet ef database update `
   --project projects/Oxygen.Editor.Data/src `
   --startup-project projects/Oxygen.Editor.Data/src `
-  --framework net10.0-windows10.0.26100.0 `
   -- --db-path="F:\path\to\PersistentState.db"
 ```
 
@@ -211,7 +206,6 @@ dotnet ef database update `
 dotnet ef database update <MigrationName> `
   --project projects/Oxygen.Editor.Data/src `
   --startup-project projects/Oxygen.Editor.Data/src `
-  --framework net10.0-windows10.0.26100.0 `
   -- --db-path="F:\path\to\PersistentState.db"
 ```
 
@@ -237,7 +231,6 @@ database. If applied, you must first roll back the database (see
 dotnet ef database update <PreviousMigrationName> `
   --project projects/Oxygen.Editor.Data/src `
   --startup-project projects/Oxygen.Editor.Data/src `
-  --framework net10.0-windows10.0.26100.0 `
   -- --db-path="F:\path\to\PersistentState.db"
 ```
 
@@ -247,7 +240,6 @@ dotnet ef database update <PreviousMigrationName> `
 dotnet ef database update 0 `
   --project projects/Oxygen.Editor.Data/src `
   --startup-project projects/Oxygen.Editor.Data/src `
-  --framework net10.0-windows10.0.26100.0 `
   -- --db-path="F:\path\to\PersistentState.db"
 ```
 
@@ -342,7 +334,6 @@ If you need to manually create the database:
 dotnet ef database update `
   --project projects/Oxygen.Editor.Data/src `
   --startup-project projects/Oxygen.Editor.Data/src `
-  --framework net10.0-windows10.0.26100.0 `
   -- --db-path="F:\path\to\PersistentState.db"
 ```
 
@@ -361,7 +352,6 @@ dotnet ef database drop `
 dotnet ef database update `
   --project projects/Oxygen.Editor.Data/src `
   --startup-project projects/Oxygen.Editor.Data/src `
-  --framework net10.0-windows10.0.26100.0 `
   -- --db-path="F:\path\to\PersistentState.db"
 ```
 
@@ -658,12 +648,8 @@ details.
 
 ### Target Framework
 
-The data project targets `net10.0-windows10.0.26100.0`. When running EF tools,
-specify:
-
-```powershell
---framework net10.0-windows10.0.26100.0
-```
+The data project has one target framework, so the EF tools need no
+`--framework`.
 
 ### Path Conventions
 

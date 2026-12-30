@@ -8,9 +8,7 @@
 
 #pragma managed(push, off)
 #include <chrono>
-#include <functional>
 #include <memory>
-#include <optional>
 #include <type_traits>
 
 #include <Oxygen/Base/Detail/NamedType_impl.h>
@@ -18,8 +16,6 @@
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Base/Types/Geometry.h>
 #include <Oxygen/Core/Time/Types.h>
-#include <Oxygen/EditorInterface/EngineContext.h>
-#include <Oxygen/Engine/AsyncEngine.h>
 #include <Oxygen/Platform/Input.h>
 
 #include <EditorModule/EditorModule.h>
@@ -195,21 +191,13 @@ namespace Oxygen::Interop::Input {
 
 #undef MOUSE_ASSERT
 
-  static std::optional<std::reference_wrapper<EditorModule>>
-    GetEditorModule(EngineContext^ ctx) {
-    auto native_ctx = ctx->NativePtr();
-    if (!native_ctx || !native_ctx->engine) {
-      LOG_F(WARNING, "Engine or its context is no longer valid.");
-      return std::nullopt;
+  static auto GetEditorModule(EngineContext^ ctx)
+    -> std::shared_ptr<EditorModule> {
+    auto editor_module = ctx->AccessEditorModule();
+    if (!editor_module) {
+      LOG_F(WARNING, "Input is dropped: the engine does not run.");
     }
-
-    auto editor_module_opt = native_ctx->engine->GetModule<EditorModule>();
-    if (!editor_module_opt.has_value()) {
-      LOG_F(WARNING, "Engine does not have an EditorModule registered.");
-      return std::nullopt;
-    }
-
-    return editor_module_opt;
+    return editor_module;
   }
 
   static oxygen::time::PhysicalTime DateTimeToPhysicalTime(System::DateTime dt) {
@@ -239,11 +227,11 @@ namespace Oxygen::Interop::Input {
     using ::oxygen::SubPixelPosition;
     using ::oxygen::interop::module::EditorKeyEvent;
 
-    auto editor_module = GetEditorModule(context_);
+    const auto editor_module = GetEditorModule(context_);
     if (!editor_module)
       return;
 
-    auto& acc = editor_module->get().GetInputAccumulator();
+    auto& acc = editor_module->GetInputAccumulator();
 
     try {
       EditorKeyEvent nativeEv{};
@@ -268,11 +256,11 @@ namespace Oxygen::Interop::Input {
     using ::oxygen::interop::module::EditorButtonEvent;
     using ::oxygen::interop::module::EditorModule;
 
-    auto editor_module = GetEditorModule(context_);
+    const auto editor_module = GetEditorModule(context_);
     if (!editor_module)
       return;
 
-    auto& acc = editor_module->get().GetInputAccumulator();
+    auto& acc = editor_module->GetInputAccumulator();
 
     try {
       EditorButtonEvent nativeEv{};
@@ -296,11 +284,11 @@ namespace Oxygen::Interop::Input {
     using ::oxygen::SubPixelPosition;
     using ::oxygen::interop::module::EditorMouseMotionEvent;
 
-    auto editor_module = GetEditorModule(context_);
+    const auto editor_module = GetEditorModule(context_);
     if (!editor_module)
       return;
 
-    auto& acc = editor_module->get().GetInputAccumulator();
+    auto& acc = editor_module->GetInputAccumulator();
 
     try {
       EditorMouseMotionEvent nativeEv{};
@@ -322,11 +310,11 @@ namespace Oxygen::Interop::Input {
     using ::oxygen::SubPixelPosition;
     using ::oxygen::interop::module::EditorMouseWheelEvent;
 
-    auto editor_module = GetEditorModule(context_);
+    const auto editor_module = GetEditorModule(context_);
     if (!editor_module)
       return;
 
-    auto& acc = editor_module->get().GetInputAccumulator();
+    auto& acc = editor_module->GetInputAccumulator();
 
     try {
       EditorMouseWheelEvent nativeEv{};
@@ -343,11 +331,11 @@ namespace Oxygen::Interop::Input {
   }
 
   void OxygenInput::OnFocusLost(Oxygen::Interop::ViewIdManaged viewId) {
-    auto editor_module = GetEditorModule(context_);
+    const auto editor_module = GetEditorModule(context_);
     if (!editor_module)
       return;
 
-    auto& acc = editor_module->get().GetInputAccumulator();
+    auto& acc = editor_module->GetInputAccumulator();
 
     try {
       acc.OnFocusLost(viewId.ToNative());

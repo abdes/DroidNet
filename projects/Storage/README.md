@@ -9,7 +9,7 @@ with a focus on path normalization, error handling, and asynchronous operations.
 
 ## Technology Stack
 
-- **Framework**: .NET 10.0 for Windows
+- **Framework**: .NET for Windows
 - **Platform**: Windows 10.0.26100.0+
 - **Language**: C# 13 (with preview features)
 - **File System Abstraction**: `IFileSystem` from

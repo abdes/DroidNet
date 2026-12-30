@@ -69,6 +69,9 @@
     <ClCompile Include="EditorModule\EditorModule.cpp">
       <CompileAsManaged>false</CompileAsManaged>
     </ClCompile>
+    <ClCompile Include="EditorModule\EditorModules.cpp">
+      <CompileAsManaged>false</CompileAsManaged>
+    </ClCompile>
     <ClCompile Include="EditorModule\EditorViewportNavigation.cpp">
       <CompileAsManaged>false</CompileAsManaged>
     </ClCompile>
@@ -104,6 +107,11 @@
     </ClCompile>
     <ClCompile Include="EditorModule\ViewManager.cpp">
       <CompileAsManaged>false</CompileAsManaged>
+    </ClCompile>
+    <ClCompile Include="EngineContext.cpp">
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <PrecompiledHeaderFile>pch_clr.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderOutputFile>$(IntDir)pch_clr.pch</PrecompiledHeaderOutputFile>
     </ClCompile>
     <ClCompile Include="EngineRunner.cpp">
       <PrecompiledHeader>Use</PrecompiledHeader>
@@ -188,9 +196,6 @@
     </ProjectReference>
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
-  </ItemGroup>
-  <ItemGroup>
     <ClInclude Include="Commands\AttachCameraCommand.h" />
     <ClInclude Include="Commands\CreateSceneCommand.h" />
     <ClInclude Include="Commands\DestroySceneCommand.h" />
@@ -218,6 +223,7 @@
     <ClInclude Include="EditorModule\TransformGizmoController.h" />
     <ClInclude Include="EditorModule\SceneHelpers.h" />
     <ClInclude Include="EditorModule\SceneHelperController.h" />
+    <ClInclude Include="EditorModule\EditorModules.h" />
     <ClInclude Include="EditorModule\PaneRenderPolicy.h" />
     <ClInclude Include="Views\ViewPickManaged.h" />
     <ClInclude Include="Views\NodeReferenceManaged.h" />
@@ -296,14 +302,15 @@
     <ClInclude Include="UiThreadDispatcher.h" />
     <ClInclude Include="World\OxygenWorld.h" />
   </ItemGroup>
+  <Import Project="../../../tooling/msbuild/Frameworks.props" />
   <PropertyGroup Label="Globals">
     <VCProjectVersion>17.0</VCProjectVersion>
     <EnableManagedPackageReferenceSupport>true</EnableManagedPackageReferenceSupport>
     <ProjectGuid>{FB1BE623-1DF5-4201-8DFB-F3648378DD21}</ProjectGuid>
     <Keyword>NetCoreCProj</Keyword>
     <RootNamespace>OxygenEditorInterop</RootNamespace>
-    <WindowsTargetPlatformVersion>10.0.26100.0</WindowsTargetPlatformVersion>
-    <TargetFramework>net10.0</TargetFramework>
+    <WindowsTargetPlatformVersion>$(WindowsSdkTarget)</WindowsTargetPlatformVersion>
+    <TargetFramework>$(NetTarget)</TargetFramework>
     <!-- The production C++/CLI bridge is not a Test Explorer test container. -->
     <IsTestProject>false</IsTestProject>
     <ProjectName>Oxygen.Editor.Interop</ProjectName>

@@ -10,10 +10,7 @@ using Oxygen.Managed.Assets;
 
 namespace Oxygen.Editor.ContentExplorer;
 
-/// <summary>
-/// Add to scene (scene instances 6.1, 8.6): places the selected model or scene in the open scene, as the scene
-/// toolbar's <em>Add</em> menu does, and shows the scene.
-/// </summary>
+/// <content>Places the selected model or scene in the open scene.</content>
 public partial class AssetsViewModel
 {
     /// <summary>Gets what Add to scene does, or why it is unavailable.</summary>

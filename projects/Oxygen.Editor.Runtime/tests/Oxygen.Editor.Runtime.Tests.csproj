@@ -1,16 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project Sdk="MSTest.Sdk">
     <PropertyGroup>
-        <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+        <TargetFramework>$(NetWindowsTarget)</TargetFramework>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <RootNamespace>Oxygen.Editor.Runtime.Tests</RootNamespace>
         <AssemblyName>Oxygen.Editor.Runtime.Tests</AssemblyName>
     </PropertyGroup>
     <ItemGroup>
         <ProjectReference Include="..\src\Oxygen.Editor.Runtime.csproj" />
+        <ProjectReference Include="..\testing\Oxygen.Editor.Runtime.Testing.csproj" />
         <ProjectReference Include="..\..\Oxygen.Editor.ContentPipeline\src\Oxygen.Editor.ContentPipeline.csproj" />
         <ProjectReference Include="$(ProjectsRoot)\Oxygen.Editor.Interop\testing\Oxygen.Editor.Interop.Testing.csproj" />
         <ProjectReference Include="$(ProjectsRoot)\Oxygen.Managed.Core\testing\Oxygen.Managed.Core.Testing.csproj" />
+        <PackageReference Include="JsonSchema.Net" />
+        <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
         <PackageReference Include="Moq" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <None Include="$(OxygenSdkSchemasDir)\oxygen.player-launch.schema.json" Link="Schemas\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
 </Project>

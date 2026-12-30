@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Runtime.Loader;
 using System.Text.Json;
 using AwesomeAssertions;
+using DroidNet.Config;
 using DroidNet.Hosting.WinUI;
 using Moq;
 using Oxygen.Editor.Runtime.Engine;
@@ -42,8 +43,9 @@ public sealed class ManagedRuntimeBoundaryTests
             var compatibility = new Mock<INativeCompatibilityService>();
             _ = compatibility.Setup(value => value.VerifyAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(new NativeCompatibilityResult(Artifacts: null, [diagnostic]));
             var hosting = new HostingContext { Dispatcher = null!, Application = null!, DispatcherScheduler = null! };
+            var paths = Mock.Of<IPathFinder>(static value => value.LocalAppData == Path.GetTempPath());
             var serviceType = assembly.GetType(typeof(EngineService).FullName!, throwOnError: true)!;
-            var service = (IAsyncDisposable)Activator.CreateInstance(serviceType, hosting, Mock.Of<IOperationResultPublisher>(), null, null, null, compatibility.Object)!;
+            var service = (IAsyncDisposable)Activator.CreateInstance(serviceType, hosting, Mock.Of<IOperationResultPublisher>(), paths, null, null, compatibility.Object)!;
             await using var lifetime = service.ConfigureAwait(false);
             var initialize = (ValueTask<bool>)serviceType.GetMethod(nameof(EngineService.InitializeAsync))!.Invoke(service, [CancellationToken.None])!;
             Func<Task> start = initialize.AsTask;

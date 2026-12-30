@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
-        <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+        <TargetFramework>$(NetWindowsTarget)</TargetFramework>
 
         <RootNamespace>Oxygen.Editor.ContentPipeline</RootNamespace>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -30,7 +30,6 @@
         <EmbeddedResource Include="$(OxygenSdkSchemasDir)\oxygen.pak-build-report.schema.json"
                           LogicalName="oxygen.pak-build-report.schema.json" />
         <PackageReference Include="DryIoc.dll" />
-        <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
         <InternalsVisibleTo Include="Oxygen.Editor.ContentPipeline.Unit.Tests" />
         <InternalsVisibleTo Include="Oxygen.Editor.ContentPipeline.Integration.Tests" />
         <InternalsVisibleTo Include="Oxygen.Editor.ContentPipeline.Benchmarks.Tests" />

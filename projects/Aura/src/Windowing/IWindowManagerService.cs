@@ -86,7 +86,35 @@ public interface IWindowManagerService : IDisposable
     public Task<IManagedWindow> RegisterDecoratedWindowAsync(Window window, WindowCategory category, IReadOnlyDictionary<string, object>? metadata = null);
 
     /// <summary>
-    ///     Closes a managed window.
+    ///     Registers a new window that belongs to another one, such as a tool window, and applies category-based
+    ///     decoration.
+    /// </summary>
+    /// <param name="window">The window instance to register, before it is shown.</param>
+    /// <param name="category">The category to assign to the window.</param>
+    /// <param name="owner">The ID of the window it belongs to, which is registered with the manager.</param>
+    /// <param name="metadata">Optional initial metadata.</param>
+    /// <returns>
+    ///     A <see cref="Task{TResult}"/> that represents the asynchronous operation.
+    ///     The task result contains the <see cref="IManagedWindow"/> created for the registered window.
+    /// </returns>
+    /// <remarks>
+    ///     <list type="bullet">
+    ///         <item>It stays above its owner, and not above other programs. Both can be used at any time.</item>
+    ///         <item>It is hidden while its owner is minimized, and is never minimized alone.</item>
+    ///         <item>It has no button in the taskbar, and no place among the windows of Alt+Tab.</item>
+    ///         <item>
+    ///             It closes with its owner. <see cref="WindowClosing"/> is raised for the owner and then for each window
+    ///             it owns; when one refuses, all stay open.
+    ///         </item>
+    ///         <item>It is centered over its owner. It can be moved anywhere afterwards.</item>
+    ///     </list>
+    ///     A window that is owned can own others.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">The owner is not registered with the manager.</exception>
+    public Task<IManagedWindow> RegisterOwnedWindowAsync(Window window, WindowCategory category, WindowId owner, IReadOnlyDictionary<string, object>? metadata = null);
+
+    /// <summary>
+    ///     Closes a managed window, with the windows it owns.
     /// </summary>
     /// <param name="windowId">The ID of the window to close.</param>
     /// <returns>
@@ -116,7 +144,7 @@ public interface IWindowManagerService : IDisposable
     public IManagedWindow? GetWindow(WindowId windowId);
 
     /// <summary>
-    ///     Minimizes the specified window.
+    ///     Minimizes the specified window. A window with an owner is minimized with it, and never alone.
     /// </summary>
     /// <param name="windowId">The ID of the window to minimize.</param>
     /// <returns>A task representing the asynchronous operation.</returns>
@@ -185,7 +213,8 @@ public interface IWindowManagerService : IDisposable
     /// <summary>
     ///     Restores a window placement previously obtained from <see cref="GetWindowPlacementString"/>.
     ///     The implementation will attempt to place the window on the same monitor if available,
-    ///     or fall back to a visible monitor if the original monitor is no longer connected.
+    ///     or fall back to a visible monitor if the original monitor is no longer connected: over its owner for a
+    ///     window that has one.
     /// </summary>
     /// <param name="windowId">The ID of the window to restore.</param>
     /// <param name="placement">The placement JSON string previously returned by <see cref="GetWindowPlacementString"/>.</param>

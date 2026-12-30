@@ -14,7 +14,7 @@ using Testably.Abstractions.Testing;
 
 namespace Oxygen.Editor.SceneEditor.Unit.Tests;
 
-/// <summary>Checks preview preference persistence at the actual document close boundary.</summary>
+/// <content>Checks that closing waits until an edited preview preference is saved.</content>
 internal sealed partial class SceneEditorConflictTests
 {
     /// <summary>A final control edit accepted during close must finish saving before close preparation completes.</summary>

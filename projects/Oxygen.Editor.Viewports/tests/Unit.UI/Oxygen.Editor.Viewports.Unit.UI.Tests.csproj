@@ -1,6 +1,6 @@
 <Project Sdk="MSTest.Sdk">
     <PropertyGroup>
-        <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+        <TargetFramework>$(NetWindowsTarget)</TargetFramework>
         <RootNamespace>Oxygen.Editor.Viewports.Unit.UI.Tests</RootNamespace>
         <AssemblyName>$(MSBuildProjectName)</AssemblyName>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>

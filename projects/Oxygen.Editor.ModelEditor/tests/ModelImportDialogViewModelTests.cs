@@ -78,10 +78,7 @@ public sealed class ModelImportDialogViewModelTests
     public void AModelImportedInPlaceIsImportedAgainFromTheSettingsOfItsLastImport()
     {
         var (project, _) = CreateProject();
-        var root = project.ProjectRoot.FullPath;
-        var source = Path.Combine(root, "Content", "Scenes", "BurgerPiz.glb");
-        _ = project.FileSystem.Directory.CreateDirectory(Path.GetDirectoryName(source)!);
-        project.FileSystem.File.WriteAllText(source, "model");
+        var source = WriteSource(project, "BurgerPiz.glb");
         using (var settings = JsonDocument.Parse("""{"name":"BurgerPiz","unit_policy":"preserve"}"""))
         {
             _ = ModelRecords.Write(project, "/Content/Scenes/BurgerPiz.glb", "/Content/Scenes/BurgerPiz.glb", settings.RootElement);
@@ -94,6 +91,45 @@ public sealed class ModelImportDialogViewModelTests
         _ = (file.IsReimport, file.Status == ModelImportFileStatus.Error, dialog.CanImport, dialog.HasProblems).Should().Be((true, false, true, false), "an imported model is imported again, not refused");
         _ = Setting(file, "unit_policy")!.Value.GetString().Should().Be("preserve", "the settings start from its last import");
         _ = dialog.ReimportNote.Should().Be("BurgerPiz.glb is already imported. Import imports it again with these settings, which start from its last import.");
+    }
+
+    [TestMethod]
+    public void AModelWhoseRecordCanBeReadInPartIsImportedAgainFromThatPart()
+    {
+        var (project, _) = CreateProject();
+        var source = WriteSource(project, "BurgerPiz.glb");
+        using (var settings = JsonDocument.Parse("""{"name":"BurgerPiz","unit_policy":"preserve"}"""))
+        {
+            _ = ModelRecords.WriteOutdated(project, ModelRecords.Create("/Content/Scenes/BurgerPiz.glb", "/Content/Scenes/BurgerPiz.glb", settings.RootElement));
+        }
+
+        using var dialog = Create(project);
+        var file = dialog.AddFiles([source]).Single();
+        dialog.UpdateSelection([file]);
+
+        _ = (file.IsReimport, dialog.CanImport, dialog.HasProblems).Should().Be((true, true, false));
+        _ = Setting(file, "unit_policy")!.Value.GetString().Should().Be("preserve", "the settings could be read");
+        _ = dialog.ReimportNote.Should().Contain(file.RecordProblem!.Reason, "the dialog says what is lost");
+    }
+
+    [TestMethod]
+    public void AModelWhoseRecordIsDamagedIsImportedAgainOnlyOnceReplaceIsChosen()
+    {
+        var (project, _) = CreateProject();
+        var source = WriteSource(project, "BurgerPiz.glb");
+        _ = ModelRecords.WriteDamaged(project, "/Content/Scenes/BurgerPiz.glb");
+
+        using var dialog = Create(project);
+        var file = dialog.AddFiles([source]).Single();
+        dialog.UpdateSelection([file]);
+
+        _ = (dialog.CanImport, dialog.HasProblems, dialog.HasNamesToReplace).Should().Be((false, true, true));
+
+        dialog.ReplaceCommand.Execute(parameter: null);
+
+        _ = (dialog.CanImport, dialog.HasProblems, dialog.HasNamesToReplace).Should().Be((true, false, false));
+        _ = dialog.Replacements.Should().ContainSingle();
+        _ = dialog.ToPlan().Models.Should().ContainSingle().Which.ReplacesUnreadableRecord.Should().BeTrue();
     }
 
     [TestMethod]
@@ -353,5 +389,13 @@ public sealed class ModelImportDialogViewModelTests
         _ = dialog.ContentFolderOf(Path.Combine(project.ProjectRoot.FullPath, "Content", "Props")).Should().Be("/Content/Props");
         _ = dialog.ContentFolderOf(@"D:\Elsewhere").Should().BeNull();
         _ = AssetPath.Parse(dialog.ContentFolderOf(Path.Combine(project.ProjectRoot.FullPath, "Content"))!).Should().Be(AssetPath.Content);
+    }
+
+    private static string WriteSource(Oxygen.Editor.Projects.ProjectContext project, string name)
+    {
+        var source = Path.Combine(project.ProjectRoot.FullPath, "Content", "Scenes", name);
+        _ = project.FileSystem.Directory.CreateDirectory(Path.GetDirectoryName(source)!);
+        project.FileSystem.File.WriteAllText(source, "model");
+        return source;
     }
 }

@@ -8,7 +8,7 @@ using Oxygen.Managed.Core;
 
 namespace Oxygen.Editor.Runtime.Engine;
 
-/// <summary>Converts managed view requests at the native session boundary.</summary>
+/// <content>Creates and controls the native views, converting between managed and native types.</content>
 internal sealed partial class NativeEngineSession
 {
     /// <inheritdoc />

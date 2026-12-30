@@ -116,7 +116,7 @@ public sealed record WindowDecorationOptions
     ///     A <see cref="BackdropKind"/> value. Default is <see cref="BackdropKind.None"/>.
     /// </value>
     /// <remarks>
-    ///     Set to <see cref="BackdropKind.None"/> to disable backdrop for this window.
+    ///     <see cref="BackdropKind.None"/> gives the window the solid background color of its theme.
     /// </remarks>
     public BackdropKind Backdrop { get; set; } = BackdropKind.None;
 

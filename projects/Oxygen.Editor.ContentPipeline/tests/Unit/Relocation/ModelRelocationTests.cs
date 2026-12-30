@@ -67,6 +67,46 @@ public sealed class ModelRelocationTests
         _ = workspace.Snapshot().Should().BeEquivalentTo(before);
     }
 
+    /// <summary>A record that cannot be read moves with its model, and only its source is respelled: what cannot be read is
+    /// not lost.</summary>
+    /// <returns>The asynchronous test.</returns>
+    [TestMethod]
+    public async Task RenamingAModelWhoseRecordCannotBeReadKeepsTheRecord()
+    {
+        using var workspace = new RelocationWorkspace();
+        var model = workspace.WriteModel("Content/Props/Lamp", "Lamp.gltf");
+        _ = ModelRecords.WriteOutdated(workspace.Project, model);
+
+        _ = await this.MoveAsync(workspace, "/" + Lamp, "/" + Lantern).ConfigureAwait(false);
+
+        _ = workspace.Exists(Lamp + ".import.json").Should().BeFalse();
+        var record = workspace.ReadJson(Lantern + ".import.json");
+        _ = record["source"]!.GetValue<string>().Should().Be("Lantern.gltf");
+        _ = record["surface_provenance"]!["schema_version"]!.GetValue<int>().Should().Be(ModelImportSettings.SurfaceProvenanceVersion - 1, "a rename repairs nothing silently");
+        _ = ModelImportRecords.TryRecover(workspace.Project, AssetPath.Parse("/" + Lantern))!.Settings.SourceIdentity.Should().Be(model.SourceIdentity);
+    }
+
+    /// <summary>A damaged record stays beside its model through a rename, an undo and a delete.</summary>
+    /// <returns>The asynchronous test.</returns>
+    [TestMethod]
+    public async Task ADamagedRecordFollowsItsModel()
+    {
+        using var workspace = new RelocationWorkspace();
+        _ = workspace.WriteModel("Content/Props/Lamp", "Lamp.gltf");
+        _ = ModelRecords.WriteDamaged(workspace.Project, "/" + Lamp);
+        var before = workspace.Snapshot();
+        var history = new HistoryKeeper(this);
+
+        _ = await workspace.Service.RelocateAsync(Move("/" + Lamp, "/" + Lantern), "Rename", history, this.TestContext.CancellationToken).ConfigureAwait(false);
+        _ = (workspace.Exists(Lamp + ".import.json"), workspace.Exists(Lantern + ".import.json")).Should().Be((false, true));
+
+        await history.UndoAsync(this.TestContext.CancellationToken).ConfigureAwait(false);
+        _ = workspace.Snapshot().Should().BeEquivalentTo(before);
+
+        var recycled = await this.DeleteAsync(workspace, "/" + Lamp).ConfigureAwait(false);
+        _ = recycled.Should().BeEquivalentTo(workspace.PathOf(Lamp), workspace.PathOf(Lamp + ".import.json"));
+    }
+
     /// <summary>E2: a model whose source is elsewhere renames its record alone, and spells the source from where it now is.</summary>
     /// <returns>The asynchronous test.</returns>
     [TestMethod]

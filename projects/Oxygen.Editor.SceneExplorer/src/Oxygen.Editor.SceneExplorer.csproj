@@ -4,7 +4,7 @@
 
     <PropertyGroup>
         <UseWinUI>true</UseWinUI>
-        <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+        <TargetFramework>$(NetWindowsTarget)</TargetFramework>
 
         <Title>Oxygen Editor Scene Explorer</Title>
         <Description>The Scene Explorer panel: the tree of a scene's nodes and explorer folders, where nodes are created, organized and selected.</Description>
@@ -18,12 +18,12 @@
         <PackageReference Include="CommunityToolkit.Mvvm" />
         <PackageReference Include="CommunityToolkit.WinUI.Converters" />
         <PackageReference Include="DryIoc.dll" />
-        <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
         <PackageReference Include="Microsoft.WindowsAppSDK" />
         <PackageReference Include="Microsoft.Windows.SDK.BuildTools" />
     </ItemGroup>
 
     <ItemGroup>
+        <ProjectReference Include="$(ProjectsRoot)/Controls/Banner/src/Controls.Banner.csproj" />
         <ProjectReference Include="$(ProjectsRoot)/Controls/DynamicTree/src/Controls.DynamicTree.csproj" />
         <ProjectReference Include="$(ProjectsRoot)/Controls/Helpers/src/Controls.Helpers.csproj" />
         <ProjectReference Include="$(ProjectsRoot)/Controls/Menus/src/Controls.Menus.csproj" />

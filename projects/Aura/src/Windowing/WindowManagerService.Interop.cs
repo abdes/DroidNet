@@ -9,9 +9,9 @@ using System.Runtime.InteropServices;
 
 namespace DroidNet.Aura.Windowing;
 
-/// <summary>
-///     Interop helpers for window placement persistence helpers for <see cref="WindowManagerService"/>.
-/// </summary>
+/// <content>
+///     What the window manager needs from Windows itself: the displays with their work areas, and the owner of a window.
+/// </content>
 public sealed partial class WindowManagerService
 {
     private const uint MonitorDefaultToNearest = 2;
@@ -55,6 +55,10 @@ public sealed partial class WindowManagerService
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
+
+    [LibraryImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static partial nint SetWindowLongPtr(nint hWnd, int nIndex, nint dwNewLong);
 
     private static bool RectsIntersect(int ax, int ay, int aw, int ah, int bx, int by, int bw, int bh)
     {

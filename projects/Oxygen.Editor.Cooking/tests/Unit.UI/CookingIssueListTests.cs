@@ -35,10 +35,9 @@ internal sealed class CookingIssueListTests
         _ = issues[1].Places.Select(static place => place.Path).Should().Equal("/materials/0", "/materials/1", "/materials/2");
         _ = issues[1].Places.Should().OnlyContain(place => place.Kind == "Material");
         _ = issues[1].Caption.Should().Be("Crate · Material");
-        _ = issues[1].CountText.Should().Be("×3");
+        _ = issues[1].Badge.Should().Be("×3");
+        _ = issues[0].Badge.Should().BeEmpty("a single diagnostic needs no count");
         _ = issues[1].CopyText.Should().Be(string.Join(Environment.NewLine, "Textures repeat.", "Places: 3", "Scope: Crate", string.Empty, "/materials/0 · Material", "/materials/1 · Material", "/materials/2 · Material"));
-        _ = issues[1].CountVisibility.Should().Be(Microsoft.UI.Xaml.Visibility.Visible);
-        _ = issues[0].CountVisibility.Should().Be(Microsoft.UI.Xaml.Visibility.Collapsed);
     }
 
     private static DiagnosticRecord Diagnostic(string message, string code, DiagnosticSeverity severity, string location) => new()

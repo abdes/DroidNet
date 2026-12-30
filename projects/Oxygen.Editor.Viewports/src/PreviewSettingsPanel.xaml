@@ -68,6 +68,12 @@
                 NumberValue="{x:Bind ViewModel.EngineLoggingVerbosity, Mode=TwoWay, Converter={StaticResource IntDoubleConverter}}"
                 WithPadding="False" />
         </Grid>
+        <Button
+            Margin="0,12,0,0"
+            Command="{x:Bind ViewModel.EngineVariables.ShowCommand}"
+            Content="Engine variables…"
+            ToolTipService.ToolTip="See and change every variable of the engine"
+            Visibility="{x:Bind ViewModel.HasEngineVariables, FallbackValue=Collapsed}" />
         <TextBlock
             Margin="0,16,0,4"
             Style="{StaticResource BodyStrongTextBlockStyle}"

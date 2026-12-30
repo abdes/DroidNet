@@ -19,6 +19,7 @@ using Microsoft.UI.Xaml;
 using Oxygen.Editor.Routing;
 using Oxygen.Editor.Shell.Commands;
 using Oxygen.Editor.Shell.Contributions;
+using Oxygen.Editor.Shell.Palette;
 
 namespace Oxygen.Editor.Shell.Layout;
 
@@ -40,7 +41,6 @@ public abstract partial class DockingWorkspaceViewModel(
 
     private readonly List<RoutedDockable> deferredDockables = [];
 
-    private ScopeHandle? scope;
     private ContributionRegistry? contributions;
     private CompositeDisposable? localRouterEventsSub;
     private bool disposed;
@@ -63,6 +63,9 @@ public abstract partial class DockingWorkspaceViewModel(
     /// </summary>
     public ICommandService? Commands { get; private set; }
 
+    /// <summary>Gets the command palette of the workspace's window, once the workspace is set up.</summary>
+    public PaletteViewModel? Palette { get; private set; }
+
     /// <summary>
     /// Gets the name of the center outlet.
     /// </summary>
@@ -83,12 +86,13 @@ public abstract partial class DockingWorkspaceViewModel(
             ParentRouter = router,
             RootViewModel = this.ThisViewModel,
         };
-        this.scope = this.CreateWindowScope(window.AppWindow.Id, this.CreateWindowModules(context));
 
-        var resolver = this.scope.Resolver;
+        // The window's scope belongs to its owner, which disposes it, awaited, when the window's session closes.
+        var resolver = this.CreateWindowScope(window.AppWindow.Id, this.CreateWindowModules(context)).Resolver;
         this.Docker = resolver.Resolve<IDocker>();
         this.Layout = resolver.Resolve<DockingWorkspaceLayout>();
         this.Commands = resolver.Resolve<ICommandService>();
+        this.Palette = resolver.Resolve<PaletteViewModel>();
         this.contributions = resolver.Resolve<ContributionRegistry>();
         this.OnWindowScopeOpened(resolver);
 
@@ -166,9 +170,6 @@ public abstract partial class DockingWorkspaceViewModel(
 
             this.deferredDockables.Clear();
             this.localRouterEventsSub?.Dispose();
-
-            // The window's scope belongs to its owner, which disposes it, awaited, when the window's session closes.
-            this.scope = null;
             this.contributions = null;
         }
 

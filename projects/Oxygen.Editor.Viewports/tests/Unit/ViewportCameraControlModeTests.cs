@@ -22,7 +22,7 @@ public sealed partial class ViewportCameraControlModeTests
     [TestMethod]
     public void CameraFlyout_ShouldOfferPerspectiveModesAndOrthographicDirections()
     {
-        using var sut = CreateViewportViewModel(new Mock<IEngineService>(MockBehavior.Strict).Object);
+        using var sut = CreateViewportViewModel(RunningEngine.CreateStrict().Object);
 
         _ = sut.PerspectiveModes.Select(option => option.Label).Should().Equal("Turntable", "Trackball");
         _ = sut.PerspectiveModes.Should().OnlyContain(option => option.HasDescription);
@@ -37,7 +37,7 @@ public sealed partial class ViewportCameraControlModeTests
     [TestMethod]
     public void CameraNumberFields_ShouldExposeRangesForNumberBoxValidation()
     {
-        using var sut = CreateViewportViewModel(new Mock<IEngineService>(MockBehavior.Strict).Object);
+        using var sut = CreateViewportViewModel(RunningEngine.CreateStrict().Object);
 
         _ = sut.MovementSpeedField.Minimum.Should().Be(1);
         _ = sut.MovementSpeedField.Maximum.Should().Be(double.PositiveInfinity);
@@ -51,7 +51,7 @@ public sealed partial class ViewportCameraControlModeTests
     [TestMethod]
     public void FlySpeed_ShouldClampToTheMinimumAndSendSpeedToEngine()
     {
-        var engine = new Mock<IEngineService>(MockBehavior.Strict);
+        var engine = RunningEngine.CreateStrict();
         var viewId = new RuntimeViewId(43);
         _ = engine
             .Setup(service => service.SetViewCameraMovementSpeedAsync(It.Is<RuntimeViewId>(id => id.Value == viewId.Value), It.IsAny<float>()))
@@ -71,7 +71,7 @@ public sealed partial class ViewportCameraControlModeTests
     [TestMethod]
     public void ViewSettings_WhenNativeViewExists_ShouldSendSettingsToEngine()
     {
-        var engine = new Mock<IEngineService>(MockBehavior.Strict);
+        var engine = RunningEngine.CreateStrict();
         var viewId = new RuntimeViewId(44);
         _ = engine
             .Setup(service => service.SetViewCameraSettingsAsync(
@@ -111,7 +111,7 @@ public sealed partial class ViewportCameraControlModeTests
     [TestMethod]
     public async Task ApplyCurrentCameraControlMode_WhenNativeViewExists_ShouldSendModeToEngine()
     {
-        var engine = new Mock<IEngineService>(MockBehavior.Strict);
+        var engine = RunningEngine.CreateStrict();
         var viewId = new RuntimeViewId(42);
         _ = engine
             .Setup(service => service.SetViewCameraControlModeAsync(
@@ -162,7 +162,7 @@ public sealed partial class ViewportCameraControlModeTests
     [TestMethod]
     public async Task TrackballOption_WhenNativeViewExists_ShouldApplyPerspectivePresetAndTrackballMode()
     {
-        var engine = new Mock<IEngineService>(MockBehavior.Strict);
+        var engine = RunningEngine.CreateStrict();
         var viewId = new RuntimeViewId(45);
         _ = engine
             .Setup(service => service.SetViewCameraPresetAsync(
@@ -188,7 +188,7 @@ public sealed partial class ViewportCameraControlModeTests
     [TestMethod]
     public async Task OrthographicOption_KeepsTheOrbitStyle()
     {
-        var engine = new Mock<IEngineService>(MockBehavior.Strict);
+        var engine = RunningEngine.CreateStrict();
         var viewId = new RuntimeViewId(46);
         _ = engine
             .Setup(service => service.SetViewCameraPresetAsync(
@@ -211,7 +211,7 @@ public sealed partial class ViewportCameraControlModeTests
     [TestMethod]
     public async Task ApplyCurrentCameraControlMode_WhenRuntimeRejectsMode_ShouldPublishWarning()
     {
-        var engine = new Mock<IEngineService>(MockBehavior.Strict);
+        var engine = RunningEngine.CreateStrict();
         var results = new CapturingOperationResultPublisher();
         _ = engine
             .Setup(service => service.SetViewCameraControlModeAsync(
@@ -234,8 +234,8 @@ public sealed partial class ViewportCameraControlModeTests
     [TestMethod]
     public void RefreshSceneCameras_ShouldListSceneCamerasUnselected()
     {
-        using var sut = CreateViewportViewModel(new Mock<IEngineService>(MockBehavior.Strict).Object);
-        sut.SceneCamerasProvider = () => [MainCamera, MapCamera];
+        using var sut = CreateViewportViewModel(RunningEngine.CreateStrict().Object);
+        sut.SceneCamerasProvider = () => (SceneCameraChoice[])[MainCamera, MapCamera];
 
         sut.RefreshSceneCameras();
 
@@ -247,7 +247,7 @@ public sealed partial class ViewportCameraControlModeTests
     [TestMethod]
     public async Task SceneCameraOption_ShouldRenderThroughThatCamera()
     {
-        var engine = new Mock<IEngineService>(MockBehavior.Strict);
+        var engine = RunningEngine.CreateStrict();
         var viewId = new RuntimeViewId(51);
         _ = engine
             .Setup(service => service.SetViewSceneCameraAsync(
@@ -256,7 +256,7 @@ public sealed partial class ViewportCameraControlModeTests
             .ReturnsAsync(value: true);
         using var sut = CreateViewportViewModel(engine.Object);
         sut.AssignedViewId = viewId;
-        sut.SceneCamerasProvider = () => [MainCamera, MapCamera];
+        sut.SceneCamerasProvider = () => (SceneCameraChoice[])[MainCamera, MapCamera];
         sut.RefreshSceneCameras();
 
         await Choose(sut.SceneCameraOptions, "Map").ConfigureAwait(false);
@@ -270,7 +270,7 @@ public sealed partial class ViewportCameraControlModeTests
     [TestMethod]
     public async Task OrthographicOption_WhenViewingSceneCamera_ShouldReturnToEditorCamera()
     {
-        var engine = new Mock<IEngineService>(MockBehavior.Strict);
+        var engine = RunningEngine.CreateStrict();
         var viewId = new RuntimeViewId(52);
         var sequence = new MockSequence();
         _ = engine.InSequence(sequence)
@@ -284,7 +284,7 @@ public sealed partial class ViewportCameraControlModeTests
             .ReturnsAsync(value: true);
         using var sut = CreateViewportViewModel(engine.Object);
         sut.AssignedViewId = viewId;
-        sut.SceneCamerasProvider = () => [MainCamera];
+        sut.SceneCamerasProvider = () => (SceneCameraChoice[])[MainCamera];
         sut.RefreshSceneCameras();
         await Choose(sut.SceneCameraOptions, "Main").ConfigureAwait(false);
 
@@ -299,7 +299,7 @@ public sealed partial class ViewportCameraControlModeTests
     [TestMethod]
     public async Task RefreshSceneCameras_WhenViewedCameraIsGone_ShouldReturnToEditorCamera()
     {
-        var engine = new Mock<IEngineService>(MockBehavior.Strict);
+        var engine = RunningEngine.CreateStrict();
         var viewId = new RuntimeViewId(53);
         _ = engine
             .Setup(service => service.SetViewSceneCameraAsync(It.Is<RuntimeViewId>(id => id.Value == viewId.Value), It.IsAny<NodeId?>()))
@@ -322,7 +322,7 @@ public sealed partial class ViewportCameraControlModeTests
     [TestMethod]
     public async Task RefreshSceneCameras_ShouldFollowRenamedAndAddedCameras()
     {
-        var engine = new Mock<IEngineService>(MockBehavior.Strict);
+        var engine = RunningEngine.CreateStrict();
         _ = engine
             .Setup(service => service.SetViewSceneCameraAsync(It.IsAny<RuntimeViewId>(), MainCamera.NodeId))
             .ReturnsAsync(value: true);

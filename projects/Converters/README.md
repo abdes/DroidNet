@@ -13,7 +13,7 @@ clean separation between data models and UI presentation logic.
 
 ## Technology Stack
 
-- **Framework**: .NET 10.0 (net10.0-windows10.0.26100.0)
+- **Framework**: .NET for Windows
 - **Platform**: Windows 10 (Build 26100.0)
 - **UI Framework**: WinUI 3 / Microsoft.WindowsAppSDK
 - **Testing**: MSTest with AwesomeAssertions

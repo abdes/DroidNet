@@ -95,7 +95,7 @@ internal sealed record CookRootRepair(ImmutableHashSet<string> EmptyRoots, Immut
     /// <summary>Tests whether a prior product's authored source was moved or deleted.</summary>
     /// <remarks>
     /// A model is retired only when no import record names it any more; a model file missing while its
-    /// record remains is damage that cooking reports instead. A source whose mount is not bound, or whose mount's
+    /// record remains, readable or not, is damage that cooking reports instead. A source whose mount is not bound, or whose mount's
     /// folder is missing, is not retired: its cooked content stays available until the mount is bound again.
     /// </remarks>
     /// <param name="project">The project and its mount table.</param>
@@ -112,7 +112,8 @@ internal sealed record CookRootRepair(ImmutableHashSet<string> EmptyRoots, Immut
 
         return !CookPaths.ExistsExactly(project, source.SourceCookPath)
             && (product.ImportedSource is null
-                || Import.ModelRecordLookup.TryFind(project, product.SourceUri) is null);
+                || (Import.ModelRecordLookup.TryFind(project, product.SourceUri) is null
+                    && Models.ModelImportRecords.FindUnreadable(project, product.SourceUri) is null));
     }
 
     /// <summary>Finds the remaining products that use a removed product, so that cooking them again reports what they lost.</summary>

@@ -5,8 +5,10 @@
 using System.Windows.Input;
 using DroidNet.Controls;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Oxygen.Editor.Controls.PropertyEditors;
+using Oxygen.Managed.Core;
 using NumberBox = DroidNet.Controls.NumberBox;
 
 namespace Oxygen.Editor.Controls;
@@ -36,7 +38,10 @@ public sealed partial class NumberField : Control
     public static readonly DependencyProperty QualifierGroupProperty = Register<string>(nameof(QualifierGroup), string.Empty);
 
     /// <summary>Identifies the value prefix.</summary>
-    public static readonly DependencyProperty PrefixProperty = Register<string>(nameof(Prefix), string.Empty);
+    public static readonly DependencyProperty PrefixProperty = Register<string>(nameof(Prefix), string.Empty, OnPropertyUnitChanged);
+
+    /// <summary>Identifies the unit that the property schema declares for the value.</summary>
+    public static readonly DependencyProperty PropertyUnitProperty = Register<PropertyUnit>(nameof(PropertyUnit), defaultValue: null, OnPropertyUnitChanged);
 
     /// <summary>Identifies the numeric value.</summary>
     public static readonly DependencyProperty NumberValueProperty = Register<double>(nameof(NumberValue), 0d, OnNumberValueChanged);
@@ -61,6 +66,15 @@ public sealed partial class NumberField : Control
 
     /// <summary>Identifies current stored-value applicability text.</summary>
     public static readonly DependencyProperty ApplicabilityTextProperty = Register<string>(nameof(ApplicabilityText), string.Empty, OnFeedbackChanged);
+
+    /// <summary>Identifies the least value.</summary>
+    public static readonly DependencyProperty MinimumProperty = Register<double>(nameof(Minimum), double.NegativeInfinity);
+
+    /// <summary>Identifies the most the value can be.</summary>
+    public static readonly DependencyProperty MaximumProperty = Register<double>(nameof(Maximum), double.PositiveInfinity);
+
+    /// <summary>Identifies what the property is for.</summary>
+    public static readonly DependencyProperty DescriptionProperty = Register<string>(nameof(Description), string.Empty, OnHelpChanged);
 
     /// <summary>Identifies how many edited objects override the value.</summary>
     public static readonly DependencyProperty OverrideStateProperty = Register<OverrideState>(nameof(OverrideState), OverrideState.None);
@@ -105,7 +119,8 @@ public sealed partial class NumberField : Control
     /// <summary>Gets or sets the optional qualifier of the property, shown by the row after the editor.</summary>
     public string Qualifier { get => (string)this.GetValue(QualifierProperty); set => this.SetValue(QualifierProperty, value); }
 
-    /// <summary>Gets or sets the value's unit, such as m or °, shown by the NumberBox after its value.</summary>
+    /// <summary>Gets or sets the value's unit, such as m or °, shown by the NumberBox after its value. A property that a
+    /// schema describes takes it from <see cref="PropertyUnit"/>.</summary>
     public string Unit { get => (string)this.GetValue(UnitProperty); set => this.SetValue(UnitProperty, value); }
 
     /// <summary>Gets or sets the name of the rows whose editors end at the same right edge; empty for none.</summary>
@@ -113,6 +128,11 @@ public sealed partial class NumberField : Control
 
     /// <summary>Gets or sets the value's prefix, such as f/, shown by the NumberBox before its value.</summary>
     public string Prefix { get => (string)this.GetValue(PrefixProperty); set => this.SetValue(PrefixProperty, value); }
+
+    /// <summary>Gets or sets the unit that the property schema declares for the value, which sets <see cref="Unit"/> and is
+    /// named in full in the value's tooltip and to assistive technology. What <see cref="Prefix"/> says of it is not
+    /// repeated after the value: with f/ an f-number reads f/11, and with 1/ a rate reads 1/125 s.</summary>
+    public PropertyUnit? PropertyUnit { get => (PropertyUnit?)this.GetValue(PropertyUnitProperty); set => this.SetValue(PropertyUnitProperty, value); }
 
     /// <summary>Gets or sets the numeric value.</summary>
     public double NumberValue { get => (double)this.GetValue(NumberValueProperty); set => this.SetValue(NumberValueProperty, value); }
@@ -137,6 +157,15 @@ public sealed partial class NumberField : Control
 
     /// <summary>Gets or sets applicability text, independently of errors; the line hides while it is empty.</summary>
     public string ApplicabilityText { get => (string)this.GetValue(ApplicabilityTextProperty); set => this.SetValue(ApplicabilityTextProperty, value); }
+
+    /// <summary>Gets or sets the least value; the native NumberBox takes nothing below it.</summary>
+    public double Minimum { get => (double)this.GetValue(MinimumProperty); set => this.SetValue(MinimumProperty, value); }
+
+    /// <summary>Gets or sets the most the value can be; the native NumberBox takes nothing above it.</summary>
+    public double Maximum { get => (double)this.GetValue(MaximumProperty); set => this.SetValue(MaximumProperty, value); }
+
+    /// <summary>Gets or sets what the property is for, as <see cref="PropertyCard.Description"/>.</summary>
+    public string Description { get => (string)this.GetValue(DescriptionProperty); set => this.SetValue(DescriptionProperty, value); }
 
     /// <summary>Gets or sets how many edited objects override the value.</summary>
     public OverrideState OverrideState { get => (OverrideState)this.GetValue(OverrideStateProperty); set => this.SetValue(OverrideStateProperty, value); }
@@ -173,6 +202,8 @@ public sealed partial class NumberField : Control
         }
 
         this.UpdateFeedback();
+        this.UpdatePropertyUnit();
+        this.UpdateHelp();
     }
 
     private static DependencyProperty Register<T>(string propertyName, object? defaultValue, PropertyChangedCallback? changed = null)
@@ -183,6 +214,39 @@ public sealed partial class NumberField : Control
 
     private static void OnFeedbackChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
         => ((NumberField)sender).UpdateFeedback();
+
+    private static void OnPropertyUnitChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
+    {
+        var field = (NumberField)sender;
+        field.UpdatePropertyUnit();
+        field.UpdateHelp();
+    }
+
+    private static void OnHelpChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
+        => ((NumberField)sender).UpdateHelp();
+
+    private void UpdatePropertyUnit()
+    {
+        if (this.PropertyUnit is not { } unit)
+        {
+            return;
+        }
+
+        this.Unit = unit.Abbreviation.StartsWith(this.Prefix, StringComparison.Ordinal) ? unit.Abbreviation[this.Prefix.Length..] : unit.Abbreviation;
+    }
+
+    // The tooltip of the value would hide the one of a row that has a description, so the row's then tells everything.
+    private void UpdateHelp()
+    {
+        if (this.numberBox is not { } box)
+        {
+            return;
+        }
+
+        var unit = this.PropertyUnit?.Name ?? string.Empty;
+        ToolTipService.SetToolTip(box, this.Description.Length > 0 || unit.Length == 0 ? null : unit);
+        AutomationProperties.SetHelpText(box, string.Join('\n', new[] { this.Description, unit }.Where(static text => text.Length > 0)));
+    }
 
     // The validation line shows while the field has an error; the applicability line while it has text.
     private void UpdateFeedback()

@@ -117,36 +117,36 @@ source from it.
 
 ### Cooked Library Priority
 
-Use Oxygen's last-mounted-wins policy for unqualified asset-key and virtual-path
-resolution across cooked sources. Project-owned output and local cooked
-libraries share one saved, adjustable priority order. A newly added library
-starts below project output and above older libraries, as selected by the user
-on 2026-09-13. Users may deliberately raise a library above project output.
-Refresh, recooking and reopening preserve the saved order; file timestamps and
-scan completion do not determine priority.
+**A library never replaces an asset of the project, or of another library.** It
+has one root, the name of its mount, so no two sources hold the same path
+([R6](../../../Oxygen.Engine/design/content/portable-references/README.md#r6-libraries)).
+An author who wants a different version of a library's material makes one in the
+project and assigns it. What a reference names is then the same in every project
+that has the library, whatever its order.
 
-`Project.oxy` persists `CookedContentOrder` from lowest to highest priority.
-Entries identify `ProjectOutput` or a named `LocalFolder` declaration. An
-omitted order uses the default above; new declarations are inserted directly
-below the project entry without moving explicit overrides above it. Confirmed
-additions, removals and reorderings validate, apply and save immediately, as
-selected by the user on 2026-09-13. A separate Save mounts action is not part of
-the workflow. Atomic manifest replacement rejects an edit based on externally
-changed project configuration. Native refresh completes before that commit
-point; a failed change restores the previously accepted roots before returning
-control.
+The priority decides what a library may use: only what lies below it. The
+project's output and its libraries share one saved order, which the author can
+change. A new library starts below the project's output, above what it needs and
+below what needs it. A move that would put a library below something it needs is
+refused. Refresh, recooking and reopening preserve the order; file timestamps
+and the end of a scan never decide it.
 
-The browser and runtime must use the same ordered source set. Tooltips and
-Inspect identify the winning source and overridden copies without treating
-ordinary overlap as a failed mount. Preserve native identities and physical
-source locations; do not rename references to avoid overlap or choose a winner
-by display name. Source-qualified dependencies retain Oxygen's parent-source
-semantics, so report the actual dependency origin rather than assuming the
-global winner supplies it.
+`Project.oxy` persists `CookedContentOrder` from lowest to highest priority. Its
+entries are `ProjectOutput` and the cooked mounts by name. Without an order, the
+libraries lie below the project's output as they were declared, the latest
+highest. Confirmed additions, removals and moves are checked, applied and saved
+at once; there is no separate command to save mounts. Atomic manifest
+replacement rejects an edit based on externally changed project configuration.
+Native refresh completes before that commit point; a failed change restores the
+previously accepted roots before returning control.
 
-Pass: two libraries with overlapping paths and keys select the expected source;
-new-library insertion, explicit reordering, project recook and reopen preserve
-the chosen behavior. Source-qualified material dependencies retain their source.
+The browser and the runtime use the same ordered sources. A library whose root
+is not its mount's name, or that holds several roots, is Invalid: it is listed
+with the reason and adds nothing.
+
+Rejected: a library that can be raised above the project's output to replace its
+assets. The same reference would then mean different things from project to
+project, and a new version of a library could silently change a game.
 
 ### Visible State And Next Action
 
@@ -165,6 +165,7 @@ native operations.
 | Situation                                         | What users see                                           | What users can do                                                                                                                                                   |
 | ------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Recognized source not imported                    | Not imported; source type/name                           | Import, inspect source details. Raw model source is not yet a geometry choice.                                                                                      |
+| Model whose import record cannot be read          | Import settings unreadable, with the reason              | Reimport, which keeps what can be read. For a damaged record, choose the settings again in the import dialog.                                                       |
 | Valid saved descriptor, no published output       | Needs cooking; no error merely for being new             | Open/edit; assign a known typed identity; Cook. Explain that viewport content is pending.                                                                           |
 | Unsaved edits                                     | Unsaved changes; last cooked state separately            | Save or continue editing. Swatch can update; runtime material remains the last published version.                                                                   |
 | Queued/cooking                                    | Queued or Cooking, asset/scope, progress                 | Continue browsing/authoring; inspect progress; cancel. Existing published content stays usable.                                                                     |

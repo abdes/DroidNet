@@ -16,7 +16,8 @@ and
 | `Contributions` | Feature modules, panel descriptors, editor providers and the registry that checks them |
 | `Documents`     | The document service, each window's document area and tabs, closing, prompts, banners  |
 | `Commands`      | Command descriptors, the window's command service and its key bindings                 |
-| `Windows`       | Placement of documents and panels, and the close of windows and the editor's exit      |
+| `Palette`       | The command palette of each window, and the port of what completes and runs its lines  |
+| `Windows`       | Placement of documents and panels, tool windows, and the close of windows and the exit |
 | `Layout`        | The docking workspace: its routed layout, dock views and the Docking placement adapter |
 | `Desktop`       | Clipboard, File Explorer, Recycle Bin and the external code editor                     |
 
@@ -135,7 +136,8 @@ Each feature contributes its commands, with stable ids and key gestures, through
 `IFeatureModule.Commands` (the scene editor's `Scene.FrameAll`, the Scene
 Explorer's `Scene.Rename`). The Shell's own are `ShellCommands`: `Edit.Undo`,
 `Edit.Redo`, `Edit.Cut`, `Edit.Copy`, `Edit.Paste` and `Edit.Delete`, which has
-no key gesture. The viewport's Delete, Undo and Redo run the Shell's commands.
+no key gesture, and `View.CommandPalette`. The viewport's Delete, Undo and Redo
+run the Shell's commands.
 
 The window's frame binds the key gestures of each `CommandDescriptor`. The
 window's `ICommandService` sends a command to the first part around the control
@@ -147,6 +149,35 @@ still name the part. Undo and Redo that no part runs go to the active document's
 history, or to the global history when no document is active. A control that
 handles a key itself keeps it, text entry keeps its own Undo, and a menu or
 flyout with the focus keeps the keys while it is open.
+
+A key reaches a command only through the window that has the keyboard: nothing
+is registered with Windows, so a key pressed in another program stays there. In
+a text field, only a gesture with `WorksInText` runs its command.
+
+## Command palette
+
+`View.CommandPalette` (Ctrl+Shift+P) shows the window's palette over its frame.
+`PaletteViewModel` has its line and the rows under it, and `PaletteHistory` the
+lines typed before, which are kept with the editor's settings. The palette goes
+after every line, and does not know what a line means: the project session's
+`IPaletteSource` completes and runs it. Without a source, a window has no
+palette.
+
+An entry with `Open` completes nothing: taking it lets the palette go and opens
+something in the palette's window.
+
+## Tool windows
+
+`IToolWindows` shows a tool beside a window of the session. The feature gives a
+`ToolWindowKind` and creates the view, which is disposed with its window:
+
+```csharp
+var view = await toolWindows.ShowAsync(Kind, owner, () => new BrushesView(brushes));
+```
+
+A window has at most one of a kind: asking again brings it to the front and
+returns the view it has. `ToolWindowPlacements` keeps where each kind was
+closed.
 
 ## Closing windows
 
@@ -161,13 +192,13 @@ window, the session, then the editor.
 3. Finalize: once every step committed, each finalizes, before the window is
    destroyed.
 
-`WindowClose.IsLastWindow` tells the participants that no other window is open.
-The participants of the editor scope are registered by the composition root:
-window placement, the project session (closing its last workspace window opens
-the Start window, then closes the session) and the editor's exit (closing the
-last window otherwise closes any session, then shuts the engine down). A
-window's participants, such as `WindowDocumentsClose`, join while the window
-lives.
+`WindowClose.IsLastWindow` tells the participants that no other window is open;
+a tool window, which closes with its owner, does not count. The participants of
+the editor scope are registered by the composition root: window placement, the
+project session (closing its last workspace window opens the Start window, then
+closes the session) and the editor's exit (closing the last window otherwise
+closes any session, then shuts the engine down). A window's participants, such
+as `WindowDocumentsClose`, join while the window lives.
 
 ## Placement and contributions
 

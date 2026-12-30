@@ -6,17 +6,23 @@ using Microsoft.Extensions.Logging;
 
 namespace Oxygen.Editor.Runtime.Player;
 
-/// <summary>Logging helpers for <see cref="PlayerProcess"/>.</summary>
+/// <content>Logs the start of the process, the connection to it and its end.</content>
 public sealed partial class PlayerProcess
 {
     [LoggerMessage(
         SkipEnabledCheck = true,
         Level = LogLevel.Information,
-        Message = "Started the player (process {ProcessId}): '{Executable}' --launch '{LaunchFile}'.")]
-    private static partial void LogStarted(ILogger logger, int processId, string executable, string launchFile);
+        Message = "Started the player (process {ProcessId}): '{Executable}' --launch '{LaunchFile}', with {Variables}.")]
+    private static partial void LogStarted(ILogger logger, int processId, string executable, string launchFile, string variables);
 
-    private void LogStarted(int processId, string executable, string launchFile)
-        => LogStarted(this.logger, processId, executable, launchFile);
+    private void LogStarted(int processId, string executable, string launchFile, IReadOnlyList<KeyValuePair<string, string>> variables)
+    {
+        if (this.logger.IsEnabled(LogLevel.Information))
+        {
+            var described = string.Join(", ", variables.Select(static variable => $"{variable.Key}={variable.Value}"));
+            LogStarted(this.logger, processId, executable, launchFile, described);
+        }
+    }
 
     [LoggerMessage(
         SkipEnabledCheck = true,

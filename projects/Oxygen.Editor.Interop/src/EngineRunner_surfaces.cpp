@@ -255,14 +255,6 @@ namespace Oxygen::Interop {
       return Task::FromResult<bool>(false);
     }
 
-    const auto engine_config =
-      oxygen::engine::interop::GetEngineConfig(shared);
-    const auto allow_headless_surface = engine_config.graphics.headless;
-    if (swapChainPanel == IntPtr::Zero && !allow_headless_surface) {
-      throw gcnew ArgumentException("SwapChainPanel pointer must not be zero.",
-        "swapChainPanel");
-    }
-
     EnsureSurfaceRegistry();
     auto registry = GetSurfaceRegistry();
     auto key = ToGuidKey(viewportId);

@@ -154,6 +154,60 @@ public sealed class InputSourceTests
         _ = report.Problems.Should().Contain(static problem => problem.Line == 3);
     }
 
+    /// <summary>A field of an older format, among names that match one of the two forms an action may have. The field and
+    /// the one that replaces it are the only faults.</summary>
+    [TestMethod]
+    public void ASchemaProblemNamesTheRefusedFieldAndNothingThatIsRight()
+    {
+        var report = InputSourceReader.Check("""
+            {
+              "actions": [ { "name": "Look", "type": "bool" }, { "name": "Walk", "type": "bool" } ],
+              "contexts": [
+                {
+                  "name": "OnFoot",
+                  "mappings": [
+                    { "action": "Look", "slot": "F", "trigger": "down" },
+                    {
+                      "action": "Walk",
+                      "slot": "W",
+                      "triggers": [
+                        { "type": "chord",
+                          "chord_action": "Look" }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+            """u8, Source);
+
+        _ = report.Problems.Select(static problem => problem.Line).Should().Equal(12, 13);
+        _ = report.Problems[0].Message.Should().StartWith("/contexts/0/mappings/1/triggers/0: ").And.Contain("linked_action");
+        _ = report.Problems[1].Message.Should().StartWith("/contexts/0/mappings/1/triggers/0/chord_action: ");
+    }
+
+    /// <summary>What the validator says of the objects around a refused value is kept, from the source inwards.</summary>
+    [TestMethod]
+    public void ASchemaProblemExplainsWhatIsAroundIt()
+    {
+        var report = InputSourceReader.Check("""{ "actions": [ { "name": "Jump", "type": "button" } ] }"""u8, Source);
+
+        var problem = report.Problems.Should().ContainSingle().Subject;
+        _ = problem.Message.Should().StartWith("/actions/0/type: ");
+        _ = problem.Explanation!.Split(Environment.NewLine).Select(static line => line.Split(':')[0]).Should().Equal("The document", "/actions", "/actions/0");
+    }
+
+    /// <summary>A value that matches none of the forms it may have is refused for each of them.</summary>
+    [TestMethod]
+    public void AValueThatMatchesNoAlternativeIsRefusedForEach()
+    {
+        var report = InputSourceReader.Check("""
+            { "contexts": [ { "name": "OnFoot", "mappings": [ { "action": 5, "slot": "F" } ] } ] }
+            """u8, Source);
+
+        _ = report.Problems.Should().NotBeEmpty().And.OnlyContain(static problem => problem.Message.StartsWith("/contexts/0/mappings/0/action: ", StringComparison.Ordinal));
+    }
+
     [TestMethod]
     public void AnActionNamedByAPathOfAnotherTypeIsRefusedByTheSchema()
     {

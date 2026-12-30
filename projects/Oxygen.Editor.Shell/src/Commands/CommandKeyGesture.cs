@@ -16,4 +16,10 @@ public sealed record CommandKeyGesture(VirtualKey Key, VirtualKeyModifiers Modif
     /// it unhandled, as single letters a list or a tree uses for its own navigation.
     /// </summary>
     public bool AfterFocusedPart { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the key runs the command also while the cursor is in a text field: a key with
+    /// Ctrl that types nothing and that no text field uses.
+    /// </summary>
+    public bool WorksInText { get; init; }
 }

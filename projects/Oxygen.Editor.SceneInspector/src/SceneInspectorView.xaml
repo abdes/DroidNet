@@ -37,14 +37,14 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
-            <InfoBar
+            <controls:Banner
                 Title="{x:Bind ViewModel.PendingLiveSyncTitle, Mode=OneWay}"
                 Margin="4,0,4,6"
-                IsClosable="False"
-                IsOpen="{x:Bind ViewModel.HasPendingLiveSyncEdits, Mode=OneWay}"
+                ActionCommand="{x:Bind ViewModel.DismissPendingLiveSyncNoticeCommand}"
+                ActionLabel="Toast me!"
                 Message="{x:Bind ViewModel.PendingLiveSyncMessage, Mode=OneWay}"
                 Severity="Warning"
-                Visibility="{x:Bind ViewModel.HasPendingLiveSyncEdits, Mode=OneWay, Converter={StaticResource HasSelectionToVisibilityConverter}, ConverterParameter=False}" />
+                Visibility="{x:Bind ViewModel.ShowsPendingLiveSyncNotice, Mode=OneWay}" />
             <StackPanel Grid.Row="1">
                 <!--  The model as a whole, its root or nothing selected in its own document: its name and its facts  -->
                 <Border

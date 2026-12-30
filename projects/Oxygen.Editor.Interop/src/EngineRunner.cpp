@@ -7,7 +7,6 @@
 #include "pch_clr.h"
 
 #pragma managed(push, off)
-#include <cstdint>
 #include <exception>
 #include <functional>
 #include <memory>
@@ -16,27 +15,10 @@
 #include <string>
 #include <utility>
 
-#ifdef _WIN32
-#include <WinSock2.h> // include before any header that might include <windows.h>
-#endif
-
-#include <dxgi.h>
-
-#include <Oxygen/Base/Detail/NamedType_impl.h>
-#include <Oxygen/Base/ObserverPtr.h>
-#include <Oxygen/Config/EngineConfig.h>
-#include <Oxygen/Config/GraphicsConfig.h>
-#include <Oxygen/Config/RendererConfig.h>
 #include <Oxygen/EditorInterface/Api.h>
 #include <Oxygen/EditorInterface/EngineContext.h>
-#include <Oxygen/Engine/AsyncEngine.h>
-#include <Oxygen/Graphics/Common/Queues.h>
-#include <Oxygen/Graphics/Common/Types/QueueRole.h>
-#include <Oxygen/SceneSync/SceneObserverSyncModule.h>
-#include <Oxygen/Vortex/Renderer.h>
-#include <Oxygen/Vortex/RendererCapability.h>
 
-#include <EditorModule/EditorModule.h>
+#include <EditorModule/EditorModules.h>
 #pragma managed(pop)
 
 #pragma managed
@@ -45,12 +27,6 @@
 #include <LogHandler.h>
 #include <Utils/TokenHelpers.h>
 #include <msclr/gcroot.h>
-
-// WinUI 3 ISwapChainPanelNative definition (desktop IID)
-struct __declspec(uuid("63AAD0B8-7C24-40FF-85A8-640D944CC325"))
-  ISwapChainPanelNative : public IUnknown {
-  virtual HRESULT STDMETHODCALLTYPE SetSwapChain(IDXGISwapChain* swapChain) = 0;
-};
 
 using namespace System;
 using namespace System::Diagnostics;
@@ -71,12 +47,6 @@ namespace Oxygen::Interop {
       msclr::gcroot<TaskCompletionSource<bool>^> owner(ready);
       return [owner]() { owner->TrySetResult(true); };
     }
-
-    // The editor shows what the runtime renders, and its viewports use the
-    // shadow debug views and GPU diagnostics: it takes every capability.
-    // ImGui stays governed by its own renderer setting.
-    constexpr auto kEditorVortexCapabilities
-      = oxygen::vortex::RendererCapabilityFamily::kAll;
 
   } // namespace
 
@@ -128,125 +98,29 @@ namespace Oxygen::Interop {
     render_thread_context_ = nullptr;
   }
 
-  auto EngineRunner::CreateEngine(EditorEngineConfigManaged^ engine_cfg)
-    -> EngineContext^ {
-    return CreateEngine(engine_cfg, IntPtr::Zero);
-  }
-
   auto EngineRunner::CreateEngine(EngineConfig^ engine_cfg) -> EngineContext^ {
-    return CreateEngine(engine_cfg, IntPtr::Zero);
-  }
-
-  auto EngineRunner::CreateEngine(EngineConfig^ engine_cfg,
-    IntPtr swapChainPanel) -> EngineContext
-    ^ {
     auto editor_cfg = ConfigFactory::CreateDefaultEditorEngineConfig();
     editor_cfg->Engine = engine_cfg;
-    if (engine_cfg != nullptr) {
-      if (engine_cfg->Graphics != nullptr) {
-        editor_cfg->Platform->Headless = engine_cfg->Graphics->Headless;
-      }
-    }
-    return CreateEngine(editor_cfg, swapChainPanel);
+    return CreateEngine(editor_cfg);
   }
 
-  auto EngineRunner::CreateEngine(EditorEngineConfigManaged^ engine_cfg,
-    IntPtr swapChainPanel) -> EngineContext
-    ^ {
-    using namespace oxygen::graphics;
-    using namespace oxygen::engine;
-
+  auto EngineRunner::CreateEngine(EditorEngineConfigManaged^ engine_cfg)
+    -> EngineContext^ {
+    if (engine_cfg == nullptr) {
+      throw gcnew ArgumentNullException("engine_cfg");
+    }
     if (disposed_) {
       throw gcnew ObjectDisposedException("EngineRunner");
     }
 
     ui_dispatcher_->CaptureCurrent(gcnew String(L"CreateEngine"));
 
-    try {
-      // Translate managed editor startup config into native config.
-      auto effective_cfg = engine_cfg != nullptr
-        ? engine_cfg
-        : ConfigFactory::CreateDefaultEditorEngineConfig();
-      oxygen::engine::interop::EditorEngineConfig native_cfg =
-        effective_cfg->ToNative();
+    EnsureSurfaceRegistry();
+    GetSurfaceRegistry()->Clear();
 
-      // If we have a swap chain panel, we are in editor mode.
-      // We need to configure the engine to be headless (no SDL window)
-      if (swapChainPanel != IntPtr::Zero) {
-        native_cfg.platform.headless = true;
-        native_cfg.engine.graphics.headless = true;
-        native_cfg.engine.enable_asset_loader = true;
-      }
-
-      // Create the native engine context (unique ownership from factory).
-      auto native_unique = interop::CreateEngine(native_cfg);
-      if (!native_unique) {
-        return nullptr; // creation failed
-      }
-
-      // Promote unique_ptr to shared_ptr for the managed wrapper lifetime model.
-      std::shared_ptr<interop::EngineContext> shared(native_unique.release());
-
-      EnsureSurfaceRegistry();
-      auto registry = GetSurfaceRegistry();
-      registry->Clear();
-
-      if (shared->engine) {
-        interop::LogInfoMessage(
-          "Registering scene sync, renderer, and EditorModule with surface registry.");
-
-        auto renderer_config = shared->renderer_config;
-        if (renderer_config.upload_queue_key.empty()) {
-          renderer_config.upload_queue_key =
-            shared->queue_strategy.KeyFor(QueueRole::kTransfer).get();
-        }
-
-        const auto renderer_capabilities = kEditorVortexCapabilities;
-        interop::LogInfoMessage(fmt::format(fmt::runtime(
-          "Creating editor Vortex renderer with capabilities: {}"),
-          oxygen::vortex::to_string(renderer_capabilities)).c_str());
-
-        shared->engine->RegisterModule(
-          std::make_unique<oxygen::scenesync::SceneObserverSyncModule>(
-            oxygen::engine::kSceneObserverSyncModulePriority));
-
-        auto renderer_unique = std::make_unique<oxygen::vortex::Renderer>(
-          shared->gfx_weak, std::move(renderer_config), renderer_capabilities);
-        shared->renderer = oxygen::observer_ptr<oxygen::vortex::Renderer>(
-          renderer_unique.get());
-        shared->engine->RegisterModule(std::move(renderer_unique));
-
-        // Register the Editor module (requires surface registry)
-        auto module = std::make_unique<EditorModule>(registry);
-        shared->engine->RegisterModule(std::move(module));
-      }
-
-      return gcnew EngineContext(shared);
-    }
-    catch (const std::exception& ex) {
-      LogInfoMessage(ex.what());
-#if defined(_DEBUG) ||                                                         \
-    !defined(NDEBUG) // FIXME: use proper logging with LoguruWrapper
-      ::System::Diagnostics::Debug::WriteLine(gcnew::System::String(ex.what()));
-#endif
-      return nullptr;
-    }
-    catch (...) {
-#if defined(_DEBUG) ||                                                         \
-    !defined(NDEBUG) // FIXME: use proper logging with LoguruWrapper
-      ::System::Diagnostics::Debug::WriteLine(
-        "Unknown exception in EngineRunner::CreateEngine");
-#endif
-      return nullptr;
-    }
-  }
-
-  auto EngineRunner::RunEngine(EngineContext^ ctx) -> void {
-    auto task = RunEngineAsync(ctx);
-    if (task == nullptr) {
-      return;
-    }
-    task->Wait();
+    return gcnew EngineContext(
+      std::shared_ptr<oxygen::engine::interop::EngineContext>(
+        oxygen::engine::interop::CreateEngine(engine_cfg->ToNative())));
   }
 
   auto EngineRunner::RunEngineAsync(EngineContext^ ctx) -> Task^ {
@@ -400,8 +274,9 @@ namespace Oxygen::Interop {
       catch (...) { /* swallow logging failures */
       }
 
-      oxygen::engine::interop::RunEngine(
-        ctx->NativeShared(), MakeEngineReadyCallback(ready));
+      oxygen::engine::interop::RunEngine(ctx->NativeShared(),
+        MakeEditorModules(GetSurfaceRegistry()),
+        MakeEngineReadyCallback(ready));
 
       try {
         auto endMsg =

@@ -14,9 +14,9 @@ create a cohesive testing experience.
 
 ## Technology Stack
 
-- **Runtime:** .NET 10.0 and .NET 10.0 Windows
+- **Runtime:** .NET, with and without the Windows APIs
 - **Testing Framework:** MSTest 4.0
-- **Dependency Injection:** DryIoc 6.0 (preview)
+- **Dependency Injection:** DryIoc
 - **Logging:** Serilog with Console and Debug sinks
 - **Assertion Library:** AwesomeAssertions (via dependent test projects)
 - **Reflection & Destructuring:** Destructurama.Attributed

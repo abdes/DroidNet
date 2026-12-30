@@ -7,7 +7,7 @@ using System.Collections.Immutable;
 
 namespace Oxygen.Editor.Runtime.Engine;
 
-/// <summary>Exposes native acknowledgements without deriving readiness from paths or queued commands.</summary>
+/// <content>Tracks which content the engine has mounted and publishes the changes in order.</content>
 public sealed partial class EngineService
 {
     private readonly ConcurrentQueue<RuntimeContentSnapshot> contentChanges = new();

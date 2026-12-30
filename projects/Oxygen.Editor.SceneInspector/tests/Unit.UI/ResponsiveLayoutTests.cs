@@ -4,6 +4,7 @@
 
 using AwesomeAssertions;
 using CommunityToolkit.WinUI;
+using CommunityToolkit.WinUI.Controls;
 using DroidNet.Tests;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -46,5 +47,18 @@ internal sealed partial class ResponsiveLayoutTests : VisualUserInterfaceTests
         _ = error.TransformToVisual(view).TransformPoint(default).Y.Should().BeGreaterThanOrEqualTo(
             scale.TransformToVisual(view).TransformPoint(default).Y + scale.ActualHeight);
         number.CancelEdit();
+    });
+
+    [TestMethod]
+    public Task TheScopesOfASceneFitInOneRow() => EnqueueAsync(async () =>
+    {
+        using var scenario = await EnvironmentInspectorScenario.LoadAsync(LoadTestContentAsync, width: 320).ConfigureAwait(true);
+        var selector = (Segmented)scenario.View.FindName("ScenePropertyScopeSelector");
+        var scopes = selector.Items.OfType<SegmentedItem>().Where(item => item.Visibility == Visibility.Visible).ToList();
+
+        _ = scopes.Should().HaveCountGreaterThan(1);
+        var places = scopes.ConvertAll(item => item.TransformToVisual(selector).TransformPoint(default));
+        _ = places.Select(place => place.Y).Distinct().Should().ContainSingle();
+        _ = (places[^1].X + scopes[^1].ActualWidth).Should().BeLessThanOrEqualTo(selector.ActualWidth);
     });
 }

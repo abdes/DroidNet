@@ -5,7 +5,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
-using Oxygen.Editor.Controls.Feedback;
 using Oxygen.Managed.Core.Diagnostics;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Storage;
@@ -53,17 +52,6 @@ public sealed partial class ModelImportDialogView : UserControl
     /// <param name="status">The file's status.</param>
     /// <returns>Visible unless the file is ready.</returns>
     internal static Visibility StatusVisibility(ModelImportFileStatus status) => status == ModelImportFileStatus.Ready ? Visibility.Collapsed : Visibility.Visible;
-
-    /// <summary>Gets the card severity of a diagnostic.</summary>
-    /// <param name="severity">The diagnostic's severity.</param>
-    /// <returns>The card's severity.</returns>
-    internal static DiagnosticCardSeverity SeverityOf(DiagnosticSeverity severity)
-        => severity switch
-        {
-            >= DiagnosticSeverity.Error => DiagnosticCardSeverity.Error,
-            DiagnosticSeverity.Warning => DiagnosticCardSeverity.Warning,
-            _ => DiagnosticCardSeverity.Informational,
-        };
 
     /// <summary>Gets the facts bar's severity: the most serious finding's.</summary>
     /// <param name="severity">The most serious finding's severity.</param>

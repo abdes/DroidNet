@@ -5,6 +5,7 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml.Controls;
 using Oxygen.Editor.Runtime.Engine;
+using Oxygen.Editor.Runtime.RemoteControl;
 using Oxygen.Editor.World;
 using Oxygen.Managed.Core;
 
@@ -26,6 +27,11 @@ internal sealed class FakeEngineSession : EngineSession
     public bool AlwaysRenderPanes { get; private set; }
 
     public GroundGridSettings? GroundGrid { get; private set; }
+
+    public int PaneRenders { get; private set; }
+
+    public Func<CancellationToken, Task<RemoteControlClient>> Connect { get; set; }
+        = static _ => Task.FromException<RemoteControlClient>(new RemoteControlException("The fake engine has no remote control."));
 
     public override IRuntimeCommandTransport Commands { get; } = Moq.Mock.Of<IRuntimeCommandTransport>();
 
@@ -51,7 +57,7 @@ internal sealed class FakeEngineSession : EngineSession
 
     public IEngineStartupSettings? StartupSettings { get; private set; }
 
-    public override void Initialize(IEngineStartupSettings settings, string? editorCVarsArchivePath, ILogger? logger)
+    public override void Initialize(IEngineStartupSettings settings, ILogger? logger)
     {
         this.StartupSettings = settings;
         this.LoggingVerbosity = settings.LoggingVerbosity;
@@ -83,6 +89,10 @@ internal sealed class FakeEngineSession : EngineSession
     public override void SetAlwaysRenderPanes(bool alwaysRender) => this.AlwaysRenderPanes = alwaysRender;
 
     public override void SetGroundGrid(GroundGridSettings settings) => this.GroundGrid = settings;
+
+    public override void RenderPanesOnce() => this.PaneRenders++;
+
+    public override Task<RemoteControlClient> ConnectAsync(CancellationToken cancellationToken) => this.Connect(cancellationToken);
 
     public override Task CompleteLoopCleanupAsync()
     {

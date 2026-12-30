@@ -5,6 +5,7 @@
 using DroidNet.Mvvm.Generators;
 using Microsoft.UI.Xaml.Controls;
 using Oxygen.Editor.Shell.Commands;
+using Oxygen.Editor.Shell.Palette;
 
 namespace Oxygen.Editor.DocumentWindows;
 
@@ -25,9 +26,10 @@ public sealed partial class DocumentWindowView : UserControl
         this.InitializeComponent();
         this.Loaded += (_, _) =>
         {
-            if (!this.commandsBound && this.ViewModel?.Commands is { } commands)
+            if (!this.commandsBound && this.ViewModel is { Commands: { } commands, Palette: { } palette })
             {
                 CommandKeyBindings.Attach(this, commands);
+                PalettePopup.Attach(this, palette);
                 this.commandsBound = true;
             }
         };

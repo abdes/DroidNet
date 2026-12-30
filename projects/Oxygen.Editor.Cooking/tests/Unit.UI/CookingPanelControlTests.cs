@@ -122,7 +122,7 @@ public sealed partial class CookingPanelControlTests : VisualUserInterfaceTests
             .ScrollIntoView(model.SelectedRun.Issues.Single(item => string.Equals(item.Message, message, StringComparison.Ordinal)));
         await this.WaitForReadingAsync(() => FindText(view, message) is not null).ConfigureAwait(true);
         var row = FindText(view, message)!.FindAscendant<ListViewItem>()!;
-        var action = row.FindDescendant<HyperlinkButton>(element => Equals(element.Content, "Go to property"))!;
+        var action = row.FindDescendant<Button>(element => Equals(element.Content, "Go to property"))!;
         _ = action.Visibility.Should().Be(Visibility.Visible);
         _ = model.SelectedRun.Issues.Select(static item => item.Scope).Should().Equal("OtherScene", "Main");
         _ = model.SelectedRun.SelectedIssue.Should().BeSameAs(model.SelectedRun.Issues[0], "the first issue is selected by default");

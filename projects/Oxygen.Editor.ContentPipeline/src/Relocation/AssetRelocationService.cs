@@ -432,12 +432,16 @@ public sealed partial class AssetRelocationService(IContentCookCoordinator coord
     }
 
     // A copied record is a new model: it reads the same settings from where it now is, with an identity of its own, and has
-    // published nothing. What it read stays known, so its companions are.
+    // published nothing. What it read stays known, so its companions are. One too damaged to be read is copied as it is.
     private static byte[] RewriteCopiedRecord(ProjectContext project, FileSystemPath source, FileSystemPath target, byte[] content, RelocationMap map)
     {
         var identity = AssetFileTypes.ToIdentity(RelocationPaths.ToVirtual(project, source)!);
         var copied = AssetFileTypes.ToIdentity(RelocationPaths.ToVirtual(project, target)!);
-        var record = ModelImportSettings.Parse(content, identity);
+        if (ModelImportRecovery.From(content, identity).Settings is not { } record)
+        {
+            return content;
+        }
+
         var file = record.ResolveSource(project);
         var reference = (file is null ? null : project.ToFileReference(copied, map.MapPath(file))) ?? record.Source;
         return (ModelImportSettings.Create(copied, reference, record.Settings) with { SourceFingerprint = record.SourceFingerprint }).ToBytes();
@@ -523,8 +527,8 @@ public sealed partial class AssetRelocationService(IContentCookCoordinator coord
             : GetDeletedTextureFiles(project, index, path);
     }
 
-    // A file or folder goes with the texture descriptors that name it as their image, a model with its preview, and a folder
-    // with the records of the models it holds.
+    // A file or folder goes with the texture descriptors that name it as their image, a model with its preview and an import
+    // record too damaged to say what model it is of, and a folder with the records of the models it holds.
     private static List<FileSystemPath> GetDeletedFilesWithDescriptors(ProjectContext project, AuthoredReferenceIndex index, FileSystemPath path, bool isDirectory, List<FileSystemPath> records)
     {
         var fileSystem = project.FileSystem;
@@ -532,11 +536,10 @@ public sealed partial class AssetRelocationService(IContentCookCoordinator coord
             && descriptor.Location.Parent == path.Parent
             && AuthoredReferenceFormat.ReadTextureSources(project, descriptor.Location, fileSystem.File.ReadAllBytes(descriptor.Location.FullPath)).Contains(path))
             .Select(static descriptor => descriptor.Location);
-        FileSystemPath[] preview = !isDirectory && AssetFileTypes.Is(path.Name, AssetFileCategory.Model)
-            && FileSystemPath.From(AssetFileTypes.PreviewOf(path.FullPath)) is var previewPath && fileSystem.File.Exists(previewPath.FullPath)
-                ? [previewPath]
-                : [];
-        return [path, .. descriptors, .. preview, .. records];
+        var namedAfterModel = !isDirectory && AssetFileTypes.Is(path.Name, AssetFileCategory.Model)
+            ? new[] { AssetFileTypes.PreviewOf(path.FullPath), path.FullPath + ModelImportSettings.RecordSuffix }.Where(fileSystem.File.Exists).Select(FileSystemPath.From)
+            : [];
+        return [path, .. descriptors, .. namedAfterModel, .. records];
     }
 
     private static List<FileSystemPath> GetDeletedTextureFiles(ProjectContext project, AuthoredReferenceIndex index, FileSystemPath path)

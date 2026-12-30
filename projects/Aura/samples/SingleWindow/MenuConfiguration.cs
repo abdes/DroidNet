@@ -45,8 +45,7 @@ internal static class MenuConfiguration
                 var loggerFactory = resolver.Resolve<ILoggerFactory>();
                 return new MenuProvider(MainMenuId, () => BuildMainMenu(loggerFactory));
             },
-            Reuse.Singleton,
-            serviceKey: MainMenuId);
+            Reuse.Singleton);
 
         return container;
     }

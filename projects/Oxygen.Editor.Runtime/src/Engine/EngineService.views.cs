@@ -7,10 +7,7 @@ using Oxygen.Managed.Core;
 
 namespace Oxygen.Editor.Runtime.Engine;
 
-/// <summary>
-/// EngineService: view-management partial implementation.
-/// Keeps view lifecycle operations separated from the core engine startup/lease logic.
-/// </summary>
+/// <content>Creates and destroys the engine's views, and sets their cameras and rendering options.</content>
 public sealed partial class EngineService
 {
     /// <inheritdoc/>

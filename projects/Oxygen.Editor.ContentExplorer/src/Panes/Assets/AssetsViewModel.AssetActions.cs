@@ -10,17 +10,13 @@ using Oxygen.Editor.ContentExplorer.Panes.Assets;
 using Oxygen.Editor.ContentExplorer.Panes.Assets.Layouts;
 using Oxygen.Editor.ContentExplorer.Relocation;
 using Oxygen.Editor.ContentPipeline.Relocation;
-using Oxygen.Editor.Models;
 using Oxygen.Managed.Assets;
 using Oxygen.Managed.Assets.Catalog;
 using Oxygen.Managed.Core;
 
 namespace Oxygen.Editor.ContentExplorer;
 
-/// <summary>
-/// Commands that act on the selected assets: open, rename, move, copy, delete, references, paths, File Explorer
-/// and the cooking jobs. Renames and moves update every authored reference in one transaction.
-/// </summary>
+/// <content>Provides the commands on the selected assets, from renaming to cooking.</content>
 public partial class AssetsViewModel
 {
     private const string ReadOnlyReason = "Cooked, built-in and mounted content is read-only.";
@@ -183,7 +179,7 @@ public partial class AssetsViewModel
         }
 
         // A model is named by its identity, whichever file stands for it; relocation moves its record and companions.
-        var isModel = ModelImportRecords.TryRead(project, asset.Identity) is not null;
+        var isModel = asset.Kind == AssetKind.Model && asset.ImportSource is not null;
         return new(
             RelocationPaths.ToVirtual(project, path) is { } file ? (isModel ? asset.Identity : file) : null,
             path,
@@ -192,7 +188,7 @@ public partial class AssetsViewModel
             isModel ? path : asset.ImportSourcePath);
     }
 
-    private IReadOnlyList<AssetTarget> DescribeSelection() => this.selectionTargets ??= [.. this.SelectedAssets.Select(this.Describe)];
+    private IReadOnlyList<AssetTarget> DescribeSelection() => this.selectionTargets ??= (AssetTarget[])[.. this.SelectedAssets.Select(this.Describe)];
 
     private string? GetRenameBlocker()
     {
@@ -207,35 +203,42 @@ public partial class AssetsViewModel
         }
 
         var target = this.DescribeSelection()[0];
-        return target.IsImportedOutput ? "This asset belongs to its imported model. Rename the model instead."
-            : target.VirtualPath is null ? ReadOnlyReason : null;
+        if (target.IsImportedOutput)
+        {
+            return "This asset belongs to its imported model. Rename the model instead.";
+        }
+
+        return target.VirtualPath is null ? ReadOnlyReason : null;
     }
 
     private string? GetTransferBlocker()
-    {
-        var targets = this.DescribeSelection();
-        return relocation is null ? UnavailableReason : targets.Count == 0 ? "Select items to move or copy."
-            : targets.Any(static target => target.IsImportedOutput) ? "Imported assets belong to their model. Move the model instead."
-            : targets.Any(static target => target.VirtualPath is null) ? ReadOnlyReason
-            : null;
-    }
+        => this.GetSelectionBlocker("Select items to move or copy.", "Imported assets belong to their model. Move the model instead.");
 
     private string? GetDuplicateBlocker()
-    {
-        var targets = this.DescribeSelection();
-        return relocation is null ? UnavailableReason : targets.Count == 0 ? "Select items to duplicate."
-            : targets.Any(static target => target.IsImportedOutput) ? "Imported assets belong to their model. Import the model again instead."
-            : targets.Any(static target => target.VirtualPath is null) ? ReadOnlyReason
-            : null;
-    }
+        => this.GetSelectionBlocker("Select items to duplicate.", "Imported assets belong to their model. Import the model again instead.");
 
     private string? GetDeleteBlocker()
+        => this.GetSelectionBlocker("Select items to delete.", "Imported assets belong to their model. Delete the model instead.");
+
+    private string? GetSelectionBlocker(string nothingSelected, string importedSelected)
     {
+        if (relocation is null)
+        {
+            return UnavailableReason;
+        }
+
         var targets = this.DescribeSelection();
-        return relocation is null ? UnavailableReason : targets.Count == 0 ? "Select items to delete."
-            : targets.Any(static target => target.IsImportedOutput) ? "Imported assets belong to their model. Delete the model instead."
-            : targets.Any(static target => target.VirtualPath is null) ? ReadOnlyReason
-            : null;
+        if (targets.Count == 0)
+        {
+            return nothingSelected;
+        }
+
+        if (targets.Any(static target => target.IsImportedOutput))
+        {
+            return importedSelected;
+        }
+
+        return targets.Any(static target => target.VirtualPath is null) ? ReadOnlyReason : null;
     }
 
     private void OnRelocationCompleted(object? sender, AssetRelocationCompletedEventArgs e)
@@ -288,7 +291,7 @@ public partial class AssetsViewModel
         var current = target.IsFolder ? name : RelocationPaths.GetDisplayName(name);
         if (await relocation.PromptNameAsync("Rename", current).ConfigureAwait(true) is { } newName)
         {
-            var request = new AssetRelocationRequest { Moves = [new(target.VirtualPath!, RelocationPaths.Rename(target.VirtualPath!, newName, target.IsFolder))] };
+            var request = new AssetRelocationRequest { Moves = (AssetRelocationMove[])[new(target.VirtualPath!, RelocationPaths.Rename(target.VirtualPath!, newName, target.IsFolder))] };
             _ = await relocation.RelocateAsync(request, "Rename").ConfigureAwait(true);
         }
     }
@@ -308,7 +311,7 @@ public partial class AssetsViewModel
             return;
         }
 
-        contentExplorerState.SetClipboard([.. this.DescribeSelection().Select(static target => target.VirtualPath!)], isCut);
+        contentExplorerState.SetClipboard((AssetPath[])[.. this.DescribeSelection().Select(static target => target.VirtualPath!)], isCut);
     }
 
     private bool CanPaste() => relocation is not null && contentExplorerState.Clipboard.Count != 0 && this.IsSelectedFolderWritable();
@@ -342,7 +345,7 @@ public partial class AssetsViewModel
         var targets = this.DescribeSelection();
         foreach (var group in targets.GroupBy(static target => target.VirtualPath!.Parent!))
         {
-            if (await relocation.CopyAsync([.. group.Select(static target => target.VirtualPath!)], group.Key, "Duplicate").ConfigureAwait(true) is { Succeeded: false })
+            if (await relocation.CopyAsync((AssetPath[])[.. group.Select(static target => target.VirtualPath!)], group.Key, "Duplicate").ConfigureAwait(true) is { Succeeded: false })
             {
                 return;
             }
@@ -360,7 +363,7 @@ public partial class AssetsViewModel
         }
 
         var targets = this.DescribeSelection();
-        _ = await relocation.DeleteAsync([.. targets.Select(static target => target.VirtualPath!)]).ConfigureAwait(true);
+        _ = await relocation.DeleteAsync((AssetPath[])[.. targets.Select(static target => target.VirtualPath!)]).ConfigureAwait(true);
     }
 
     private bool CanFindReferences() => relocation is not null && this.DescribeSelection() is [{ VirtualPath: not null }];

@@ -65,9 +65,10 @@ internal static class TestSceneEditorServices
         var settings = Mock.Of<IEditorSettingsManager>();
         var engineSettings = new Mock<ISettingsService<IEngineStartupSettings>>();
         _ = engineSettings.SetupGet(value => value.Settings).Returns(new EngineStartupSettings());
+        preview ??= Mock.Of<IScenePreview>();
         return new SceneEditorServices(
             engine,
-            preview ?? Mock.Of<IScenePreview>(),
+            preview,
             inputCommitter ?? Mock.Of<IDocumentInputCommitter>(),
             publisher,
             reducer,
@@ -78,7 +79,7 @@ internal static class TestSceneEditorServices
             new SceneSelectionService(),
             new SceneInteractionKit().Create(session, publisher, reducer),
             new SceneViews(),
-            new ViewportServices(engine, previewSettings, engineSettings.Object, publisher, reducer),
+            new ViewportServices(engine, preview, previewSettings, engineSettings.Object, publisher, reducer),
             previewSettings,
             new ViewportStateService(session, settings, publisher, reducer),
             new TransformToolSettingsService(settings: null),

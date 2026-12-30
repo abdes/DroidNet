@@ -4,7 +4,7 @@
 
     <PropertyGroup>
         <UseWinUI>true</UseWinUI>
-        <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+        <TargetFramework>$(NetWindowsTarget)</TargetFramework>
 
         <Title>Oxygen Editor Problems</Title>
         <Description>The Problems panel: the problems of every asset family of the project and of the running scene.</Description>
@@ -24,6 +24,7 @@
     <ItemGroup>
         <ProjectReference Include="$(ProjectsRoot)/Mvvm/src/Mvvm.csproj" />
         <ProjectReference Include="$(ProjectsRoot)/Routing/Routing.Abstractions/src/Routing.Abstractions.csproj" />
+        <ProjectReference Include="$(ProjectsRoot)/Oxygen.Editor.Controls/src/Oxygen.Editor.Controls.csproj" />
         <ProjectReference Include="$(ProjectsRoot)/Oxygen.Editor.LivePreview/src/Oxygen.Editor.LivePreview.csproj" />
         <ProjectReference Include="$(ProjectsRoot)/Oxygen.Editor.Pickers/src/Oxygen.Editor.Pickers.csproj" />
         <ProjectReference Include="$(ProjectsRoot)/Oxygen.Editor.Projects/src/Oxygen.Editor.Projects.csproj" />

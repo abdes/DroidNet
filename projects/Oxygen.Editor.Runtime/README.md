@@ -122,6 +122,7 @@ stateDiagram-v2
     Ready --> Starting: StartAsync()
     Starting --> Running: Success
     Starting --> Faulted: Failure
+    Starting --> ShuttingDown: ShutdownAsync(), no failure
 
     Ready --> ShuttingDown: ShutdownAsync()
     Running --> ShuttingDown: ShutdownAsync()
@@ -137,26 +138,25 @@ stateDiagram-v2
 
     note right of Initializing
         Transient state
-        Creating and initializing engine
+        Verifying libraries, preparing configuration
         No operations allowed
     end note
 
     note right of Ready
-        Engine initialized in headless mode
-        Render loop not running
-        Can query/modify properties
+        Nothing of the engine exists yet
+        Only its logging can be changed
         Can call StartAsync()
     end note
 
     note right of Starting
         Transient state
-        Spawning engine loop task
+        Graphics and modules load on the engine thread
         No operations allowed
     end note
 
     note right of Running
         Engine frame loop active
-        Surface and view operations allowed
+        Settings, surfaces and views allowed
         Can call ShutdownAsync()
     end note
 
@@ -170,6 +170,40 @@ stateDiagram-v2
         Fatal error occurred
         Only InitializeAsync() allowed
     end note
+```
+
+### How the engine is started
+
+[`NativeEngineSession.CreateConfig`](src/Engine/NativeEngineSession.Settings.cs)
+says with what: the libraries' shaders and content, a workspace, and remote
+control, through which the editor sends commands. The
+[design](../Oxygen.Editor/design/preview/engine-hosting/README.md) has the
+reasons.
+
+### Commands of an engine
+
+`IEngineCommands` runs a command of an engine by its name and gives the answer,
+whether it worked or not. It also tells which commands have run, whoever sent
+them. There are two: `IEngineService.Commands` for the engine that draws the
+viewports, and the one that Play has for the running game. Both speak to their
+engine through its remote control, with the client in
+[`RemoteControl`](src/RemoteControl/RemoteControlClient.cs).
+
+The editor's engine takes commands a moment after it runs. When the connection
+fails, it draws all the same, and the log says why. After every command, each
+viewport is drawn once more, because no pane can see that a variable has
+changed.
+
+`EngineConsole` is what people type lines into: one for each engine, over its
+`IEngineCommands`. It sends a line as it was typed, hands on what the engine has
+said without changing a word, and has the lines that still run, which can be
+called off. Its `Catalog` knows the engine's commands and variables: it asks for
+them once, when the engine becomes available, and then reads only the variables
+that somebody has set.
+
+```csharp
+using var console = new EngineConsole(engine.Commands, TimeProvider.System);
+await console.RunLineAsync("vtx.local_fog.enable false");
 ```
 
 ### Surface Leasing Model
@@ -186,14 +220,13 @@ sequenceDiagram
     participant ENG as Native Engine
 
     Caller->>ES: InitializeAsync()
-    ES->>ER: Create engine in headless mode
-    ER->>ENG: CreateEngine()
+    ES->>ER: CreateEngine(configuration)
     ER-->>ES: EngineContext
 
     Caller->>ES: StartAsync()
     ES->>ER: RunEngineAsync()
-    ER->>ENG: Start render loop
-    ER-->>ES: Loop running
+    ER->>ENG: Create and run, on its own thread
+    ER-->>ES: Running with all modules
 
     Caller->>ES: AttachViewportAsync(request, panel)
     ES->>ES: Check state is Running
@@ -308,9 +341,8 @@ communicates with the native engine asynchronously.
 
 ### Explicit Lifecycle Management
 
-- Engine is created during `InitializeAsync()` in headless mode (no render loop
-  yet)
-- Engine loop starts explicitly via `StartAsync()` - not automatic
+- `InitializeAsync()` only verifies the libraries and prepares the configuration
+- The engine is created and run by `StartAsync()`, on its own thread
 - Requires explicit `StartAsync()` call before attaching viewports
 - Caller must coordinate initialization and startup explicitly
 

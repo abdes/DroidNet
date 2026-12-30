@@ -336,7 +336,11 @@ serializer, validator, inspector control, cooker or applier states its own:
   unit declares `display_unit`; the only conversion is between `radian` and
   `degree`, the pair `degrees-to-radians` already defines. Dimensionless values,
   `bool`, `enum`, `asset` and `string` properties have no unit. UIs take every
-  unit string from the generated schema, never from a literal of their own.
+  unit string from the generated schema, never from a literal of their own: a
+  field names its unit (`SceneUnits.Metre`), and `NumberField` shows the
+  abbreviation, with the name in the tooltip and for assistive technology. An
+  f-number reads f/11, and a shutter rate reads as the time it stands for, 1/125
+  s.
 
 Defaults and ranges are written in authored units; the engine generator converts
 them through the property's `encoding` (such as `degrees-to-radians`) into field

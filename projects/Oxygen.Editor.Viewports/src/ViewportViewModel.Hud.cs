@@ -9,10 +9,7 @@ using Oxygen.Managed.Core.Diagnostics;
 
 namespace Oxygen.Editor.Viewports;
 
-/// <summary>
-/// The pane's heads-up display: what it renders (view mode, grid), what it overlays (camera
-/// preview, statistics), the layout picker and the navigation hint.
-/// </summary>
+/// <content>Provides the options and the overlays that the pane shows over its picture.</content>
 public partial class ViewportViewModel
 {
     /// <summary>The fewest stops a viewing pane takes off its content's exposure.</summary>
@@ -132,6 +129,10 @@ public partial class ViewportViewModel
     /// <summary>Gets or sets the switch to another pane arrangement, requested from the layout picker.</summary>
     public Action<SceneViewLayout>? OnLayoutRequested { get; set; }
 
+    /// <summary>Gets or sets the way to the engine's variables, whose note the focused pane shows, if the editor has one.</summary>
+    [ObservableProperty]
+    public partial EngineVariablesAccess? EngineVariables { get; set; }
+
     /// <summary>Gets or sets the source of the scene's node count shown by the statistics readout.</summary>
     public Func<int>? NodeCountProvider { get; set; }
 
@@ -199,10 +200,10 @@ public partial class ViewportViewModel
 
         return
         [
-            new(Title: null, [Option(0), Option(1), Option(2), Option(3)]),
-            new("Lighting", [Option(4), Option(5)]),
-            new("Buffer visualization", [Option(6), Option(7), Option(8), Option(9), Option(10)]),
-            new("Geometry", [Option(11), Option(12)]),
+            new(Title: null, (ViewportOption[])[Option(0), Option(1), Option(2), Option(3)]),
+            new("Lighting", (ViewportOption[])[Option(4), Option(5)]),
+            new("Buffer visualization", (ViewportOption[])[Option(6), Option(7), Option(8), Option(9), Option(10)]),
+            new("Geometry", (ViewportOption[])[Option(11), Option(12)]),
         ];
     }
 
@@ -211,33 +212,33 @@ public partial class ViewportViewModel
         ViewportLayoutOption Option(SceneViewLayout layout, string label)
             => new(layout, label, requested => this.OnLayoutRequested?.Invoke(requested));
 
+        ViewportLayoutOption[] twoPanes =
+        [
+            Option(SceneViewLayout.TwoMainLeft, "Main left"),
+            Option(SceneViewLayout.TwoMainRight, "Main right"),
+            Option(SceneViewLayout.TwoMainTop, "Main top"),
+            Option(SceneViewLayout.TwoMainBottom, "Main bottom"),
+        ];
+        ViewportLayoutOption[] threePanes =
+        [
+            Option(SceneViewLayout.ThreeMainLeft, "Main left"),
+            Option(SceneViewLayout.ThreeMainRight, "Main right"),
+            Option(SceneViewLayout.ThreeMainTop, "Main top"),
+            Option(SceneViewLayout.ThreeMainBottom, "Main bottom"),
+        ];
+        ViewportLayoutOption[] fourPanes =
+        [
+            Option(SceneViewLayout.FourMainLeft, "Main left"),
+            Option(SceneViewLayout.FourMainRight, "Main right"),
+            Option(SceneViewLayout.FourMainTop, "Main top"),
+            Option(SceneViewLayout.FourMainBottom, "Main bottom"),
+        ];
         return
         [
-            new("Single and quad", [Option(SceneViewLayout.OnePane, "One pane"), Option(SceneViewLayout.FourQuad, "Four quadrants")]),
-            new(
-                "Two panes",
-                [
-                    Option(SceneViewLayout.TwoMainLeft, "Main left"),
-                    Option(SceneViewLayout.TwoMainRight, "Main right"),
-                    Option(SceneViewLayout.TwoMainTop, "Main top"),
-                    Option(SceneViewLayout.TwoMainBottom, "Main bottom"),
-                ]),
-            new(
-                "Three panes",
-                [
-                    Option(SceneViewLayout.ThreeMainLeft, "Main left"),
-                    Option(SceneViewLayout.ThreeMainRight, "Main right"),
-                    Option(SceneViewLayout.ThreeMainTop, "Main top"),
-                    Option(SceneViewLayout.ThreeMainBottom, "Main bottom"),
-                ]),
-            new(
-                "Four panes",
-                [
-                    Option(SceneViewLayout.FourMainLeft, "Main left"),
-                    Option(SceneViewLayout.FourMainRight, "Main right"),
-                    Option(SceneViewLayout.FourMainTop, "Main top"),
-                    Option(SceneViewLayout.FourMainBottom, "Main bottom"),
-                ]),
+            new("Single and quad", (ViewportLayoutOption[])[Option(SceneViewLayout.OnePane, "One pane"), Option(SceneViewLayout.FourQuad, "Four quadrants")]),
+            new("Two panes", twoPanes),
+            new("Three panes", threePanes),
+            new("Four panes", fourPanes),
         ];
     }
 

@@ -36,11 +36,6 @@ internal static class EngineStartupSettingsExtensions
 
     private static void ApplyTo(this PlatformSettings settings, PlatformConfigManaged config)
     {
-        if (settings.Headless.HasValue)
-        {
-            config.Headless = settings.Headless.Value;
-        }
-
         if (settings.ThreadPoolSize.HasValue)
         {
             config.ThreadPoolSize = settings.ThreadPoolSize.Value;
@@ -188,16 +183,6 @@ internal static class EngineStartupSettingsExtensions
             config.PreferredCardDeviceId = settings.PreferredCardDeviceId.Value;
         }
 
-        if (settings.Headless.HasValue)
-        {
-            config.Headless = settings.Headless.Value;
-        }
-
-        if (settings.EnableImGui.HasValue)
-        {
-            config.EnableImGui = settings.EnableImGui.Value;
-        }
-
         if (settings.EnableVSync.HasValue)
         {
             config.EnableVSync = settings.EnableVSync.Value;
@@ -247,19 +232,14 @@ internal static class EngineStartupSettingsExtensions
 
     private static void ApplyTo(this PathFinderSettings settings, PathFinderConfigManaged config)
     {
-        if (!string.IsNullOrWhiteSpace(settings.WorkspaceRootPath))
+        if (!string.IsNullOrWhiteSpace(settings.EngineRootPath))
         {
-            config.WorkspaceRootPath = settings.WorkspaceRootPath;
+            config.EngineRootPath = settings.EngineRootPath;
         }
 
         if (!string.IsNullOrWhiteSpace(settings.ShaderLibraryPath))
         {
             config.ShaderLibraryPath = settings.ShaderLibraryPath;
-        }
-
-        if (!string.IsNullOrWhiteSpace(settings.CVarsArchivePath))
-        {
-            config.CVarsArchivePath = settings.CVarsArchivePath;
         }
 
         if (settings.SourceMounts.Count > 0)
@@ -274,9 +254,8 @@ internal static class EngineStartupSettingsExtensions
     }
 
     private static bool HasAnySetting(this PathFinderSettings settings)
-        => !string.IsNullOrWhiteSpace(settings.WorkspaceRootPath)
+        => !string.IsNullOrWhiteSpace(settings.EngineRootPath)
             || !string.IsNullOrWhiteSpace(settings.ShaderLibraryPath)
-            || !string.IsNullOrWhiteSpace(settings.CVarsArchivePath)
             || settings.SourceMounts.Count > 0
             || !string.IsNullOrWhiteSpace(settings.ScriptBytecodeCachePath);
 }

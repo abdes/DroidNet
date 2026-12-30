@@ -41,14 +41,7 @@ public sealed partial class WindowDecorationSettingsService(SettingsManager mana
             Buttons = WindowButtonsOptions.Default,
             Backdrop = BackdropKind.None,
         },
-        [WindowCategory.Tool] = new WindowDecorationOptions
-        {
-            Category = WindowCategory.Tool,
-            ChromeEnabled = true,
-            TitleBar = null,
-            Buttons = WindowButtonsOptions.Default with { ShowMaximize = false },
-            Backdrop = BackdropKind.Mica,
-        },
+        [WindowCategory.Tool] = WindowDecorationBuilder.ForToolWindow().Build(),
         [WindowCategory.Document] = new WindowDecorationOptions
         {
             Category = WindowCategory.Document,

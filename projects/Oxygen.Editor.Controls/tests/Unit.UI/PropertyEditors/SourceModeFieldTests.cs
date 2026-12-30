@@ -44,6 +44,25 @@ internal sealed class SourceModeFieldTests : VisualUserInterfaceTests
     });
 
     [TestMethod]
+    public Task TheModesStayInOneRowWhenTheFieldMovesInTheWindow() => EnqueueAsync(async () =>
+    {
+        var field = new SourceModeField { Label = "Scene visibility", ModeNames = Modes, SelectedIndex = 0 };
+        var before = new ContentControl { Content = field };
+        var host = new Grid { Width = 400, Children = { before } };
+        await LoadTestContentAsync(host).ConfigureAwait(true);
+
+        host.Children.Clear();
+        before.Content = null;
+        host.Children.Add(new ContentControl { Content = field });
+        await WaitForRenderAsync().ConfigureAwait(true);
+        await WaitForRenderAsync().ConfigureAwait(true);
+
+        var modes = field.FindDescendant<Segmented>()!;
+        _ = modes.FindDescendants().OfType<SegmentedItem>().Select(item => item.TransformToVisual(modes).TransformPoint(default).Y)
+            .Distinct().Should().ContainSingle();
+    });
+
+    [TestMethod]
     public Task AMixedIndexSelectsNoModeAndAChosenModeIsTheFieldsIndex() => EnqueueAsync(async () =>
     {
         var field = new SourceModeField { Label = "Cast shadows", ModeNames = Modes, SelectedIndex = -1 };

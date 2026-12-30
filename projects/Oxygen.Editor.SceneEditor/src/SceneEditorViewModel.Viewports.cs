@@ -12,10 +12,7 @@ using Oxygen.Managed.Core;
 
 namespace Oxygen.Editor.SceneEditor;
 
-/// <summary>
-/// The scene's viewport panes: layout, focus, maximize, the camera preview inset and the state kept
-/// across sessions.
-/// </summary>
+/// <content>Lays out the viewport panes and restores their state across sessions.</content>
 /// <remarks>
 /// Maximize is presentation only: the layout and pane indexes stay unchanged, and the hidden panes
 /// release their views but keep their state. A layout change creates and releases only the panes
@@ -165,6 +162,7 @@ public partial class SceneEditorViewModel
         viewport.OnLayoutRequested = requestedLayout => this.ChangeLayoutCommand.Execute(requestedLayout);
         viewport.PilotStarting = this.StopOtherPilotsAsync;
         viewport.NodeCountProvider = () => this.scene?.AllNodes.Count() ?? 0;
+        viewport.EngineVariables = this.engineVariables;
         this.AttachCameraServices(viewport);
         this.AttachSelectionServices(viewport);
         this.AttachGizmoServices(viewport);
@@ -289,7 +287,7 @@ public partial class SceneEditorViewModel
         var focused = this.Viewports.ToList().FindIndex(viewport => viewport.ViewportId == this.FocusedViewportId);
         this.ViewportStates.Update(
             scene.Id,
-            new SceneViewportState(this.CurrentLayout, Math.Max(focused, 0), [.. this.Viewports.Select(static viewport => viewport.CaptureState())]));
+            new SceneViewportState(this.CurrentLayout, Math.Max(focused, 0), (ViewportPaneState[])[.. this.Viewports.Select(static viewport => viewport.CaptureState())]));
     }
 
     [RelayCommand]

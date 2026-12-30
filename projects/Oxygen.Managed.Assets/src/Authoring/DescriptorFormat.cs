@@ -59,28 +59,19 @@ internal static class DescriptorFormat
     /// <returns>The schema's JSON text.</returns>
     public static string ReadSchemaText(string fileName) => Schemas.ReadText(fileName);
 
-    /// <summary>Describes the errors of a failed schema evaluation, one per line.</summary>
-    /// <param name="evaluation">The evaluation, in list output format.</param>
-    /// <returns>The errors.</returns>
-    public static string Describe(EvaluationResults evaluation)
-        => string.Join(Environment.NewLine, Issues(evaluation).Select(static issue => $"{issue.Location}: {issue.Error}"));
-
-    /// <summary>Lists the errors of a failed schema evaluation with the JSON pointer of the value each is about.</summary>
-    /// <param name="evaluation">The evaluation, in list output format.</param>
-    /// <returns>The errors, each with its value's pointer; empty for the document itself.</returns>
-    public static IEnumerable<(string Location, string Error)> Issues(EvaluationResults evaluation)
+    /// <summary>Checks a descriptor against its engine schema.</summary>
+    /// <param name="schema">The schema.</param>
+    /// <param name="descriptor">The descriptor.</param>
+    /// <param name="code">The code of the problem the family reports for a descriptor its schema refuses.</param>
+    /// <param name="message">What is wrong, for the user.</param>
+    /// <exception cref="AssetFormatException">The schema refuses the descriptor; the explanation has each refused value,
+    /// then what is around them.</exception>
+    public static void Validate(JsonSchema schema, JsonElement descriptor, string code, string message)
     {
-        foreach (var (keyword, error) in evaluation.Errors ?? new Dictionary<string, string>(StringComparer.Ordinal))
+        var issues = SchemaIssue.Find(schema, descriptor);
+        if (issues.Count > 0)
         {
-            yield return (evaluation.InstanceLocation.ToString(), $"{keyword} {error}");
-        }
-
-        foreach (var detail in evaluation.Details ?? [])
-        {
-            foreach (var issue in Issues(detail))
-            {
-                yield return issue;
-            }
+            throw Problem(code, message, string.Join(Environment.NewLine, SchemaIssue.Lines(issues)));
         }
     }
 

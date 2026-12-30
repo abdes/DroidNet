@@ -15,9 +15,9 @@ public enum EngineServiceState
     NoEngine = 0,
 
     /// <summary>
-    ///     The service is currently creating and initializing the runtime engine. Upon completion,
-    ///     the service will transition to either the <see cref="Ready"/> state on success, or the
-    ///     <see cref="Faulted"/> state on failure.
+    ///     The service is checking the runtime libraries and preparing the engine's startup
+    ///     configuration. Upon completion, the service will transition to either the <see
+    ///     cref="Ready"/> state on success, or the <see cref="Faulted"/> state on failure.
     /// </summary>
     /// <remarks>
     ///    This is a transient state that takes some time, and while in it, no operations on the
@@ -26,21 +26,23 @@ public enum EngineServiceState
     Initializing,
 
     /// <summary>
-    ///     The runtime engine is initialized, and ready to be started. At this point, certain
-    ///     properties may be queried and modified, and certain operations may be performed, but the
-    ///     engine loop is not yet running until <see cref="IEngineService.StartAsync"/> is called.
+    ///     The engine can be started with <see cref="IEngineService.StartAsync"/>. Nothing of it
+    ///     exists yet, so it takes no settings: only its logging can be changed already.
     /// </summary>
     Ready,
 
     /// <summary>
-    ///     The engine frame loop is starting. Upon completion, the service will transition to the
-    ///     <see cref="Running"/> state on success and to the <see cref="Faulted"/> state on failure.
+    ///     The engine is starting on its own thread: the graphics card, then the modules. A shutdown
+    ///     calls the start off, which is no failure. Upon completion, the service will transition to
+    ///     the <see cref="Running"/> state on success and to the <see cref="Faulted"/> state on
+    ///     failure.
     /// </summary>
     Starting,
 
     /// <summary>
-    ///     The engine is running. You may call <see cref="IEngineService.ShutdownAsync"/> to shut
-    ///     it down and return to the <see cref="NoEngine"/> state.
+    ///     The engine is running, and takes settings, scenes and commands. You may call <see
+    ///     cref="IEngineService.ShutdownAsync"/> to shut it down and return to the <see
+    ///     cref="NoEngine"/> state.
     /// </summary>
     Running,
 

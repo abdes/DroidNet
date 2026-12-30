@@ -5,6 +5,7 @@
 using DryIoc;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.UI;
 using Microsoft.UI.Xaml;
 
 namespace DroidNet.Aura.Windowing;
@@ -87,7 +88,16 @@ public sealed partial class DefaultWindowFactory : IWindowFactory
     }
 
     /// <inheritdoc/>
-    public async Task<TWindow> CreateDecoratedWindow<TWindow>(WindowCategory category)
+    public Task<TWindow> CreateDecoratedWindow<TWindow>(WindowCategory category)
+        where TWindow : Window
+        => this.CreateDecoratedAsync<TWindow>(category, window => this.windowManagerService.RegisterDecoratedWindowAsync(window, category));
+
+    /// <inheritdoc/>
+    public Task<TWindow> CreateOwnedWindow<TWindow>(WindowCategory category, WindowId owner)
+        where TWindow : Window
+        => this.CreateDecoratedAsync<TWindow>(category, window => this.windowManagerService.RegisterOwnedWindowAsync(window, category, owner));
+
+    private async Task<TWindow> CreateDecoratedAsync<TWindow>(WindowCategory category, Func<TWindow, Task> registerAsync)
         where TWindow : Window
     {
         this.LogCreateDecoratedWindow(category);
@@ -96,7 +106,7 @@ public sealed partial class DefaultWindowFactory : IWindowFactory
         {
             // Create the window using the generic method
             var window = this.container.Resolve<TWindow>();
-            _ = await this.windowManagerService.RegisterDecoratedWindowAsync(window, category).ConfigureAwait(false);
+            await registerAsync(window).ConfigureAwait(false);
 
             this.LogDecoratedWindowCreated(category, window.GetType());
             return window;

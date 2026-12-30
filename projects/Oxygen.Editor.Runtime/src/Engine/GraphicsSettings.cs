@@ -35,16 +35,6 @@ public sealed class GraphicsSettings
     public long? PreferredCardDeviceId { get; set; }
 
     /// <summary>
-    ///     Gets or sets a value indicating whether graphics run without a native window.
-    /// </summary>
-    public bool? Headless { get; set; }
-
-    /// <summary>
-    ///     Gets or sets a value indicating whether graphics ImGui integration is enabled.
-    /// </summary>
-    public bool? EnableImGui { get; set; }
-
-    /// <summary>
     ///     Gets or sets a value indicating whether presentation synchronizes to vertical refresh.
     /// </summary>
     public bool? EnableVSync { get; set; }

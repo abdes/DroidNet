@@ -40,26 +40,16 @@ public sealed class ModelImportRecords
         var problems = ImmutableArray.CreateBuilder<ModelImportRecordProblem>();
         foreach (var path in project.SourceMounts.SelectMany(mount => RecordFiles(project.FileSystem, mount.Location!)).Order(StringComparer.OrdinalIgnoreCase))
         {
-            try
+            var (record, problem) = IdentityOf(project, path) is { } identity
+                ? Load(project, path, identity)
+                : (null, new ModelImportRecordProblem(path, $"The file '{path}' is named as a model import record, but names no model."));
+            if (record is not null)
             {
-                var identity = IdentityOf(project, path)
-                    ?? throw new InvalidDataException($"The file '{path}' is named as a model import record, but names no model.");
-                var settings = Read(project.FileSystem, path, identity);
-                if (settings.ResolveSource(project) is { } source)
-                {
-                    found.Add(new(path, settings, source.FullPath));
-                }
-                else
-                {
-                    problems.Add(new(path, $"The record names its source '{settings.Source}' in a mount that is not bound on this machine.")
-                    {
-                        UnboundSource = settings.Source,
-                    });
-                }
+                found.Add(record);
             }
-            catch (Exception failure) when (IsUnreadable(failure))
+            else
             {
-                problems.Add(ProblemOf(project, path, failure));
+                problems.Add(problem!);
             }
         }
 
@@ -75,31 +65,37 @@ public sealed class ModelImportRecords
     /// <summary>Gets the records that could not be read, each with why.</summary>
     public ImmutableArray<ModelImportRecordProblem> Problems { get; }
 
+    /// <summary>Gets the models whose record cannot be read, each with why. A record that only names a source this machine
+    /// has not bound is readable and is not among them.</summary>
+    public IEnumerable<ModelImportRecordProblem> UnreadableModels => this.Problems.Where(static problem => problem is { Identity: not null, UnboundSource: null });
+
+    /// <summary>Gets every record whose source is known: the readable ones, and what could be read of the others.</summary>
+    public IEnumerable<ModelImportRecord> Known => this.All.Concat(this.Problems.Select(static problem => problem.Recovered).OfType<ModelImportRecord>());
+
     /// <summary>Reads the record of a model at its identity, without listing the project's mounts.</summary>
     /// <param name="project">The model's project.</param>
     /// <param name="identity">The model's identity, such as <c>/Content/Vehicles/Car.glb</c>.</param>
     /// <returns>The record, or <see langword="null"/> when the model has none, it cannot be read, or its source's mount is
-    /// not a bound source mount on this machine.</returns>
+    /// not a bound source mount on this machine. <see cref="FindUnreadable"/> tells a record that cannot be read from
+    /// none.</returns>
     public static ModelImportRecord? TryRead(ProjectContext project, AssetPath identity)
-    {
-        ArgumentNullException.ThrowIfNull(project);
-        ArgumentNullException.ThrowIfNull(identity);
-        if (identity.IsMount || !AssetFileTypes.Is(identity.Name, AssetFileCategory.Model)
-            || project.Find(identity.WithName(identity.Name + ModelImportSettings.RecordSuffix)) is not { MountKind: ProjectMountKind.Authoring } location
-            || !project.FileSystem.File.Exists(location.File.FullPath))
-        {
-            return null;
-        }
+        => LoadAt(project, identity).Record;
 
-        try
-        {
-            var settings = Read(project.FileSystem, location.File.FullPath, identity);
-            return settings.ResolveSource(project) is { } source ? new(location.File.FullPath, settings, source.FullPath) : null;
-        }
-        catch (Exception failure) when (IsUnreadable(failure))
-        {
-            return null;
-        }
+    /// <summary>Finds why the record of a model cannot be read, without listing the project's mounts.</summary>
+    /// <param name="project">The model's project.</param>
+    /// <param name="identity">The model's identity.</param>
+    /// <returns>The problem, or <see langword="null"/> when the model has no record or a readable one.</returns>
+    public static ModelImportRecordProblem? FindUnreadable(ProjectContext project, AssetPath identity)
+        => LoadAt(project, identity).Problem is { UnboundSource: null } problem ? problem : null;
+
+    /// <summary>Reads the record of a model, or what can be read of it, without listing the project's mounts.</summary>
+    /// <param name="project">The model's project.</param>
+    /// <param name="identity">The model's identity.</param>
+    /// <returns>The record, or <see langword="null"/> when the model has none or too little of it can be read.</returns>
+    public static ModelImportRecord? TryRecover(ProjectContext project, AssetPath identity)
+    {
+        var (record, problem) = LoadAt(project, identity);
+        return record ?? problem?.Recovered;
     }
 
     /// <summary>Finds the record of a model.</summary>
@@ -138,40 +134,94 @@ public sealed class ModelImportRecords
     private static AssetPath? IdentityOf(ProjectContext project, string path)
         => project.FindByFilePath(FileSystemPath.From(path)) is { Identity: var identity } && AssetFileTypes.Is(identity.Name, AssetFileCategory.Model) ? identity : null;
 
-    // A record whose source the grammar refuses is one a reference check can list, with its code.
-    private static ModelImportRecordProblem ProblemOf(ProjectContext project, string path, Exception failure)
+    private static (ModelImportRecord? Record, ModelImportRecordProblem? Problem) LoadAt(ProjectContext project, AssetPath identity)
     {
-        var problem = new ModelImportRecordProblem(path, failure.Message);
-        if (failure is not InvalidDataException || IdentityOf(project, path) is not { } identity)
-        {
-            return problem;
-        }
-
-        return ModelImportSettings.FindRefusedSource(project.FileSystem.File.ReadAllBytes(path), identity) is { } refused
-            ? problem with { RefusedSource = refused.Source, RefusalCode = refused.Code }
-            : problem;
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentNullException.ThrowIfNull(identity);
+        return !identity.IsMount && AssetFileTypes.Is(identity.Name, AssetFileCategory.Model)
+            && project.Find(identity.WithName(identity.Name + ModelImportSettings.RecordSuffix)) is { MountKind: ProjectMountKind.Authoring } location
+            && project.FileSystem.File.Exists(location.File.FullPath)
+                ? Load(project, location.File.FullPath, identity)
+                : (null, null);
     }
 
-    private static bool IsUnreadable(Exception failure)
-        => failure is IOException or InvalidDataException or System.Text.Json.JsonException or UnauthorizedAccessException;
+    // The record of one file, or why it cannot be used. A record whose source the grammar refuses is one a reference check
+    // can list, with its code.
+    private static (ModelImportRecord? Record, ModelImportRecordProblem? Problem) Load(ProjectContext project, string path, AssetPath identity)
+    {
+        ParsedRecord parsed;
+        try
+        {
+            parsed = Read(project.FileSystem, path, identity);
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        {
+            return (null, new(path, failure.Message) { Identity = identity, IsInaccessible = true });
+        }
+
+        ModelImportRecord? record = null;
+        if ((parsed.Settings ?? parsed.Recovery?.Settings) is { } settings)
+        {
+            if (settings.ResolveSource(project) is not { } source)
+            {
+                return (null, new(path, $"The record names its source '{settings.Source}' in a mount that is not bound on this machine.")
+                {
+                    Identity = identity,
+                    UnboundSource = settings.Source,
+                });
+            }
+
+            record = new(path, settings, source.FullPath);
+        }
+
+        return parsed.Recovery is not { } recovery ? (record, null) : (null, new(path, recovery.Reason)
+        {
+            Identity = identity,
+            Recovered = record,
+            KeepsUserChoices = recovery.KeepsUserChoices,
+            RefusedSource = parsed.RefusedSource?.Source,
+            RefusalCode = parsed.RefusedSource?.Code,
+        });
+    }
 
     // The content of one record file, parsed again only when the file changed since it was last parsed, or a project binds
     // its folder under another mount.
-    private static ModelImportSettings Read(IFileSystem fileSystem, string path, AssetPath identity)
+    private static ParsedRecord Read(IFileSystem fileSystem, string path, AssetPath identity)
     {
         var parsed = Parsed.GetValue(fileSystem, static _ => new(StringComparer.Ordinal));
         var file = fileSystem.FileInfo.New(path);
         var length = file.Length;
         var written = file.LastWriteTimeUtc;
-        if (!parsed.TryGetValue(path, out var known) || known.Length != length || known.Written != written || known.Settings.Identity != identity)
+        if (!parsed.TryGetValue(path, out var known) || known.Length != length || known.Written != written || known.Identity != identity)
         {
-            known = new(length, written, ModelImportSettings.Parse(fileSystem.File.ReadAllBytes(path), identity));
+            var bytes = fileSystem.File.ReadAllBytes(path);
+            try
+            {
+                known = new(length, written, identity) { Settings = ModelImportSettings.Parse(bytes, identity) };
+            }
+            catch (Exception failure) when (failure is InvalidDataException or System.Text.Json.JsonException)
+            {
+                known = new(length, written, identity)
+                {
+                    Recovery = ModelImportRecovery.From(bytes, identity),
+                    RefusedSource = ModelImportSettings.FindRefusedSource(bytes, identity),
+                };
+            }
+
             parsed[path] = known;
         }
 
-        return known.Settings;
+        return known;
     }
 
-    // A parsed record file, with the size and last write time it had when it was read.
-    private sealed record ParsedRecord(long Length, DateTime Written, ModelImportSettings Settings);
+    // A parsed record file, with the size and last write time it had when it was read: its settings, or what could be read
+    // of them.
+    private sealed record ParsedRecord(long Length, DateTime Written, AssetPath Identity)
+    {
+        public ModelImportSettings? Settings { get; init; }
+
+        public ModelImportRecovery? Recovery { get; init; }
+
+        public (string Source, string Code)? RefusedSource { get; init; }
+    }
 }

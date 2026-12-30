@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 using System.Diagnostics.CodeAnalysis;
+using CommunityToolkit.Mvvm.Input;
 using DroidNet.Aura.Decoration;
 using DroidNet.Controls.Menus;
 using DryIoc;
@@ -48,10 +49,9 @@ internal static class MenuConfiguration
             resolver =>
             {
                 var loggerFactory = resolver.Resolve<ILoggerFactory>();
-                return new MenuProvider(MainMenuId, () => BuildMainMenu(loggerFactory));
+                return new MenuProvider(MainMenuId, () => BuildMainMenu(loggerFactory, resolver.Resolve<DemoBackdrops>()));
             },
-            Reuse.Singleton,
-            serviceKey: MainMenuId);
+            Reuse.Singleton);
 
         // Register window management menu for tool windows with ILoggerFactory injection
         container.RegisterDelegate<IMenuProvider>(
@@ -60,8 +60,7 @@ internal static class MenuConfiguration
                 var loggerFactory = resolver.Resolve<ILoggerFactory>();
                 return new MenuProvider(WindowMenuId, () => BuildWindowMenu(loggerFactory));
             },
-            Reuse.Singleton,
-            serviceKey: WindowMenuId);
+            Reuse.Singleton);
 
         return container;
     }
@@ -70,13 +69,14 @@ internal static class MenuConfiguration
     /// Builds the main application menu with file, window, view, and help sections.
     /// </summary>
     /// <param name="loggerFactory">The logger factory for menu services.</param>
+    /// <param name="backdrops">The choice of a backdrop for every window.</param>
     /// <returns>A configured menu builder.</returns>
-    private static MenuBuilder BuildMainMenu(ILoggerFactory loggerFactory)
+    private static MenuBuilder BuildMainMenu(ILoggerFactory loggerFactory, DemoBackdrops backdrops)
     {
         var builder = new MenuBuilder(loggerFactory);
 
         BuildFileMenu(builder);
-        BuildWindowMenu_ForMain(builder);
+        BuildWindowMenu_ForMain(builder, backdrops);
         BuildViewMenu(builder);
         BuildHelpMenu(builder);
 
@@ -111,7 +111,7 @@ internal static class MenuConfiguration
     /// <summary>
     /// Builds the Window menu section for the main menu.
     /// </summary>
-    private static void BuildWindowMenu_ForMain(MenuBuilder builder)
+    private static void BuildWindowMenu_ForMain(MenuBuilder builder, DemoBackdrops backdrops)
         => _ = builder.AddSubmenu(
             "Window",
             windowMenu =>
@@ -126,21 +126,10 @@ internal static class MenuConfiguration
                     "Backdrop Style",
                     backdropMenu =>
                     {
-                        _ = backdropMenu.AddMenuItem(
-                            "None",
-                            icon: new FontIconSource { Glyph = "\uE10A", FontSize = 16 });
-
-                        _ = backdropMenu.AddMenuItem(
-                            "Mica",
-                            icon: new FontIconSource { Glyph = "\uE91B", FontSize = 16 });
-
-                        _ = backdropMenu.AddMenuItem(
-                            "Mica Alt",
-                            icon: new FontIconSource { Glyph = "\uE91B", FontSize = 16 });
-
-                        _ = backdropMenu.AddMenuItem(
-                            "Acrylic",
-                            icon: new FontIconSource { Glyph = "\uE91B", FontSize = 16 });
+                        foreach (var choice in DemoBackdrops.Available)
+                        {
+                            _ = backdropMenu.AddMenuItem(BackdropItem(backdrops, choice));
+                        }
                     },
                     new FontIconSource { Glyph = "\uE790", FontSize = 16 });
 
@@ -158,6 +147,20 @@ internal static class MenuConfiguration
                     "Tile Vertically",
                     icon: new FontIconSource { Glyph = "\uE89A", FontSize = 16 });
             });
+
+    // A choice of the "Backdrop Style" menu, which is checked while it is the one chosen.
+    private static MenuItemData BackdropItem(DemoBackdrops backdrops, BackdropChoice choice)
+    {
+        var item = new MenuItemData
+        {
+            Text = choice.Name,
+            RadioGroupId = nameof(DemoBackdrops),
+            IsChecked = backdrops.Selected == choice,
+            Command = new RelayCommand<MenuItemData>(_ => backdrops.Selected = choice),
+        };
+        backdrops.PropertyChanged += (_, _) => item.IsChecked = backdrops.Selected == choice;
+        return item;
+    }
 
     /// <summary>
     /// Builds the View menu section.

@@ -70,6 +70,7 @@ EDITOR_LAYERS: dict[str, Layer] = {
     "Oxygen.Editor.App": Layer.ROOT,
     "Oxygen.Editor.Composition": Layer.ROOT,
     "Oxygen.Editor.Shell": Layer.SHELL,
+    "Oxygen.Editor.Console": Layer.FEATURE,
     "Oxygen.Editor.ContentExplorer": Layer.FEATURE,
     "Oxygen.Editor.CookedInspector": Layer.FEATURE,
     "Oxygen.Editor.Cooking": Layer.FEATURE,
@@ -115,9 +116,11 @@ ENGINE_USERS = (
 ROOT_REFERENCES = frozenset({("Oxygen.Editor.App", "Oxygen.Editor.Composition")})
 
 # The exceptions: the scene editor's scene-view glue and the shared viewports
-# draw through Runtime's surfaces, views and input, and never reach Interop
+# draw through Runtime's surfaces, views and input, and the console's UI shows the
+# commands and variables of Runtime's engine console. None reaches Interop
 # (section 11).
 ENGINE_EXCEPTIONS: dict[str, frozenset[str]] = {
+    "Oxygen.Editor.Console": frozenset({"Oxygen.Editor.Runtime"}),
     "Oxygen.Editor.SceneEditor": frozenset({"Oxygen.Editor.Runtime"}),
     "Oxygen.Editor.Viewports": frozenset({"Oxygen.Editor.Runtime"}),
 }

@@ -77,9 +77,13 @@ internal sealed partial class OwnerContext : IDisposable
     {
         public override void Post(SendOrPostCallback d, object? state)
         {
-            if (!owner.queue.IsAddingCompleted)
+            try
             {
                 owner.queue.Add((d, state));
+            }
+            catch (InvalidOperationException)
+            {
+                // The owner has ended, at any moment for the thread that posts: nothing is left to run the work.
             }
         }
 

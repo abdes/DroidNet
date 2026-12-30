@@ -26,6 +26,9 @@ public sealed partial class ToggleField : Control
     /// <summary>Identifies the value; <see langword="null"/> when the edited objects disagree.</summary>
     public static readonly DependencyProperty IsOnProperty = Register<bool?>(nameof(IsOn), defaultValue: null, OnValueChanged);
 
+    /// <summary>Identifies what the property is for.</summary>
+    public static readonly DependencyProperty DescriptionProperty = Register<string>(nameof(Description), string.Empty);
+
     /// <summary>Identifies how many edited objects override the value.</summary>
     public static readonly DependencyProperty OverrideStateProperty = Register<OverrideState>(nameof(OverrideState), OverrideState.None);
 
@@ -55,6 +58,9 @@ public sealed partial class ToggleField : Control
 
     /// <summary>Gets or sets the value; <see langword="null"/> shows the mixed state.</summary>
     public bool? IsOn { get => (bool?)this.GetValue(IsOnProperty); set => this.SetValue(IsOnProperty, value); }
+
+    /// <summary>Gets or sets what the property is for, as <see cref="PropertyCard.Description"/>.</summary>
+    public string Description { get => (string)this.GetValue(DescriptionProperty); set => this.SetValue(DescriptionProperty, value); }
 
     /// <summary>Gets or sets how many edited objects override the value.</summary>
     public OverrideState OverrideState { get => (OverrideState)this.GetValue(OverrideStateProperty); set => this.SetValue(OverrideStateProperty, value); }

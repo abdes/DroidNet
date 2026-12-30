@@ -178,6 +178,48 @@ internal sealed class ImportedAssetsTests : DroidNet.Tests.VisualUserInterfaceTe
         pipeline.Verify(value => value.ReimportSourceAsync(It.IsAny<AssetPath>(), It.IsAny<ProjectContext>(), It.IsAny<CancellationToken>()), Times.Never);
     });
 
+    /// <summary>
+    /// Too little of a damaged import record can be read to import the model as it was, so Reimport opens the Import model
+    /// dialog, where the user chooses the settings again.
+    /// </summary>
+    /// <returns>The asynchronous command regression.</returns>
+    [TestMethod]
+    public Task ReimportOfAModelWithADamagedRecordAsksForItsSettings() => EnqueueAsync(async () =>
+    {
+        var imported = TestAssetEntries.ImportedModel(imported: true);
+        var source = imported with
+        {
+            ImportSourcePath = imported.SourcePath,
+            ImportRecordProblem = new ModelImportRecordProblem(imported.SourcePath!.FullPath + ModelImportSettings.RecordSuffix, "Its file is damaged.") { Identity = imported.Identity },
+        };
+        using var updates = new BehaviorSubject<IReadOnlyList<AssetEntry>>([source]);
+        var provider = CreateQueryProvider(updates);
+        using var session = CreateQuerySession();
+        var state = new ContentExplorerState();
+        var prompted = new List<ModelImportPromptRequest>();
+        var prompt = new Mock<IModelImportPrompt>();
+        _ = prompt.Setup(value => value.ShowAsync(It.IsAny<ModelImportPromptRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<ModelImportPromptRequest, CancellationToken>((request, _) => prompted.Add(request))
+            .ReturnsAsync((ModelImportPlan?)null);
+        var pipeline = new Mock<IContentPipelineService>();
+        using var layout = new TilesLayoutViewModel(provider.Object, session, state, CreateStatusHosting());
+        var layoutView = new TilesLayoutView
+        {
+            ViewModel = layout,
+        };
+        await layout.OnNavigatedToAsync(null!, null!).ConfigureAwait(true);
+        await layout.InitialLoad.ConfigureAwait(true);
+        using var browser = CreateAssetsModel(provider.Object, session, state, layout, layoutView, pipeline.Object, modelImport: prompt.Object);
+        await browser.OnNavigatedToAsync(null!, null!).ConfigureAwait(true);
+        browser.LoadContent(layout, "right");
+        layout.SelectedAsset = source;
+
+        await browser.ReimportSelectedSourceCommand.ExecuteAsync(parameter: null).ConfigureAwait(true);
+
+        _ = prompted.Should().ContainSingle().Which.Files.Should().Equal(source.SourcePath!.FullPath);
+        pipeline.Verify(value => value.ReimportSourceAsync(It.IsAny<AssetPath>(), It.IsAny<ProjectContext>(), It.IsAny<CancellationToken>()), Times.Never);
+    });
+
     private static async Task InvokeImportMenuActionAsync(AssetsView view, string text, Func<Task?> execution)
     {
         var button = view.FindDescendant<ToolBarButton>(item => string.Equals(item.Label, "Import", StringComparison.Ordinal))!;

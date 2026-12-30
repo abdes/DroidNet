@@ -339,6 +339,29 @@ public sealed partial class ContentPipelineService(
         return CookInputResolver.Resolve(project, assetUri, role);
     }
 
+    // A model whose import record cannot be read is not cooked; the cook of everything else goes on, and says so.
+    private static ContentCookResult WithModelsLeftOut(ContentCookOperation operation, ContentCookResult result, Func<AssetPath, bool> isRequested)
+    {
+        DiagnosticRecord[] leftOut =
+        [
+            .. new Models.ModelImportRecords(operation.Project).UnreadableModels.Where(problem => isRequested(problem.Identity!)).Select(problem => new DiagnosticRecord
+            {
+                OperationId = operation.OperationId,
+                Domain = FailureDomain.AssetImport,
+                Severity = DiagnosticSeverity.Warning,
+                Code = AssetImportDiagnosticCodes.RecordUnreadable,
+                Message = $"{problem.Identity!.Name} was not cooked. {problem.Message}",
+                AffectedVirtualPath = problem.Identity.VirtualPath,
+                AffectedPath = problem.RecordPath,
+            }),
+        ];
+        return leftOut.Length == 0 ? result : result with
+        {
+            Status = result.Status == OperationStatus.Succeeded ? OperationStatus.SucceededWithWarnings : result.Status,
+            Diagnostics = [.. result.Diagnostics, .. leftOut],
+        };
+    }
+
     private static ContentImportManifest PruneReusableJobs(ContentCookScope scope, ContentImportManifest manifest, Guid sourceKey)
     {
         var skippedSources = scope.Inputs.GroupBy(static input => input.SourceCookPath, StringComparer.Ordinal)
@@ -412,8 +435,18 @@ public sealed partial class ContentPipelineService(
 
     // An explicit reimport imports its source again even when nothing it reads changed: the user asks for the import,
     // not for a check that it is current.
-    private Task<ContentCookResult> ReimportAssetCoreAsync(ContentCookOperation operation, AssetPath sourceUri, CancellationToken cancellationToken)
-        => this.CookCapturedScopesAsync(
+    private async Task<ContentCookResult> ReimportAssetCoreAsync(ContentCookOperation operation, AssetPath sourceUri, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await this.RecoverRecordAsync(operation, AssetFileTypes.ContainerOf(sourceUri) ?? sourceUri, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception failure) when (failure is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            return CreateFailedCook(operation, CookTargetKind.Asset, failure);
+        }
+
+        return await this.CookCapturedScopesAsync(
             operation,
             () =>
             {
@@ -421,7 +454,8 @@ public sealed partial class ContentPipelineService(
                 return [scope with { ReimportedSources = [.. scope.Inputs.Where(static input => input.Role == ContentCookInputRole.Primary).Select(static input => input.AssetUri)] }];
             },
             CookTargetKind.Asset,
-            cancellationToken);
+            cancellationToken).ConfigureAwait(false);
+    }
 
     // Each asset keeps the scope it has when cooked alone, so a requested product still resolves to its container.
     private Task<ContentCookResult> CookAssetsCoreAsync(ContentCookOperation operation, AssetPath[] assetUris, bool isAutomatic, CancellationToken cancellationToken)
@@ -431,15 +465,21 @@ public sealed partial class ContentPipelineService(
             assetUris.Length == 1 ? CookTargetKind.Asset : CookTargetKind.Changes,
             cancellationToken);
 
-    private Task<ContentCookResult> CookFolderCoreAsync(ContentCookOperation operation, AssetPath folderUri, CancellationToken cancellationToken)
-        => this.CookCapturedScopesAsync(operation, () => [this.CreateScope(operation.Project, ResolveFolderInputs(operation.Project, folderUri), CookTargetKind.Folder) with { ScopeUri = folderUri }], CookTargetKind.Folder, cancellationToken);
-
-    private Task<ContentCookResult> CookProjectCoreAsync(ContentCookOperation operation, CancellationToken cancellationToken)
-        => this.CookCapturedScopesAsync(
+    private async Task<ContentCookResult> CookFolderCoreAsync(ContentCookOperation operation, AssetPath folderUri, CancellationToken cancellationToken)
+        => WithModelsLeftOut(
             operation,
-            () => [.. operation.Project.SourceMounts.Select(mount => this.CreateScope(operation.Project, ResolveMountInputs(operation.Project, mount), CookTargetKind.Project))],
-            CookTargetKind.Project,
-            cancellationToken);
+            await this.CookCapturedScopesAsync(operation, () => [this.CreateScope(operation.Project, ResolveFolderInputs(operation.Project, folderUri), CookTargetKind.Folder) with { ScopeUri = folderUri }], CookTargetKind.Folder, cancellationToken).ConfigureAwait(false),
+            model => model.IsSameOrInside(folderUri));
+
+    private async Task<ContentCookResult> CookProjectCoreAsync(ContentCookOperation operation, CancellationToken cancellationToken)
+        => WithModelsLeftOut(
+            operation,
+            await this.CookCapturedScopesAsync(
+                operation,
+                () => [.. operation.Project.SourceMounts.Select(mount => this.CreateScope(operation.Project, ResolveMountInputs(operation.Project, mount), CookTargetKind.Project))],
+                CookTargetKind.Project,
+                cancellationToken).ConfigureAwait(false),
+            static _ => true);
 
     private Task<ContentCookResult> CookMixedInputsAsync(Guid operationId, ContentCookScope scope, CancellationToken cancellationToken)
         => scope.Inputs.Any(static input => input.Kind == ContentCookAssetKind.ForeignSource)

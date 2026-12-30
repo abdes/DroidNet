@@ -1,0 +1,16 @@
+<!--
+    The one place that says which .NET and which Windows SDK this repository targets. A project takes its framework
+    from here, and never writes a version of its own:
+
+        <TargetFramework>$(NetTarget)</TargetFramework>             no Windows API
+        <TargetFramework>$(NetWindowsTarget)</TargetFramework>      Windows, WinUI
+
+    What runs inside the compiler targets netstandard2.0, which does not follow the version of .NET.
+-->
+<Project>
+    <PropertyGroup>
+        <NetTarget>net11.0</NetTarget>
+        <WindowsSdkTarget>10.0.26100.0</WindowsSdkTarget>
+        <NetWindowsTarget>$(NetTarget)-windows$(WindowsSdkTarget)</NetWindowsTarget>
+    </PropertyGroup>
+</Project>

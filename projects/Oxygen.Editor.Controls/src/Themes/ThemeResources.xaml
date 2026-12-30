@@ -19,6 +19,24 @@
             <StaticResource x:Key="PropertyCardBorderBrushDisabled" ResourceKey="ControlStrokeColorDefaultBrush" />
         </ResourceDictionary>
 
+        <!--  An alias keeps the brush of the theme it was first read in, so light needs its own, also when they are the same.  -->
+        <ResourceDictionary x:Key="Light">
+            <StaticResource x:Key="PropertyCardBackground" ResourceKey="CardBackgroundFillColorDefaultBrush" />
+            <StaticResource x:Key="PropertyCardBackgroundPointerOver" ResourceKey="ControlFillColorSecondaryBrush" />
+            <StaticResource x:Key="PropertyCardBackgroundPressed" ResourceKey="ControlFillColorTertiaryBrush" />
+            <StaticResource x:Key="PropertyCardBackgroundDisabled" ResourceKey="ControlFillColorDisabledBrush" />
+
+            <StaticResource x:Key="PropertyCardForeground" ResourceKey="TextFillColorPrimaryBrush" />
+            <StaticResource x:Key="PropertyCardForegroundPointerOver" ResourceKey="TextFillColorPrimaryBrush" />
+            <StaticResource x:Key="PropertyCardForegroundPressed" ResourceKey="TextFillColorSecondaryBrush" />
+            <StaticResource x:Key="PropertyCardForegroundDisabled" ResourceKey="TextFillColorDisabledBrush" />
+
+            <StaticResource x:Key="PropertyCardBorderBrush" ResourceKey="CardStrokeColorDefaultBrush" />
+            <StaticResource x:Key="PropertyCardBorderBrushPointerOver" ResourceKey="ControlElevationBorderBrush" />
+            <StaticResource x:Key="PropertyCardBorderBrushPressed" ResourceKey="ControlStrokeColorDefaultBrush" />
+            <StaticResource x:Key="PropertyCardBorderBrushDisabled" ResourceKey="ControlStrokeColorDefaultBrush" />
+        </ResourceDictionary>
+
         <ResourceDictionary x:Key="HighContrast">
             <StaticResource x:Key="PropertyCardBackground" ResourceKey="SystemColorButtonFaceColorBrush" />
             <StaticResource x:Key="PropertyCardBackgroundPointerOver" ResourceKey="SystemColorHighlightTextColorBrush" />
@@ -37,6 +55,16 @@
         </ResourceDictionary>
 
     </ResourceDictionary.ThemeDictionaries>
+
+    <!--  The columns that a row of issues and the items under it share: the text's left edge, the actions, the arrow.  -->
+    <Thickness x:Key="IssueRowPadding">16,8,8,8</Thickness>
+    <Thickness x:Key="IssueItemPadding">48,8,8,8</Thickness>
+    <x:Double x:Key="IssueRowMinHeight">54</x:Double>
+    <x:Double x:Key="IssueItemMinHeight">48</x:Double>
+    <x:Double x:Key="IssueColumnSpacing">8</x:Double>
+    <x:Double x:Key="IssueActionMinWidth">136</x:Double>
+    <x:Double x:Key="IssueArrowSize">32</x:Double>
+    <GridLength x:Key="IssueArrowColumn">32</GridLength>
 
     <Thickness x:Key="PropertyCardBorderThickness">0,1,0,0</Thickness>
     <x:String x:Key="PropertiesExpanderChevronToolTip">Show all settings</x:String>
