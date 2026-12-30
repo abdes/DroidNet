@@ -176,9 +176,12 @@ namespace {
     -> co::Co<LoadResult>
   {
     try {
-      auto refused = co_await Mount(services.loader, std::move(content.mounts));
-      if (refused) {
-        co_return Err(std::move(*refused));
+      if (!content.mounts.empty()) {
+        auto refused
+          = co_await Mount(services.loader, std::move(content.mounts));
+        if (refused) {
+          co_return Err(std::move(*refused));
+        }
       }
       co_return co_await Build(std::move(services), std::move(content.scene));
     } catch (const std::exception& ex) {
@@ -214,26 +217,38 @@ PlaySession::PlaySession(GameContent content)
 
 PlaySession::~PlaySession() { End(); }
 
-auto PlaySession::Begin(co::Nursery& nursery, Services services) -> void
+auto PlaySession::Prepare(co::Nursery& nursery, Services services) -> void
 {
-  CHECK_F(state_ == State::kWaiting, "a session begins once");
+  CHECK_F(state_ == State::kWaiting && loading_ == nullptr,
+    "a session is prepared once, and before it begins");
   physics_ = services.physics;
   auto loading = std::make_shared<Loading>();
   nursery.Start(&Loading::Run, loading, std::move(services), content_);
   loading_ = std::move(loading);
+}
+
+auto PlaySession::Begin(co::Nursery& nursery, Services services) -> void
+{
+  CHECK_F(state_ == State::kWaiting, "a session begins once");
+  if (loading_ == nullptr) {
+    Prepare(nursery, std::move(services));
+  }
   state_ = State::kLoading;
+}
+
+// Its files are there. The code of its scripts may still be compiled.
+auto PlaySession::IsPrepared() const -> bool
+{
+  if (loading_ == nullptr || !loading_->result) {
+    return false;
+  }
+  const auto& loaded = *loading_->result;
+  return !loaded || !scripting::HasScriptsInCompilation(*loaded->scene);
 }
 
 auto PlaySession::Update() -> bool
 {
-  if (state_ != State::kLoading) {
-    return false;
-  }
-  // Its files are there. The code of its scripts may still be compiled.
-  const auto& loaded_scene = loading_->result;
-  if (!loaded_scene
-    || (loaded_scene->has_value()
-      && scripting::HasScriptsInCompilation(*loaded_scene->value().scene))) {
+  if (state_ != State::kLoading || !IsPrepared()) {
     return false;
   }
   auto finished = std::exchange(loading_->result, std::nullopt);

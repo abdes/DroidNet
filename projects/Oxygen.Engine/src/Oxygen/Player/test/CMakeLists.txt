@@ -13,8 +13,10 @@ include(JsonSchemaHelpers)
 gtest_program(
   "${META_MODULE_NAME}.Tests"
   SOURCES
+    "GameRoute_test.cpp"
     "LaunchFile_test.cpp"
     "PlayerProtocol_test.cpp"
+    "TimelineScale_test.cpp"
   DEPS
     nlohmann_json_schema_validator
     oxygen-player-core

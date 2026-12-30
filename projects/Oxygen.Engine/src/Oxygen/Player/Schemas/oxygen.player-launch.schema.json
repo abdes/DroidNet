@@ -8,7 +8,7 @@
   "required": ["schema_version", "mounts", "scene"],
   "properties": {
     "schema_version": {
-      "const": 5
+      "const": 6
     },
     "mounts": {
       "description": "Cooked content, highest precedence last: a file ending in .pak is a PAK file, anything else a loose cooked root.",
@@ -24,6 +24,27 @@
       "type": "string",
       "pattern": "^/.+"
     },
+    "next_levels": {
+      "description": "The scenes that follow, in their order. When one is won, the next one is played. None when absent.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["scene"],
+        "properties": {
+          "scene": {
+            "description": "Virtual path of the scene.",
+            "type": "string",
+            "pattern": "^/.+"
+          },
+          "loading_screen": {
+            "description": "Virtual path of a small scene that is played while this one is loaded. Without it, the scene before is played until then.",
+            "type": "string",
+            "pattern": "^/.+"
+          }
+        }
+      }
+    },
     "source_mounts": {
       "description": "Source mount folders by mount name, the shape of oxygen.mounts.schema.json mounts. External scripts, whose sources are mount paths /<Mount>/<path in mount>, resolve through them; a non-empty table enables reloading a script when its source changes.",
       "type": "object",
@@ -31,6 +52,10 @@
         "type": "string",
         "minLength": 1
       }
+    },
+    "recording": {
+      "description": "Whether the game wants its sessions recorded, so that they can be watched again. False when absent.",
+      "type": "boolean"
     },
     "window": {
       "type": "object",

@@ -157,6 +157,7 @@ auto LaunchFile::ReadConfig() const -> Result<PlayerConfig, std::string>
   }
 
   auto config = PlayerConfig {};
+  config.recording = document->value("recording", false);
   if (const auto it = document->find("window"); it != document->end()) {
     config.window = ToWindow(*it);
   }
@@ -188,10 +189,19 @@ auto LaunchFile::ReadContent() const -> Result<GameContent, std::string>
   auto game = GameContent {
     .mounts = {},
     .scene = document->at("scene").get<std::string>(),
+    .next_levels = {},
   };
   for (const auto& entry : document->at("mounts")) {
     game.mounts.push_back(
       ToMount(Resolve(path_.parent_path(), entry.get<std::string>())));
+  }
+  if (const auto it = document->find("next_levels"); it != document->end()) {
+    for (const auto& level : *it) {
+      game.next_levels.push_back({
+        .scene = level.at("scene").get<std::string>(),
+        .loading_screen = level.value("loading_screen", std::string {}),
+      });
+    }
   }
   return Ok(std::move(game));
 }

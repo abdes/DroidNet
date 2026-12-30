@@ -4,10 +4,15 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
+#include <algorithm>
+#include <chrono>
 #include <exception>
+#include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include <fmt/format.h>
 #include <imgui.h>
@@ -30,11 +35,14 @@
 #include <Oxygen/OxCo/Co.h>
 #include <Oxygen/PhysicsModule/PhysicsModule.h>
 #include <Oxygen/Platform/Window.h>
+#include <Oxygen/Player/GameRoute.h>
 #include <Oxygen/Player/IPlayerListener.h>
 #include <Oxygen/Player/LaunchFile.h>
+#include <Oxygen/Player/LoadingBar.h>
 #include <Oxygen/Player/PlaySession.h>
 #include <Oxygen/Player/PlayerModule.h>
 #include <Oxygen/Player/Protocol/PlayCommand.h>
+#include <Oxygen/Replay/ReplayModule.h>
 #include <Oxygen/Scene/Environment/Fog.h>
 #include <Oxygen/Scene/Environment/SceneEnvironment.h>
 #include <Oxygen/Scene/Scene.h>
@@ -107,6 +115,15 @@ PlayerModule::~PlayerModule() = default;
 auto PlayerModule::Play(const std::string& scene)
   -> Result<std::shared_ptr<PlaySession>, std::string>
 {
+  auto stop = GameRoute::Stop {};
+  stop.scene = scene;
+  return PlayStop(std::move(stop));
+}
+
+//! Without a scene, it is the first one of the launch file.
+auto PlayerModule::PlayStop(GameRoute::Stop stop)
+  -> Result<std::shared_ptr<PlaySession>, std::string>
+{
   // A "stop" earlier in this frame may have withdrawn the last session.
   EndWithdrawnSession();
   const auto is_waiting
@@ -121,19 +138,277 @@ auto PlayerModule::Play(const std::string& scene)
     LOG_F(ERROR, "{}: {}", GetName(), launch_problem_);
     return Err(launch_problem_);
   }
-  if (!scene.empty()) {
-    content->scene = scene;
+  if (stop.scene.empty()) {
+    stop.scene = content->scene;
+  }
+  if (!stop.place) {
+    stop.place = PlaceOf(*content, stop.scene);
   }
   if (!Host().engine->BeginSession()) {
     return Err(std::string("the engine refused a play session"));
   }
   launch_problem_.clear();
+  content->scene = stop.scene;
+  LeaveRoute();
+  Arrive(std::move(stop));
   session_ = std::make_shared<PlaySession>(std::move(content).value());
   return Ok(session_);
 }
 
+auto PlayerModule::PresentStart() const -> replay::SceneStart
+{
+  return ToSceneStart(route_.Present());
+}
+
+auto PlayerModule::PlayFrom(const replay::SceneStart& start)
+  -> Result<void, std::string>
+{
+  if (auto session = PlayStop(FromSceneStart(start)); !session) {
+    return Err(std::move(session).error());
+  }
+  return Result<void, std::string>::Ok();
+}
+
+auto PlayerModule::PlayNext(GameRoute::Stop stop) -> commands::CommandResult
+{
+  auto answer = stop.scene.empty() ? std::string { "the game begins anew" }
+                                   : fmt::format("'{}' comes next", stop.scene);
+  after_session_ = std::move(stop);
+  goes_on_ = false;
+  Host().engine->EndSession();
+  return commands::CommandResult::Success(std::move(answer));
+}
+
+auto PlayerModule::BeginNextSession() -> void
+{
+  if (Host().engine->GetSessionState() != IAsyncEngine::SessionState::kNone) {
+    return;
+  }
+  if (auto next = std::exchange(after_session_, std::nullopt)) {
+    // What goes wrong is in the log and in the window.
+    static_cast<void>(PlayStop(*std::move(next)));
+  } else if (goes_on_) {
+    goes_on_ = false;
+    SwapToNext();
+  }
+}
+
+//=== Levels ===-------------------------------------------------------------//
+
+auto PlayerModule::IsWatched() const -> bool
+{
+  return replay_ != nullptr
+    && replay_->GetMode() == replay::ReplayModule::Mode::kWatching;
+}
+
+/*!
+ The launch file is read again, so a level that has come since then is found.
+*/
+auto PlayerModule::Win(nlohmann::json brought) -> commands::CommandResult
+{
+  if (route_.Next()) {
+    return commands::CommandResult::Success("the game goes on already");
+  }
+  const auto content = launch_file_.ReadContent();
+  if (!content || !route_.Win(content->next_levels, std::move(brought))) {
+    return commands::CommandResult::Success("this was the last level");
+  }
+  LOG_F(INFO, "{}: '{}' is won, and '{}' comes next", GetName(),
+    route_.Present().scene, route_.Next()->scene);
+  return commands::CommandResult::Success(
+    fmt::format("'{}' comes next", route_.Next()->scene));
+}
+
+auto PlayerModule::GoToNextLevel() -> commands::CommandResult
+{
+  auto result = Win(nlohmann::json::object());
+  return route_.Next() ? std::move(result) : PlayNext({});
+}
+
+auto PlayerModule::GoOnIn(const replay::SceneStart& start) -> void
+{
+  route_.GoTo(FromSceneStart(start));
+  replay_goes_on_ = true;
+}
+
+//! Shorter than that, a loading screen would look like a fault.
+auto PlayerModule::Arrive(GameRoute::Stop stop) -> void
+{
+  constexpr auto kShortest = std::chrono::milliseconds { 2500 };
+  route_.Arrive(std::move(stop));
+  replay_goes_on_ = false;
+  loading_screen_.reset();
+  if (!route_.Present().loads.empty()) {
+    loading_screen_ = LoadingScreen {
+      .stays_until = std::chrono::steady_clock::now() + kShortest,
+      .counts_before = {},
+    };
+  }
+}
+
+//! Nobody plays any more, so nothing comes next, and nothing is shown.
+auto PlayerModule::LeaveRoute() -> void
+{
+  route_.CallOff();
+  loading_screen_.reset();
+  goes_on_ = false;
+  is_swapping_ = false;
+  if (coming_) {
+    std::exchange(coming_, nullptr)->End();
+  }
+}
+
+auto PlayerModule::SessionServices() -> PlaySession::Services
+{
+  const auto engine = Host().engine;
+  return {
+    .loader = engine->GetAssetLoader(),
+    .compiler = observer_ptr { &engine->GetScriptCompilationService() },
+    .physics = physics_,
+    .path_finder = engine->GetPathFinder(),
+    .on_late_diagnostic
+    = [listener = listener_](const scripting::ScriptDiagnostic& diagnostic)
+      -> void { listener->OnScriptDiagnostic(diagnostic); },
+  };
+}
+
+/*!
+ There is one rule for all of them, loading screens too: the next scene is
+ loaded behind the one that is shown, and then takes its place. Who watches a
+ game goes on when the player did so then.
+*/
+auto PlayerModule::UpdateRoute() -> void
+{
+  if (!route_.Next() || goes_on_ || (IsWatched() && !replay_goes_on_)
+    || !session_ || session_->GetState() != PlaySession::State::kPlaying) {
+    return;
+  }
+  if (!coming_) {
+    // What is mounted stays: the scene that is shown lives from it.
+    coming_ = std::make_shared<PlaySession>(GameContent {
+      .mounts = {}, .scene = route_.Next()->scene, .next_levels = {} });
+    if (loading_screen_) {
+      loading_screen_->counts_before
+        = Host().engine->GetAssetLoader()->GetLoadCounts();
+    }
+    coming_->Prepare(*Host().nursery, SessionServices());
+    return;
+  }
+  const auto is_prepared = coming_->IsPrepared();
+  if (loading_screen_) {
+    UpdateLoadingScreen(is_prepared);
+    const auto is_skipped = replay_ != nullptr && replay_->IsPreparing();
+    if (!is_skipped
+      && std::chrono::steady_clock::now() < loading_screen_->stays_until) {
+      return;
+    }
+  }
+  if (is_prepared) {
+    goes_on_ = true;
+    is_swapping_ = true;
+    Host().engine->EndSession();
+  }
+}
+
+/*!
+ The files are most of the work. The rest is to build the scene, and to compile
+ its scripts.
+*/
+auto PlayerModule::UpdateLoadingScreen(const bool is_prepared) -> void
+{
+  constexpr auto kPartOfFiles = 0.9F;
+  const auto now = Host().engine->GetAssetLoader()->GetLoadCounts();
+  const auto& before = loading_screen_->counts_before;
+  const auto begun = static_cast<float>(now.begun - before.begun);
+  const auto ended
+    = static_cast<float>(now.ended - std::min(before.ended, now.ended));
+  auto progress = 0.0F;
+  if (is_prepared) {
+    progress = 1.0F;
+  } else if (begun > 0.0F) {
+    progress = kPartOfFiles * std::min(1.0F, ended / begun);
+  }
+  loading_screen_->progress = std::max(loading_screen_->progress, progress);
+}
+
+//! The session of the last scene has ended, and the next one is ready.
+auto PlayerModule::SwapToNext() -> void
+{
+  session_ = std::exchange(coming_, nullptr);
+  Arrive(*route_.Next());
+  if (!Host().engine->BeginSession()) {
+    LOG_F(ERROR, "{}: the engine refused to go on in '{}'", GetName(),
+      session_->ScenePath());
+  }
+}
+
+auto PlayerModule::RegisterLevelCommands(commands::CommandRegistry& registry)
+  -> void
+{
+  using commands::CommandArgs;
+  using commands::CommandAvailability;
+  using commands::CommandContext;
+  using commands::CommandResult;
+  const auto while_played
+    = [this](const CommandContext&) -> CommandAvailability {
+    return { .enabled
+      = Host().engine->GetSessionState() != IAsyncEngine::SessionState::kNone,
+      .reason = "nothing is played" };
+  };
+  static_cast<void>(registry.Register({
+    .name = "ngin.session.restart",
+    .label = "Restart",
+    .help = "Play the scene anew, from its beginning",
+    .availability = while_played,
+    .handler = [this](const CommandArgs&, const CommandContext&)
+      -> CommandResult { return PlayNext(route_.Present()); },
+  }));
+  static_cast<void>(registry.Register({
+    .name = "ngin.level.won",
+    .label = "Win the Level",
+    .help = "The level is won, and the game goes on to the next one",
+    .params = { {
+      .name = "brought",
+      .type = commands::ParamType::kString,
+      .help = "What the next level gets from this one, as a JSON object",
+      .default_value = commands::ParamValue { std::string { "{}" } },
+    } },
+    .availability = while_played,
+    .handler
+    = [this](const CommandArgs& args, const CommandContext&) -> CommandResult {
+      auto brought
+        = nlohmann::json::parse(args.GetString("brought"), nullptr, false);
+      if (!brought.is_object()) {
+        return CommandResult::Failure(
+          commands::ExecutionStatus::kInvalidArguments,
+          "what the next level gets must be a JSON object");
+      }
+      return Win(std::move(brought));
+    },
+  }));
+  static_cast<void>(registry.Register({
+    .name = "ngin.level.next",
+    .label = "Next Level",
+    .help = "Play the next level of the launch file; after the last one, the "
+            "first one again, as a new game",
+    .availability = while_played,
+    .handler = [this](const CommandArgs&, const CommandContext&)
+      -> CommandResult { return GoToNextLevel(); },
+  }));
+  static_cast<void>(registry.Register({
+    .name = "ngin.level.brought",
+    .label = "What the Level Has Got",
+    .help = "What the present level has got from the one before",
+    .handler
+    = [this](const CommandArgs&, const CommandContext&) -> CommandResult {
+      const auto& brought = route_.Present().brought;
+      return CommandResult::Success(brought.dump(), brought);
+    },
+  }));
+}
+
 auto PlayerModule::OnSessionBegin(
-  const observer_ptr<IAsyncEngine> engine) noexcept -> bool
+  [[maybe_unused]] const observer_ptr<IAsyncEngine> engine) noexcept -> bool
 {
   if (!session_ || session_->GetState() != PlaySession::State::kWaiting) {
     LOG_F(ERROR, "{}: nobody has asked it to play", GetName());
@@ -142,16 +417,7 @@ auto PlayerModule::OnSessionBegin(
   try {
     const auto nursery = Host().nursery;
     CHECK_NOTNULL_F(nursery.get(), "the host has a nursery while it runs");
-    session_->Begin(*nursery,
-      PlaySession::Services {
-        .loader = engine->GetAssetLoader(),
-        .compiler = observer_ptr { &engine->GetScriptCompilationService() },
-        .physics = physics_,
-        .path_finder = engine->GetPathFinder(),
-        .on_late_diagnostic
-        = [listener = listener_](const scripting::ScriptDiagnostic& diagnostic)
-          -> void { listener->OnScriptDiagnostic(diagnostic); },
-      });
+    session_->Begin(*nursery, SessionServices());
     reported_pause_ = false;
     listener_->OnSessionStarted(*session_);
     LOG_F(
@@ -163,6 +429,7 @@ auto PlayerModule::OnSessionBegin(
     LOG_F(ERROR, "{}: the session could not begin", GetName());
   }
   session_->End();
+  LeaveRoute();
   return false;
 }
 
@@ -171,6 +438,9 @@ auto PlayerModule::OnSessionEnd(
 {
   try {
     session_->End();
+    if (!goes_on_) {
+      LeaveRoute();
+    }
     last_camera_ = {};
     NotifyDiscontinuity(vortex::ViewDiscontinuity::kWorldReplacement);
     listener_->OnSessionEnded(*session_);
@@ -187,6 +457,7 @@ auto PlayerModule::EndWithdrawnSession() -> void
   if (session_ && session_->GetState() == PlaySession::State::kWaiting
     && !Host().engine->IsSessionRequested()) {
     session_->End();
+    LeaveRoute();
   }
 }
 
@@ -195,6 +466,7 @@ auto PlayerModule::UpdateSession() -> void
   if (!session_ || !session_->Update()) {
     return;
   }
+  is_swapping_ = false;
   listener_->OnSessionDecided(*session_);
   if (const auto& failure = session_->Failure()) {
     LOG_F(ERROR, "{}: {}", GetName(), failure->message);
@@ -212,6 +484,9 @@ auto PlayerModule::UpdateSession() -> void
 
 auto PlayerModule::ClearStage() -> void
 {
+  if (is_swapping_) {
+    return;
+  }
   // The scene stays published until all modules have ended the session.
   if (!Stage().TryGetScene() || (session_ && session_->Scene())) {
     return;
@@ -229,6 +504,31 @@ auto PlayerModule::ClearStage() -> void
 }
 
 //=== A module of the engine ===---------------------------------------------//
+
+auto PlayerModule::SecondsOfTick() const -> float
+{
+  return std::chrono::duration<float> {
+    Host().engine->GetSimulationClock().GetFixedTimestep().get(),
+  }
+    .count();
+}
+
+auto PlayerModule::GetReplayControls() const
+  -> std::optional<imgui::ReplayControlsState>
+{
+  if (replay_ == nullptr) {
+    return std::nullopt;
+  }
+  const auto step = SecondsOfTick();
+  return imgui::ReplayControlsState {
+    .is_watching = IsWatched(),
+    .can_watch = replay_->CanWatch(),
+    .is_preparing = replay_->IsPreparing(),
+    .seconds = static_cast<float>(replay_->GetTicks()) * step,
+    .total_seconds
+    = static_cast<float>(replay_->GetWatched().ticks.size()) * step,
+  };
+}
 
 auto PlayerModule::BuildWindowProperties() const -> platform::window::Properties
 {
@@ -258,6 +558,9 @@ auto PlayerModule::OnHostAttached(const observer_ptr<IAsyncEngine> engine)
         listener_->OnScriptDiagnostic(diagnostic);
       });
   }
+  if (const auto replay = Host().engine->GetModule<replay::ReplayModule>()) {
+    replay_ = observer_ptr { &replay->get() };
+  }
   main_view_id_ = Publisher().GetOrCreateViewId("MainView");
 
   // The start is a "play" too. When it is refused, the player stays and says
@@ -276,6 +579,7 @@ auto PlayerModule::RegisterCommands(
         -> Result<std::shared_ptr<PlaySession>, std::string> {
         return Play(scene);
       });
+    RegisterLevelCommands(*registry);
   } catch (const std::exception& ex) {
     LOG_F(ERROR, "{}: command registration failed: {}", GetName(), ex.what());
   }
@@ -286,7 +590,9 @@ auto PlayerModule::OnFrameStart(
 {
   ClearStage();
   EndWithdrawnSession();
+  BeginNextSession();
   UpdateSession();
+  UpdateRoute();
   ReportPause();
   listener_->OnFrameRate(context->GetModuleTimingData().current_fps);
   ReportGpuWork();
@@ -298,6 +604,7 @@ auto PlayerModule::OnShutdown() noexcept -> void
   if (session_) {
     session_->End();
   }
+  LeaveRoute();
   try {
     listener_->OnStopping();
   } catch (const std::exception& ex) {
@@ -309,6 +616,7 @@ auto PlayerModule::OnShutdown() noexcept -> void
     scripting_ = nullptr;
   }
   physics_ = nullptr;
+  replay_ = nullptr;
   last_camera_ = {};
   HostModule::OnShutdown();
 }
@@ -448,9 +756,16 @@ auto PlayerModule::OnGuiUpdate(const observer_ptr<engine::FrameContext> context)
     || imgui->GetImGuiContext() == nullptr) {
     co_return;
   }
+  ImGui::SetCurrentContext(imgui->GetImGuiContext());
   if (const auto status = Status(); !status.empty()) {
-    ImGui::SetCurrentContext(imgui->GetImGuiContext());
     DrawStatus(status);
+  }
+  if (loading_screen_) {
+    DrawLoadingBar(loading_screen_->progress);
+  }
+  // Who hides the toolbar wants a clean picture.
+  if (replay_ != nullptr && UiTopInset() > 0.0F) {
+    replay_panel_.Draw(*replay_, SecondsOfTick());
   }
 }
 

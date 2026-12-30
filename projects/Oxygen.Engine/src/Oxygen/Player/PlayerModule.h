@@ -6,18 +6,27 @@
 
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
+
+#include <nlohmann/json.hpp>
 
 #include <Oxygen/Base/ObserverPtr.h>
 #include <Oxygen/Base/Result.h>
 #include <Oxygen/Composition/Typed.h>
+#include <Oxygen/Content/IAssetLoader.h>
 #include <Oxygen/Core/Types/View.h>
 #include <Oxygen/Host/HostModule.h>
+#include <Oxygen/Player/GameRoute.h>
 #include <Oxygen/Player/IPlayerListener.h>
 #include <Oxygen/Player/LaunchFile.h>
+#include <Oxygen/Player/PlaySession.h>
+#include <Oxygen/Player/ReplayPanel.h>
+#include <Oxygen/Replay/Recording.h>
 #include <Oxygen/Scene/SceneNode.h>
 #include <Oxygen/Scripting/Module/ScriptingModule.h>
 #include <Oxygen/Vortex/CompositionView.h>
@@ -27,9 +36,11 @@ namespace oxygen::physics {
 class PhysicsModule;
 } // namespace oxygen::physics
 
-namespace oxygen::player {
+namespace oxygen::replay {
+class ReplayModule;
+} // namespace oxygen::replay
 
-class PlaySession;
+namespace oxygen::player {
 
 //! The player, as the engine sees it: a game module.
 /*!
@@ -60,6 +71,17 @@ public:
   */
   [[nodiscard]] auto Play(const std::string& scene = {})
     -> Result<std::shared_ptr<PlaySession>, std::string>;
+
+  //! The scene that plays, and what it had when it began.
+  [[nodiscard]] auto PresentStart() const -> replay::SceneStart;
+  //! Plays this scene in a new session, with what it had then.
+  [[nodiscard]] auto PlayFrom(const replay::SceneStart& start)
+    -> Result<void, std::string>;
+
+  //! Whether a session ends only because the game goes to its next scene.
+  [[nodiscard]] auto GoesOn() const noexcept -> bool { return goes_on_; }
+  //! The replay says that the game goes on now, and in which scene.
+  auto GoOnIn(const replay::SceneStart& start) -> void;
 
   [[nodiscard]] auto GetName() const noexcept -> std::string_view override
   {
@@ -101,6 +123,8 @@ protected:
     -> void override;
   [[nodiscard]] auto RetainInactiveView(ViewId view_id) const noexcept
     -> bool override;
+  [[nodiscard]] auto GetReplayControls() const
+    -> std::optional<imgui::ReplayControlsState> override;
 
 private:
   //! Before the renderer, after input and scripting.
@@ -115,10 +139,30 @@ private:
   //! Shows the scene of a session once it plays, or ends the session when it
   //! has failed.
   auto UpdateSession() -> void;
+  //! Begins a session with this scene, and with what it has then.
+  [[nodiscard]] auto PlayStop(GameRoute::Stop stop)
+    -> Result<std::shared_ptr<PlaySession>, std::string>;
+  //! Ends the session, and begins a new game with this scene.
+  auto PlayNext(GameRoute::Stop stop) -> commands::CommandResult;
+  auto BeginNextSession() -> void;
+  auto RegisterLevelCommands(commands::CommandRegistry& registry) -> void;
+  //! The game goes on to the next level, and gives this to it.
+  auto Win(nlohmann::json brought) -> commands::CommandResult;
+  //! The next level at once, or the first one again after the last.
+  auto GoToNextLevel() -> commands::CommandResult;
+  [[nodiscard]] auto IsWatched() const -> bool;
+  auto Arrive(GameRoute::Stop stop) -> void;
+  auto LeaveRoute() -> void;
+  //! Loads what comes next, and swaps when it is there.
+  auto UpdateRoute() -> void;
+  auto UpdateLoadingScreen(bool is_prepared) -> void;
+  auto SwapToNext() -> void;
+  [[nodiscard]] auto SessionServices() -> PlaySession::Services;
   //! Takes the scene of a session that has ended off the stage.
   auto ClearStage() -> void;
   auto ReportPause() -> void;
   auto ReportGpuWork() -> void;
+  [[nodiscard]] auto SecondsOfTick() const -> float;
   auto NotifyDiscontinuity(vortex::ViewDiscontinuity reason) -> void;
   //! What the window says while there is no picture; empty when there is one.
   [[nodiscard]] auto Status() const -> std::string;
@@ -140,7 +184,32 @@ private:
 
   observer_ptr<physics::PhysicsModule> physics_;
   observer_ptr<scripting::ScriptingModule> scripting_;
+  //! Null in a program that cannot record.
+  observer_ptr<replay::ReplayModule> replay_;
+  ReplayPanel replay_panel_;
   scripting::ScriptDiagnosticHandlerId diagnostic_handler_ {};
+
+  //! What is played as soon as the present session has ended.
+  std::optional<GameRoute::Stop> after_session_;
+
+  GameRoute route_;
+  //! The next scene of the route, while it is loaded behind the present one.
+  std::shared_ptr<PlaySession> coming_;
+  //! The replay has come to the end of the present scene.
+  bool replay_goes_on_ { false };
+  //! The session ends so that the next scene of the route takes its place.
+  bool goes_on_ { false };
+  //! The last picture stays until the next scene is there, so nothing flickers.
+  bool is_swapping_ { false };
+
+  //! Set while the scene that is shown is a loading screen.
+  struct LoadingScreen {
+    std::chrono::steady_clock::time_point stays_until;
+    content::IAssetLoader::LoadCounts counts_before;
+    //! From 0 to 1. It never goes back, though more files become known.
+    float progress { 0.0F };
+  };
+  std::optional<LoadingScreen> loading_screen_;
 
   bool reported_pause_ { false };
   //! Makes the renderer measure, while the listener wants it.

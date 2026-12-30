@@ -39,6 +39,8 @@ struct PlayerConfig {
   };
 
   Window window;
+  //! Whether the game wants its sessions recorded.
+  bool recording { false };
   //! Folders that hold script sources, by mount name. When there are any,
   //! changed scripts are reloaded while the player runs.
   PathFinderConfig::SourceMountTable source_mounts;
