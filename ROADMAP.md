@@ -18,13 +18,13 @@
 
 What Docking and Controls bring to every application that uses them.
 
-| Milestone       |     | State            | What it brings                                                        |
-| --------------- | --- | ---------------- | --------------------------------------------------------------------- |
-| [DK-01]         | 🚧  | In&nbsp;progress | Docking is complete: a panel can float, and leave its tab group alone |
-| [CT-TEXT-01]    | ⬜  | Later            | A small text editor for Lua, JSON, YAML, HLSL and plain text          |
-| [CT-CANVAS-01]  | ⬜  | Later            | A drawn surface to pan, zoom, select on and change values by gestures |
-| [CT-GRAPH-01]   | ⬜  | Later            | Graphs of nodes and wires, on that surface                            |
-| [CT-CHOOSER-01] | ⬜  | Later            | One way to find and choose something from many                        |
+| Milestone       |     | State | What it brings                                                        |
+| --------------- | --- | ----- | --------------------------------------------------------------------- |
+| [DK-01]         | ✅  | Done  | Docking is complete: a panel can float, and leave its tab group alone |
+| [CT-TEXT-01]    | ⬜  | Later | A small text editor for Lua, JSON, YAML, HLSL and plain text          |
+| [CT-CANVAS-01]  | ⬜  | Later | A drawn surface to pan, zoom, select on and change values by gestures |
+| [CT-GRAPH-01]   | ⬜  | Later | Graphs of nodes and wires, on that surface                            |
+| [CT-CHOOSER-01] | ⬜  | Later | One way to find and choose something from many                        |
 
 The [asset editors](projects/Oxygen.Editor/ROADMAP.md#asset-editors) of the
 Oxygen editor need them, and say in which order.
@@ -130,9 +130,9 @@ What it must make possible:
 
 Design: [docking](projects/Docking/docs/design.md).
 
-Docking and Aura.Docking are built, with a demo. What remains is to change the
-projects that use docking to it: the shell of the Oxygen editor, the debugger of
-Routing, and the tests of the cooking panel. They do not build until then.
+Docking and Aura.Docking are built, tested, and used by the demo, the Oxygen
+editor and the debugger of Routing. A panel that is closed while it floats comes
+back floating.
 
 ### CT-TEXT-01
 

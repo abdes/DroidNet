@@ -1,6 +1,8 @@
 # ED-M10A - Workspace Title Bar, History And Texture Editor
 
-Status: `planned`
+Status: `in progress`. The View menu was needed to show closed panels again, so
+its part came first: M10A.3 is done, and M10A.1 and M10A.2 are begun. M10A.1 is
+next.
 
 ## 1. Purpose
 
@@ -59,7 +61,7 @@ editor before it is committed.
 | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
 | M10A.1  | Aura: application decoration defaults, the title bar content provider, `ms-appx` and SVG icons. Controls.Menus: the expanded bar's back button, `IMenuSource.Opening`. Title bar design section 7.                                                 | Aura and Controls.Menus tests                                              |
 | M10A.2  | The menu bar: `MainMenuProvider`, `MainMenuPresenter`, `CommandMenuCommand`, `WorkspaceFocus`, `GestureText`; the commands of decision 15 with their handlers and the buttons bound to them; the categories; the logo and the `wnd-we` decoration. | Shell tests; owner's acceptance of scenarios 1 to 6 in the editor          |
-| M10A.3  | Reopening closed panels through `ShowPanelAsync`, sharing the initial layout's code (decision 13).                                                                                                                                                 | Shell placement tests; owner's acceptance of scenario 5                    |
+| M10A.3  | Reopening closed panels through `ShowPanelAsync`, docked or floating as they were closed (decision 13).                                                                                                                                            | Shell placement tests; owner's acceptance of scenario 5                    |
 | M10A.4  | The project switcher and the Project information dialog (decisions 17 to 21).                                                                                                                                                                      | ProjectExplorer tests; owner's acceptance of scenarios 7 to 10             |
 | M10A.5  | Texture Editor design: `texture-editor.md` and its mockups, from the engine's texture facts and the research on other engines' texture editors.                                                                                                    | Owner's approval (given 2026-10-21)                                        |
 | M10A.6  | History panel: TimeMachine `ReplayToAsync` and `PositionAfter`, `Document.SavedPosition`, `Oxygen.Editor.Documents.Testing`, the `Oxygen.Editor.History` module and view.                                                                          | TimeMachine, Documents and History tests; owner's acceptance in editor     |
@@ -67,6 +69,14 @@ editor before it is committed.
 | M10A.8  | Managed.Assets: the whole descriptor in `TextureSource`, `TexturePayloadReader`, `TextureTexels` with the chosen decoder library (license checked). ContentPipeline: `InspectTextureAsync`.                                                        | Managed.Assets and ContentPipeline tests                                   |
 | M10A.9  | Textures: import with the detected preset and face sources, `TextureDocumentKind`; the import dialog deleted.                                                                                                                                      | Textures tests                                                             |
 | M10A.10 | The `Oxygen.Editor.TextureEditor` module: settings pane, texture view, cube layouts and face slots.                                                                                                                                                | TextureEditor tests; owner's acceptance of scenarios 1 to 11 in the editor |
+
+What is built of the slices that are begun:
+
+- **M10A.1:** the application's own window styles in Aura
+  (`SetApplicationDefault`). The rest is not.
+- **M10A.2:** `MainMenuProvider`, `MainMenuPresenter` with the panels of the
+  View menu, and the style of the workspace window with the menu button. The
+  commands, the other menus and the logo are not.
 
 M10A.7 to M10A.10 are in that order, and independent of M10A.1 to M10A.6. The
 History code written before its design was approved is kept on the local branch
@@ -117,9 +127,9 @@ design, and the branch is deleted when M10A.6 lands.
 
 | Slice   | Status        |
 | ------- | ------------- |
-| M10A.1  | `not started` |
-| M10A.2  | `not started` |
-| M10A.3  | `not started` |
+| M10A.1  | `begun`       |
+| M10A.2  | `begun`       |
+| M10A.3  | `done`        |
 | M10A.4  | `not started` |
 | M10A.5  | `done`        |
 | M10A.6  | `not started` |

@@ -39,7 +39,7 @@ Brings the editor up to the level of the engine.
 | [ED-M08]  | 🚧  | In&nbsp;progress | The authoring workspace: viewports, gizmos, scripts, thumbnails, drag and drop                        |
 | [ED-M09]  | 🚧  | In&nbsp;progress | What the editor still lacks, and what blocks its release. The engine has [its own milestones][engine] |
 | [ED-M10]  | ⏩  | Next             | Input authoring                                                                                       |
-| [ED-M10A] | ⬜  | Later            | The title bar, the History panel and the Texture Editor                                               |
+| [ED-M10A] | 🚧  | In&nbsp;progress | The title bar, the History panel and the Texture Editor                                               |
 | [ED-M11]  | ⬜  | Later            | The release check                                                                                     |
 
 ### 🤝 Sharing between projects
@@ -72,18 +72,18 @@ into the shared projects.
 The milestones are in the order of the work. What needs a change of the engine
 comes last, and a placeholder stands in for it until then.
 
-| Milestone         |     | State            | What it brings                                                        | Goes into                    |
-| ----------------- | --- | ---------------- | --------------------------------------------------------------------- | ---------------------------- |
-| [DK-01] ¹         | 🚧  | In&nbsp;progress | Docking is complete: a panel can float, and leave its tab group alone | Docking, Shell               |
-| [ED-LAYOUT-01] ²  | ⬜  | Later            | Each kind of document has its own layout, and the editor remembers it | Shell                        |
-| [ED-WINDOW-01]    | ⬜  | Later            | A document in its own window has its panels too                       | Shell                        |
-| [ED-PROPS-01]     | ⬜  | Later            | One Properties panel for every document                               | Shell, the editors           |
-| [CT-TEXT-01] ³    | ⬜  | Later            | A small text editor for Lua, JSON, YAML, HLSL and plain text          | Controls                     |
-| [CT-CANVAS-01]    | ⬜  | Later            | A drawn surface to pan, zoom, select on and change values by gestures | Controls                     |
-| [CT-GRAPH-01]     | ⬜  | Later            | Graphs of nodes and wires, on that surface                            | Controls                     |
-| [CT-CHOOSER-01]   | ⬜  | Later            | One way to find and choose something from many                        | Controls                     |
-| [ED-THUMB-01] ⁴   | ⬜  | Later            | Every asset shows what it looks like                                  | Assets, ContentExplorer      |
-| [ED-PREVIEW-01] ⁴ | ⬜  | Later            | The engine shows an asset on its own, beside the scene                | Runtime, Interop, the engine |
+| Milestone         |     | State | What it brings                                                        | Goes into                    |
+| ----------------- | --- | ----- | --------------------------------------------------------------------- | ---------------------------- |
+| [DK-01] ¹         | ✅  | Done  | Docking is complete: a panel can float, and leave its tab group alone | Docking, Shell               |
+| [ED-LAYOUT-01] ²  | ⏩  | Next  | Each kind of document has its own layout, and the editor remembers it | Shell                        |
+| [ED-WINDOW-01]    | ⬜  | Later | A document in its own window has its panels too                       | Shell                        |
+| [ED-PROPS-01]     | ⬜  | Later | One Properties panel for every document                               | Shell, the editors           |
+| [CT-TEXT-01] ³    | ⬜  | Later | A small text editor for Lua, JSON, YAML, HLSL and plain text          | Controls                     |
+| [CT-CANVAS-01]    | ⬜  | Later | A drawn surface to pan, zoom, select on and change values by gestures | Controls                     |
+| [CT-GRAPH-01]     | ⬜  | Later | Graphs of nodes and wires, on that surface                            | Controls                     |
+| [CT-CHOOSER-01]   | ⬜  | Later | One way to find and choose something from many                        | Controls                     |
+| [ED-THUMB-01] ⁴   | ⬜  | Later | Every asset shows what it looks like                                  | Assets, ContentExplorer      |
+| [ED-PREVIEW-01] ⁴ | ⬜  | Later | The engine shows an asset on its own, beside the scene                | Runtime, Interop, the engine |
 
 1. ED-LAYOUT-01 saves what docking knows, so docking must first know everything
    there is to save.
@@ -208,6 +208,8 @@ they switch between the two.
 
 What it must make possible:
 
+- The author closes the editor and opens the project again. Every panel is as
+  they left it: docked, minimized, floating on the second display, or closed.
 - The author activates a material, and the panels for materials are there, in
   their places. They go back to the scene, and it is as they left it.
 - They move Properties to the left in one material. It is on the left in every
@@ -218,7 +220,10 @@ What it must make possible:
   change.
 - A saved layout that names a panel which no longer exists still opens.
 
-It includes [#89] and needs DK-01.
+It includes [#89] and needs DK-01. The first point comes first, because every
+other one needs a layout that is kept. How a layout is named, kept and restored
+is decided in
+[the design of the shell](design/application/editor-shell.md#54-layout-and-routing).
 
 ### ED-WINDOW-01
 
