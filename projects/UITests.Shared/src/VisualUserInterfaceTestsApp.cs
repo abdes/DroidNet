@@ -62,6 +62,9 @@ public abstract class VisualUserInterfaceTestsApp : Application
             ?? throw new InvalidOperationException("The UI test application requires a dispatcher queue.");
         UITestMethodAttribute.DispatcherQueue = this.dispatcherQueue;
 
+        // A test can close the only window that is open. The run goes on, and ends with Exit.
+        this.DispatcherShutdownMode = DispatcherShutdownMode.OnExplicitShutdown;
+
         // An exception escaping into WinUI fails the running test instead of fail-fasting the host.
         this.UnhandledException += static (_, e) =>
         {
