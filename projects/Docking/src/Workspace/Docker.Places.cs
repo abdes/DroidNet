@@ -673,9 +673,9 @@ public partial class Docker
         dock.Dispose();
     }
 
-    private void CloseFloatingDocks()
+    private void CloseFloatingDocks(HashSet<Dock>? except = null)
     {
-        foreach (var (host, dock) in this.floatingDocks.ToList())
+        foreach (var (host, dock) in this.floatingDocks.Where(entry => except?.Contains(entry.Dock) != true).ToList())
         {
             this.RemoveFloatingDock(dock);
             host.Close();

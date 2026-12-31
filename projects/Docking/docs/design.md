@@ -385,8 +385,9 @@ one of the keys itself keeps it.
 
 One key works in every window: it puts all floating panels back. A window can be
 where nobody sees it, and Windows does not say so: a display that is switched
-off is there as before. Aura asks the display itself when it opens a window
-again, but not every display answers, and one can be switched off later.
+off is there as before. Aura asks the display itself after it opened a window
+again, and moves the window when the display says that it is off. But not every
+display answers, and one can be switched off later.
 
 ### Dragging a tab
 
@@ -502,6 +503,10 @@ id. It promises:
 - A panel that floated is docked in its place when the host makes no others
   (S18).
 - The hosts are made first. Then the arrangement changes at once.
+- A host that shows one of the panels already stays, and is moved to its place
+  in the layout. To make its window again would take half a second, and people
+  would see it.
+- No host takes the focus.
 - A panel that is there and that the layout does not name is closed.
 - A description that contradicts itself, for example with one panel in two
   places, is refused as a whole, before anything has changed.
@@ -709,7 +714,11 @@ public interface IDockingHost
     UIElement CreateTabs(IDock dock);
 
     // Another host of the same Docker, or null when none can be made.
-    Task<IDockingHost?> CreateHostAsync(string? placement = null);
+    // People go on in it when they floated a panel, and not when a layout comes back.
+    Task<IDockingHost?> CreateHostAsync(string? placement = null, bool activate = true);
+
+    // Puts a floating host where another one was.
+    Task MoveToAsync(string placement);
 
     void Close();
 }
@@ -749,6 +758,7 @@ public interface IDocker
     // Shows a panel in the place it had, or else at the anchor.
     Task ShowAsync(IDockable panel, Anchor? otherwise = null);
 
+    // What was saved is checked with DockingLayout.CanBeRestored first.
     DockingLayout DescribeLayout();
     Task RestoreLayoutAsync(DockingLayout layout, Func<string, IDockable?> create);
 }

@@ -9,6 +9,7 @@ using DroidNet.Docking;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.UI;
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -39,7 +40,8 @@ public sealed partial class AuraDockingHost : IDockingHost
     private readonly ToolWindow? window;
     private readonly WindowId windowId;
     private string? lastPlacement;
-    private bool isActivated;
+    private readonly bool activates = true;
+    private bool isShown;
     private bool isClosing;
 
     /// <summary>
@@ -54,11 +56,12 @@ public sealed partial class AuraDockingHost : IDockingHost
         this.logger = group.LoggerFactory?.CreateLogger<AuraDockingHost>() ?? NullLogger<AuraDockingHost>.Instance;
     }
 
-    private AuraDockingHost(AuraDockingHost main, ToolWindow window)
+    private AuraDockingHost(AuraDockingHost main, ToolWindow window, bool activate)
         : this(main.group, content => window.View = content)
     {
         this.main = main;
         this.window = window;
+        this.activates = activate;
         this.windowId = window.AppWindow.Id;
         this.group.Windows.WindowClosing += this.OnWindowClosingAsync;
         this.group.Windows.WindowClosed += this.OnWindowClosedAsync;
@@ -119,11 +122,11 @@ public sealed partial class AuraDockingHost : IDockingHost
     public void Show(UIElement content)
     {
         this.show(content);
-        if (this.window is not null && !this.isActivated)
+        if (this.window is not null && !this.isShown)
         {
             // It is seen when it has something to show.
-            this.isActivated = true;
-            this.window.Activate();
+            this.isShown = true;
+            this.ShowWindow(this.window);
         }
     }
 
@@ -147,17 +150,21 @@ public sealed partial class AuraDockingHost : IDockingHost
     }
 
     /// <inheritdoc/>
-    public async Task<IDockingHost?> CreateHostAsync(string? placement = null)
+    public async Task<IDockingHost?> CreateHostAsync(string? placement = null, bool activate = true)
     {
-        var host = await this.CreateFloatingAsync(DefaultSize).ConfigureAwait(true);
+        var host = await this.CreateFloatingAsync(DefaultSize, activate).ConfigureAwait(true);
         if (host is not null && placement is not null)
         {
             // A place that is on no display any more is moved over the main window.
-            await this.group.Windows.RestoreWindowPlacementAsync(host.windowId, placement).ConfigureAwait(true);
+            await host.MoveToAsync(placement).ConfigureAwait(true);
         }
 
         return host;
     }
+
+    /// <inheritdoc/>
+    public Task MoveToAsync(string placement)
+        => this.window is null ? Task.CompletedTask : this.group.Windows.RestoreWindowPlacementAsync(this.windowId, placement);
 
     /// <inheritdoc/>
     public void Close()
@@ -180,7 +187,7 @@ public sealed partial class AuraDockingHost : IDockingHost
     /// <returns>The host, or <see langword="null"/> when there is no window.</returns>
     internal async Task<AuraDockingHost?> CreateHostAtAsync(SpatialPoint<PhysicalScreenSpace> position, Size size)
     {
-        var host = await this.CreateFloatingAsync(size).ConfigureAwait(true);
+        var host = await this.CreateFloatingAsync(size, activate: true).ConfigureAwait(true);
         if (host is not null)
         {
             await this.group.Windows.MoveWindowAsync(
@@ -227,7 +234,7 @@ public sealed partial class AuraDockingHost : IDockingHost
         => window.ExtendViewIntoTitleBar(DockPanel.WindowTitleBarHeight, DockPanel.Gap + tabs, DockPanel.Gap + buttons);
 
     [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Without a window the panel stays where it is, whatever the reason")]
-    private async Task<AuraDockingHost?> CreateFloatingAsync(Size size)
+    private async Task<AuraDockingHost?> CreateFloatingAsync(Size size, bool activate)
     {
         var owner = this.group.MainWindow;
         try
@@ -239,13 +246,47 @@ public sealed partial class AuraDockingHost : IDockingHost
             // People press Esc for many reasons in a panel, and closing it is none of them.
             created.ClosesOnEscape = false;
             ShareTitleBar(created, tabs: 0, buttons: 0);
-            return new AuraDockingHost(this.MainOrSelf, created);
+            return new AuraDockingHost(this.MainOrSelf, created, activate);
         }
         catch (Exception exception)
         {
             this.LogWindowFailed(exception);
             this.MainOrSelf.ReportWindowFailed(exception);
             return null;
+        }
+    }
+
+    // A window that floats is never seen before the main one. It takes the focus only when somebody has just floated a panel.
+    private void ShowWindow(ToolWindow floating)
+    {
+        if (this.group.Windows.GetWindow(this.group.MainWindow)?.Window.AppWindow is not { IsVisible: false } mainWindow)
+        {
+            if (this.activates)
+            {
+                floating.Activate();
+            }
+            else
+            {
+                floating.AppWindow.Show(activateWindow: false);
+            }
+
+            return;
+        }
+
+        mainWindow.Changed += OnMainWindowChanged;
+
+        void OnMainWindowChanged(AppWindow sender, AppWindowChangedEventArgs args)
+        {
+            if (!sender.IsVisible && !this.isClosing)
+            {
+                return;
+            }
+
+            sender.Changed -= OnMainWindowChanged;
+            if (!this.isClosing)
+            {
+                floating.AppWindow.Show(activateWindow: false);
+            }
         }
     }
 

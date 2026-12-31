@@ -92,7 +92,10 @@ public sealed class FixedDockingHost(Action<UIElement> show) : IDockingHost
     }
 
     /// <inheritdoc/>
-    public Task<IDockingHost?> CreateHostAsync(string? placement = null) => Task.FromResult<IDockingHost?>(null);
+    public Task<IDockingHost?> CreateHostAsync(string? placement = null, bool activate = true) => Task.FromResult<IDockingHost?>(null);
+
+    /// <inheritdoc/>
+    public Task MoveToAsync(string placement) => Task.CompletedTask;
 
     /// <inheritdoc/>
     public void Close()

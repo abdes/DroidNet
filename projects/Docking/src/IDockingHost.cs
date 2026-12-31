@@ -71,10 +71,21 @@ public interface IDockingHost
     /// <param name="placement">
     /// The <see cref="Placement"/> that a host had before, or <see langword="null"/> to let this host choose.
     /// </param>
+    /// <param name="activate">
+    /// Whether people go on in the new host once it shows something. They do when they float a panel, and not when an arrangement
+    /// comes back.
+    /// </param>
     /// <returns>
     /// The new host, or <see langword="null"/> when none can be made. In that case this host has told the application why.
     /// </returns>
-    public Task<IDockingHost?> CreateHostAsync(string? placement = null);
+    public Task<IDockingHost?> CreateHostAsync(string? placement = null, bool activate = true);
+
+    /// <summary>
+    /// Puts this host, when it is a floating one, where another one was.
+    /// </summary>
+    /// <param name="placement">The <see cref="Placement"/> of the other one.</param>
+    /// <returns>A task that completes when it is there.</returns>
+    public Task MoveToAsync(string placement);
 
     /// <summary>
     /// Closes this host.

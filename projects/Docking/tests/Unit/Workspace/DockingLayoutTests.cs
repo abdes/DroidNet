@@ -42,6 +42,69 @@ public sealed class DockingLayoutTests : IDisposable
     }
 
     [TestMethod]
+    [DataRow(1)]
+    [DataRow(2)]
+    [DataRow(3)]
+    [DataRow(4)]
+    [DataRow(5)]
+    public async Task Restore_InADockerThatHasAnotherArrangement_IsTheSameArrangementAsync(int seed)
+    {
+        await this.ChangeAtRandomAsync(new Dice((uint)seed), 200).ConfigureAwait(true);
+        var layout = this.workspace.Docker.DescribeLayout();
+        await this.ChangeAtRandomAsync(new Dice((uint)seed + 100), 200).ConfigureAwait(true);
+
+        await this.workspace.Docker.RestoreLayoutAsync(layout, this.workspace.Create).ConfigureAwait(true);
+
+        _ = this.workspace.Docker.DescribeLayout().Should().BeEquivalentTo(layout, options => options.WithStrictOrdering());
+    }
+
+    [TestMethod]
+    public async Task Restore_APanelThatFloatsAlready_KeepsItsHostAndMovesItAsync()
+    {
+        _ = this.workspace.Dock(new AnchorBottom(), "A", "B", "C");
+        _ = await this.workspace.FloatAsync("A").ConfigureAwait(true);
+        var host = this.workspace.Host.Created.Single();
+        host.Placement = "over there";
+        var layout = this.workspace.Docker.DescribeLayout();
+        host.Placement = "elsewhere";
+        this.workspace.Docker.Close(this.workspace["B"]);
+
+        await this.workspace.Docker.RestoreLayoutAsync(layout, this.workspace.Create).ConfigureAwait(true);
+
+        _ = this.workspace.Host.Created.Should().ContainSingle("no other host was made");
+        _ = host.IsClosed.Should().BeFalse();
+        _ = host.Placement.Should().Be("over there");
+        _ = this.workspace.Docker.HostOf(this.workspace["A"].Owner!).Should().BeSameAs(host);
+        _ = this.workspace.Describe().Should().Be("Bottom:(A)|B|C");
+    }
+
+    [TestMethod]
+    public async Task Restore_WithoutThePanelThatFloats_ClosesItsHostAsync()
+    {
+        _ = this.workspace.Dock(new AnchorBottom(), "A", "B");
+        var layout = this.workspace.Docker.DescribeLayout();
+        _ = await this.workspace.FloatAsync("A").ConfigureAwait(true);
+
+        await this.workspace.Docker.RestoreLayoutAsync(layout, this.workspace.Create).ConfigureAwait(true);
+
+        _ = this.workspace.Host.Created.Should().ContainSingle().Which.IsClosed.Should().BeTrue();
+        _ = this.workspace.Describe().Should().Be("Bottom:A|B");
+    }
+
+    [TestMethod]
+    public async Task Restore_AFloatingPanel_LeavesPeopleWhereTheyWorkAsync()
+    {
+        _ = this.workspace.Dock(new AnchorBottom(), "A", "B");
+        _ = await this.workspace.FloatAsync("A").ConfigureAwait(true);
+        using var other = new TestWorkspace();
+
+        await other.Docker.RestoreLayoutAsync(this.workspace.Docker.DescribeLayout(), other.Create).ConfigureAwait(true);
+
+        _ = this.workspace.Host.Created.Single().IsActivated.Should().BeTrue("somebody floated the panel");
+        _ = other.Host.Created.Single().IsActivated.Should().BeFalse("nobody touched it");
+    }
+
+    [TestMethod]
     public async Task Restore_InTheSameDocker_KeepsThePanelsAsync()
     {
         _ = this.workspace.Dock(new AnchorBottom(), "A", "B");
@@ -122,6 +185,18 @@ public sealed class DockingLayoutTests : IDisposable
     }
 
     [TestMethod]
+    public void Dispose_TellsOfNoOtherArrangement()
+    {
+        _ = this.workspace.Dock(new AnchorBottom(), "A", "B");
+        var changes = 0;
+        this.workspace.Docker.LayoutChanged += (_, _) => changes++;
+
+        this.workspace.Docker.Dispose();
+
+        _ = changes.Should().Be(0);
+    }
+
+    [TestMethod]
     [DynamicData(nameof(Contradictions))]
     public async Task Restore_AContradiction_IsRefusedAsAWholeAsync(DockingLayout layout)
     {
@@ -130,6 +205,7 @@ public sealed class DockingLayoutTests : IDisposable
 
         var act = () => this.workspace.Docker.RestoreLayoutAsync(layout, this.workspace.Create);
 
+        _ = layout.CanBeRestored().Should().BeFalse();
         _ = await act.Should().ThrowAsync<ArgumentException>().ConfigureAwait(true);
         _ = this.workspace.Docker.DescribeLayout().Should().BeEquivalentTo(before);
     }
@@ -161,7 +237,10 @@ public sealed class DockingLayoutTests : IDisposable
         AnchorPosition[] places = [.. sides, AnchorPosition.With];
         for (var id = 0; id < 8; id++)
         {
-            await docker.ShowAsync(this.workspace.Create($"P{id}"), new Anchor(Pick(sides))).ConfigureAwait(true);
+            if (docker.FindDockable($"P{id}") is null)
+            {
+                await docker.ShowAsync(this.workspace.Create($"P{id}"), new Anchor(Pick(sides))).ConfigureAwait(true);
+            }
         }
 
         for (var step = 0; step < steps; step++)

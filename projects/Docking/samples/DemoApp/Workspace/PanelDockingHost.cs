@@ -112,8 +112,19 @@ internal sealed partial class PanelDockingHost : IDockingHost
     }
 
     /// <inheritdoc/>
-    public Task<IDockingHost?> CreateHostAsync(string? placement = null)
+    public Task<IDockingHost?> CreateHostAsync(string? placement = null, bool activate = true)
         => Task.FromResult<IDockingHost?>(new PanelDockingHost(this.main ?? this, ParsePlacement(placement)));
+
+    /// <inheritdoc/>
+    public Task MoveToAsync(string placement)
+    {
+        if (this.main is not null)
+        {
+            this.MoveTo(ParsePlacement(placement));
+        }
+
+        return Task.CompletedTask;
+    }
 
     /// <inheritdoc/>
     public void Close()

@@ -36,13 +36,16 @@ internal sealed class TestDockingHost(TestDockingHost? main = null) : IDockingHo
 
     public bool IsClosed { get; private set; }
 
+    /// <summary>Gets a value indicating whether people go on in this host once it shows something.</summary>
+    public bool IsActivated { get; private init; }
+
     public void Show(UIElement content)
     {
     }
 
     public UIElement CreateTabs(IDock dock) => throw new NotSupportedException();
 
-    public async Task<IDockingHost?> CreateHostAsync(string? placement = null)
+    public async Task<IDockingHost?> CreateHostAsync(string? placement = null, bool activate = true)
     {
         await this.Ready.ConfigureAwait(true);
         if (this.FailsToCreate)
@@ -50,9 +53,15 @@ internal sealed class TestDockingHost(TestDockingHost? main = null) : IDockingHo
             return null;
         }
 
-        var created = new TestDockingHost(main ?? this) { Placement = placement };
+        var created = new TestDockingHost(main ?? this) { Placement = placement, IsActivated = activate };
         this.Created.Add(created);
         return created;
+    }
+
+    public Task MoveToAsync(string placement)
+    {
+        this.Placement = placement;
+        return Task.CompletedTask;
     }
 
     public void Close() => this.IsClosed = true;

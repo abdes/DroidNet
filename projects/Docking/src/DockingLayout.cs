@@ -13,6 +13,30 @@ namespace DroidNet.Docking;
 public sealed record DockingLayout(IReadOnlyList<DockingEdge> Edges, IReadOnlyList<FloatingPanels> Floating)
 {
     /// <summary>
+    /// Tells whether the arrangement can be restored. One that was read from a file can contradict itself.
+    /// </summary>
+    /// <returns><see langword="false"/> when a docker would refuse it.</returns>
+    public bool CanBeRestored()
+    {
+        try
+        {
+            this.Check();
+            return true;
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Gets the panels that are open, docked or floating.
+    /// </summary>
+    /// <returns>Their identifiers, in the order of the edges.</returns>
+    public IReadOnlyList<string> GetOpenPanels()
+        => [.. this.Edges.SelectMany(edge => edge.Content.GetPlaces()).Where(place => place.Away is not PanelAbsence.Closed).Select(place => place.Id)];
+
+    /// <summary>
     /// Checks that the description does not contradict itself.
     /// </summary>
     /// <exception cref="FormatException">It does.</exception>

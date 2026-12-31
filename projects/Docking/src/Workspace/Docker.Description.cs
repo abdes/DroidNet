@@ -69,30 +69,34 @@ public partial class Docker
         }
 
         // Everything that takes time or can fail comes before the first change.
-        List<IDockingHost?> hosts = [];
+        List<RestoredHost> hosts = [];
         Dictionary<string, Dockable> panels;
         try
         {
             foreach (var floating in layout.Floating)
             {
                 // A host whose panels are all closed comes back with the first that is shown.
-                hosts.Add(floating.ShowsAny && this.Host.CanCreateHost ? await this.Host.CreateHostAsync(floating.Host).ConfigureAwait(true) : null);
+                hosts.Add(floating.ShowsAny ? await this.FindOrCreateHostAsync(floating, hosts).ConfigureAwait(true) : default);
             }
 
             ObjectDisposedException.ThrowIf(this.isDisposed, this);
+
+            // Somebody may have closed a host meanwhile.
+            hosts = hosts.ConvertAll(host => host.Dock is null || this.floatingDocks.Exists(entry => entry.Dock == host.Dock) ? host : default);
             panels = this.FindOrCreatePanels(layout, create);
         }
         catch
         {
-            hosts.ForEach(host => host?.Close());
+            foreach (var made in hosts.Where(host => host.Dock is null))
+            {
+                made.Host?.Close();
+            }
+
             throw;
         }
 
         this.Restore(layout, panels, hosts);
     }
-
-    private static IEnumerable<PanelPlace> PlacesIn(DockingPart part)
-        => part.Panels ?? (part.Row ?? part.Column!).SelectMany(PlacesIn);
 
     private static void ShowIn(Dock dock, string? shown)
     {
@@ -139,6 +143,25 @@ public partial class Docker
         {
             items.Add(node);
         }
+    }
+
+    // A host that has one of the panels already stays. To close it and to make another one takes long, and people see it.
+    private async Task<RestoredHost> FindOrCreateHostAsync(FloatingPanels floating, List<RestoredHost> taken)
+    {
+        var open = floating.Panels.Where(place => place.Away is null).Select(place => place.Id).ToHashSet(StringComparer.Ordinal);
+        var (host, dock) = this.floatingDocks.Find(
+            entry => !taken.Exists(other => other.Dock == entry.Dock) && entry.Dock.Dockables.Any(panel => open.Contains(panel.Id)));
+        if (dock is null)
+        {
+            return this.Host.CanCreateHost ? new RestoredHost(await this.Host.CreateHostAsync(floating.Host, activate: false).ConfigureAwait(true), Dock: null) : default;
+        }
+
+        if (floating.Host is not null)
+        {
+            await host.MoveToAsync(floating.Host).ConfigureAwait(true);
+        }
+
+        return new RestoredHost(host, dock);
     }
 
     private DockingPart? Describe(DockingTreeNode node, DockGroupOrientation across, bool hasWidth = false, bool hasHeight = false)
@@ -198,7 +221,7 @@ public partial class Docker
         List<Dockable> created = [];
         try
         {
-            foreach (var place in layout.Edges.SelectMany(edge => PlacesIn(edge.Content)))
+            foreach (var place in layout.Edges.SelectMany(edge => edge.Content.GetPlaces()))
             {
                 if (place.Away == PanelAbsence.Closed)
                 {
@@ -237,15 +260,15 @@ public partial class Docker
         return panels;
     }
 
-    private void Restore(DockingLayout layout, Dictionary<string, Dockable> panels, List<IDockingHost?> hosts)
+    private void Restore(DockingLayout layout, Dictionary<string, Dockable> panels, List<RestoredHost> hosts)
     {
         using var change = this.BeginChange();
 
-        this.ClearArrangement(panels);
+        this.ClearArrangement(panels, [.. hosts.Select(host => host.Dock).OfType<Dock>()]);
 
         // The panels of the hosts that could not be made are docked in their places.
         var floating = layout.Floating
-            .Where((_, index) => hosts[index] is not null)
+            .Where((_, index) => hosts[index].Host is not null)
             .SelectMany(dock => dock.Panels)
             .Where(place => place.Away is null)
             .Select(place => place.Id)
@@ -294,8 +317,8 @@ public partial class Docker
     }
 
     // Takes everything away except the document. The panels that are needed again stay alive, and so do those that never were in
-    // a dock.
-    private void ClearArrangement(Dictionary<string, Dockable> needed)
+    // a dock. The floating docks that are filled again stay too, without panels.
+    private void ClearArrangement(Dictionary<string, Dockable> needed, HashSet<Dock> kept)
     {
         foreach (var panel in this.dockables.Values.Where(panel => IsInDock(panel) && panel.Owner!.CanClose).ToList())
         {
@@ -311,7 +334,7 @@ public partial class Docker
             }
         }
 
-        this.CloseFloatingDocks();
+        this.CloseFloatingDocks(kept);
         this.closedHosts.Clear();
         foreach (var dock in this.PlaceDocks().Where(dock => dock.CanClose))
         {
@@ -384,11 +407,17 @@ public partial class Docker
     }
 
     // Shows the panels of a host again, and keeps the places of those that were closed in it. Without a host, only these are left.
-    private void RestoreFloating(IDockingHost? host, FloatingPanels floating, Dictionary<string, Dockable> panels)
+    private void RestoreFloating(RestoredHost restored, FloatingPanels floating, Dictionary<string, Dockable> panels)
     {
+        var host = restored.Host;
         var present = floating.Panels.Where(place => place.Away is null && panels.ContainsKey(place.Id)).Select(place => panels[place.Id]).ToList();
         if (host is null || present.Count == 0)
         {
+            if (restored.Dock is not null)
+            {
+                this.RemoveFloatingDock(restored.Dock);
+            }
+
             host?.Close();
             List<string> closed = [.. floating.Panels.Where(place => place.Away is PanelAbsence.Closed).Select(place => place.Id)];
             if (closed.Count != 0)
@@ -399,9 +428,28 @@ public partial class Docker
             return;
         }
 
-        var dock = this.AddFloatingDock(host);
+        Dock dock;
+        if (restored.Dock is null)
+        {
+            dock = this.AddFloatingDock(host);
+        }
+        else
+        {
+            // The docks are in the order of the layout afterwards.
+            dock = restored.Dock;
+            _ = this.floatingDocks.Remove((host, dock));
+            this.floatingDocks.Add((host, dock));
+        }
+
         dock.SetPlaces(floating.Panels.Where(place => place.Away is PanelAbsence.Closed || panels.ContainsKey(place.Id)).Select(place => place.Id));
         present.ForEach(dock.Return);
         ShowIn(dock, floating.Shown);
     }
+
+    /// <summary>
+    /// The host for a floating dock of a layout.
+    /// </summary>
+    /// <param name="Host">The host, or <see langword="null"/> when there is none.</param>
+    /// <param name="Dock">The dock that it shows already, or <see langword="null"/> when the host is new.</param>
+    private readonly record struct RestoredHost(IDockingHost? Host, Dock? Dock);
 }

@@ -104,6 +104,9 @@ public partial class Docker : IDocker
         if (disposing)
         {
             /* Dispose of managed resources */
+
+            // What goes away now is no arrangement that anybody made.
+            this.LayoutChanged = null;
             this.Host.DragEnded -= this.OnDragEnded;
             this.CloseFloatingDocks();
 

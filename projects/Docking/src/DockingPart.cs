@@ -44,4 +44,10 @@ public sealed record DockingPart
     /// Gets a value indicating whether the dock is minimized.
     /// </summary>
     public bool Minimized { get; init; }
+
+    /// <summary>
+    /// Gets the places of all panels in this part.
+    /// </summary>
+    /// <returns>The places, from left to right and from top to bottom.</returns>
+    internal IEnumerable<PanelPlace> GetPlaces() => this.Panels ?? (this.Row ?? this.Column!).SelectMany(part => part.GetPlaces());
 }
