@@ -122,7 +122,8 @@ public abstract partial class FileSettingsSource : SettingsSource, IDisposable
     public override bool WatchForChanges
     {
         // We are watching if the FileSystemWatcher is active
-        get => this.fileWatcher is not null;
+        get
+            => this.fileWatcher is not null;
         set
         {
             if (value)

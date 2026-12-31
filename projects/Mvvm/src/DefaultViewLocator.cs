@@ -195,13 +195,13 @@ public partial class DefaultViewLocator(
         string toggledTypeName;
         if (viewModelType.GetTypeInfo().IsInterface)
         {
-            if (!viewModelType.Name.StartsWith('I'))
+            if (!viewModelType.Name.StartsWith('I', StringComparison.Ordinal))
             {
                 return null;
             }
 
-            var idxComma = viewModelTypeName.IndexOf(',', 0);
-            var idxPlus = viewModelTypeName.LastIndexOf('+', idxComma - 1);
+            var idxComma = viewModelTypeName.IndexOf(',', StringComparison.Ordinal);
+            var idxPlus = viewModelTypeName.LastIndexOf('+', idxComma - 1, StringComparison.Ordinal);
             if (idxPlus != -1)
             {
                 toggledTypeName = string.Concat(
@@ -210,7 +210,7 @@ public partial class DefaultViewLocator(
             }
             else
             {
-                var idxPeriod = viewModelTypeName.LastIndexOf('.', idxComma - 1);
+                var idxPeriod = viewModelTypeName.LastIndexOf('.', idxComma - 1, StringComparison.Ordinal);
                 toggledTypeName = string.Concat(
                     viewModelTypeName.AsSpan(0, idxPeriod + 1),
                     viewModelTypeName.AsSpan(idxPeriod + 2));
@@ -218,15 +218,15 @@ public partial class DefaultViewLocator(
         }
         else
         {
-            var idxComma = viewModelTypeName.IndexOf(',', 0);
-            var idxPlus = viewModelTypeName.LastIndexOf('+', idxComma - 1);
+            var idxComma = viewModelTypeName.IndexOf(',', StringComparison.Ordinal);
+            var idxPlus = viewModelTypeName.LastIndexOf('+', idxComma - 1, StringComparison.Ordinal);
             if (idxPlus != -1)
             {
                 toggledTypeName = viewModelTypeName.Insert(idxPlus + 1, "I");
             }
             else
             {
-                var idxPeriod = viewModelTypeName.LastIndexOf('.', idxComma - 1);
+                var idxPeriod = viewModelTypeName.LastIndexOf('.', idxComma - 1, StringComparison.Ordinal);
                 toggledTypeName = viewModelTypeName.Insert(idxPeriod + 1, "I");
             }
         }

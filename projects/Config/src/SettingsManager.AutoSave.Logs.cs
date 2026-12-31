@@ -7,9 +7,9 @@ using Microsoft.Extensions.Logging;
 
 namespace DroidNet.Config;
 
-/// <summary>
-///     Provides a last-loaded-wins implementation of <see cref="ISettingsManager"/> for multi-source settings composition.
-/// </summary>
+/// <content>
+/// The logs of the automatic saving.
+/// </content>
 public sealed partial class SettingsManager
 {
     [LoggerMessage(

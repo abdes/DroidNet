@@ -58,17 +58,17 @@ public sealed class AssetPath : IEquatable<AssetPath>, IComparable<AssetPath>
     public bool IsMount => this.MountLength == this.VirtualPath.Length;
 
     /// <summary>Gets the last segment: the asset's file name, the folder's name, or the mount name.</summary>
-    public string Name => this.VirtualPath[(this.VirtualPath.LastIndexOf('/') + 1)..];
+    public string Name => this.VirtualPath[(this.VirtualPath.LastIndexOf('/', StringComparison.Ordinal) + 1)..];
 
     /// <summary>Gets the mount this path is in.</summary>
     public AssetPath MountRoot => this.IsMount ? this : new(this.VirtualPath[..this.MountLength], this.MountLength);
 
     /// <summary>Gets the folder that holds this path, or <see langword="null"/> for a mount.</summary>
-    public AssetPath? Parent => this.IsMount ? null : new(this.VirtualPath[..this.VirtualPath.LastIndexOf('/')], this.MountLength);
+    public AssetPath? Parent => this.IsMount ? null : new(this.VirtualPath[..this.VirtualPath.LastIndexOf('/', StringComparison.Ordinal)], this.MountLength);
 
     /// <summary>Gets a value indicating whether this path ends with the <see cref="AuthoringSuffix"/> of a source.</summary>
     public bool HasAuthoringSuffix => this.Name.EndsWith(AuthoringSuffix, StringComparison.Ordinal)
-        && this.Name[..^AuthoringSuffix.Length].LastIndexOf('.') > 0;
+        && this.Name[..^AuthoringSuffix.Length].LastIndexOf('.', StringComparison.Ordinal) > 0;
 
     private int MountLength { get; }
 
@@ -181,7 +181,7 @@ public sealed class AssetPath : IEquatable<AssetPath>, IComparable<AssetPath>
         }
 
         var escaped = uri[UriPrefix.Length..];
-        if (!escaped.StartsWith('/'))
+        if (!escaped.StartsWith('/', StringComparison.Ordinal))
         {
             return false;
         }
@@ -384,10 +384,10 @@ public sealed class AssetPath : IEquatable<AssetPath>, IComparable<AssetPath>
     private static VirtualPathError? Resolve(AssetPath anchor, string text, VirtualPathRuleSet rules, out string resolved)
     {
         resolved = text;
-        if (text.StartsWith('/'))
+        if (text.StartsWith('/', StringComparison.Ordinal))
         {
             return Core.VirtualPath.Validate(text, rules)
-                ?? (text.AsSpan(1, text.IndexOf('/', 1) - 1).Equals(anchor.Mount, StringComparison.Ordinal) ? VirtualPathError.ReferenceSelfAbsolute : null);
+                ?? (text.AsSpan(1, text.IndexOf('/', 1, StringComparison.Ordinal) - 1).Equals(anchor.Mount, StringComparison.Ordinal) ? VirtualPathError.ReferenceSelfAbsolute : null);
         }
 
         if (text.Length == 0)
@@ -406,22 +406,9 @@ public sealed class AssetPath : IEquatable<AssetPath>, IComparable<AssetPath>
             return VirtualPathError.EmptySegment;
         }
 
-        var climb = 0;
-        var first = 0;
-        if (segments[0] is ".")
-        {
-            first = 1;
-        }
-        else
-        {
-            while (first < segments.Length && segments[first] is "..")
-            {
-                first++;
-            }
-
-            climb = first;
-        }
-
+        // One "." for the anchor's own folder, or a ".." for each folder to climb.
+        var climb = segments.TakeWhile(static segment => segment is "..").Count();
+        var first = segments[0] is "." ? 1 : climb;
         if (first == segments.Length)
         {
             return VirtualPathError.DotSegment;

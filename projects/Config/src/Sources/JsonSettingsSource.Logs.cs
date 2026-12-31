@@ -7,9 +7,9 @@ using Microsoft.Extensions.Logging;
 
 namespace DroidNet.Config.Sources;
 
-/// <summary>
-/// Logging helpers for <see cref="JsonSettingsSource"/>.
-/// </summary>
+/// <content>
+/// The logs of a JSON source.
+/// </content>
 public sealed partial class JsonSettingsSource
 {
     [LoggerMessage(

@@ -153,7 +153,7 @@ public static class VirtualPath
                 return error;
             }
 
-            if (index == segments.Length - 1 && segment.LastIndexOf('.') <= 0)
+            if (index == segments.Length - 1 && segment.LastIndexOf('.', StringComparison.Ordinal) <= 0)
             {
                 return VirtualPathError.MissingExtension;
             }
@@ -178,7 +178,7 @@ public static class VirtualPath
     public static bool IsDerivedContent(string segment)
     {
         ArgumentNullException.ThrowIfNull(segment);
-        return segment.StartsWith('.') || string.Equals(segment, "SourceMedia", StringComparison.Ordinal);
+        return segment.StartsWith('.', StringComparison.Ordinal) || string.Equals(segment, "SourceMedia", StringComparison.Ordinal);
     }
 
     /// <summary>

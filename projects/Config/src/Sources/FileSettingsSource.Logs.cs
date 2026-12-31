@@ -9,9 +9,9 @@ using Microsoft.Extensions.Logging;
 
 namespace DroidNet.Config.Sources;
 
-/// <summary>
-///     Provides access to configuration data stored in a file, with optional encryption and atomic write semantics.
-/// </summary>
+/// <content>
+/// The logs of a source in a file.
+/// </content>
 public abstract partial class FileSettingsSource
 {
     [LoggerMessage(

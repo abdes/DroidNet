@@ -124,7 +124,7 @@ public static partial class NativeCompatibilityVerifier
 
     private static bool IsValidId(string id)
         => !string.IsNullOrWhiteSpace(id) && id.Split('/').All(static segment => segment is not ("" or "." or "..")
-            && !segment.EndsWith('.') && !segment.EndsWith(' ')
+            && !segment.EndsWith('.', StringComparison.Ordinal) && !segment.EndsWith(' ', StringComparison.Ordinal)
             && !segment.Any(static ch => char.IsControl(ch) || "<>:\"\\|?*".Contains(ch, StringComparison.Ordinal)));
 
     private static void ValidateUniqueProperties(JsonElement element)

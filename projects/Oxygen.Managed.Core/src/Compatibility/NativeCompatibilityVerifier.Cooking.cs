@@ -7,7 +7,9 @@ using System.Security.Cryptography;
 
 namespace Oxygen.Managed.Core.Compatibility;
 
-/// <summary>Checks cooker inputs and keeps them in place through native worker completion.</summary>
+/// <content>
+/// The files of the cooker, which stay in place while a native worker uses them.
+/// </content>
 public static partial class NativeCompatibilityVerifier
 {
     /// <summary>

@@ -59,9 +59,15 @@ public sealed record PropertyRange<T>(T? Min, T? Max, bool MinExclusive, bool Ma
             return false;
         }
 
-        committed = this.Min is { } min && value < min ? min
-            : this.Max is { } max && value > max ? max
-            : value;
+        if (this.Min is { } min && value < min)
+        {
+            committed = min;
+        }
+        else if (this.Max is { } max && value > max)
+        {
+            committed = max;
+        }
+
         return this.Check(committed) == RangeCheck.InRange;
     }
 }

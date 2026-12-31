@@ -678,11 +678,10 @@ public sealed partial class SettingsManager(
         => this.cachedSections[sectionName] = new CachedSection(sectionData, sourceId);
 
     private List<string> GetSectionsOwnedBySource(string sourceId)
-        => [..
-            this.cachedSections
-                .Where(kvp => string.Equals(kvp.Value.SourceId, sourceId, StringComparison.Ordinal))
-                .Select(kvp => kvp.Key),
-        ];
+        => this.cachedSections
+            .Where(kvp => string.Equals(kvp.Value.SourceId, sourceId, StringComparison.Ordinal))
+            .Select(static kvp => kvp.Key)
+            .ToList();
 
     private object? GetMaterializedSectionData(string sectionName, Type targetType)
     {

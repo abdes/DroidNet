@@ -169,13 +169,12 @@ public abstract partial class SettingsService<TSettings>(SettingsManager manager
     public async Task<IReadOnlyList<SettingsValidationError>> ValidateAsync(CancellationToken cancellationToken = default)
     {
         this.ThrowIfDisposed();
-        await Task.CompletedTask.ConfigureAwait(false);
 
         var errors = new List<SettingsValidationError>();
         var settingsSnapshot = this.GetSettingsSnapshot();
         var validationContext = new ValidationContext(settingsSnapshot);
         var validationResults = new List<ValidationResult>();
-        var isValid = Validator.TryValidateObject(settingsSnapshot, validationContext, validationResults, validateAllProperties: true);
+        var isValid = await Validator.TryValidateObjectAsync(settingsSnapshot, validationContext, validationResults, validateAllProperties: true, cancellationToken).ConfigureAwait(false);
 
         if (!isValid)
         {

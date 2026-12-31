@@ -7,9 +7,9 @@ using System.ComponentModel;
 
 namespace DroidNet.Config;
 
-/// <summary>
-///     Provides a last-loaded-wins implementation of <see cref="ISettingsManager"/> for multi-source settings composition.
-/// </summary>
+/// <content>
+/// The automatic saving of changed settings.
+/// </content>
 public sealed partial class SettingsManager
 {
     private bool autoSave;
@@ -23,7 +23,8 @@ public sealed partial class SettingsManager
     /// </summary>
     public bool AutoSave
     {
-        get => this.autoSave;
+        get
+            => this.autoSave;
         set
         {
             if (this.autoSave == value)
@@ -42,7 +43,8 @@ public sealed partial class SettingsManager
     /// </summary>
     public TimeSpan AutoSaveDelay
     {
-        get => this.autoSaveDelay;
+        get
+            => this.autoSaveDelay;
         set
         {
             if (value <= TimeSpan.Zero)
