@@ -26,7 +26,7 @@ What Docking and Controls bring to every application that uses them.
 | [CT-GRAPH-01]   | ⬜  | Later | Graphs of nodes and wires, on that surface                            |
 | [CT-CHOOSER-01] | ⬜  | Later | One way to find and choose something from many                        |
 
-The [asset editors](projects/Oxygen.Editor/ROADMAP.md#asset-editors) of the
+The [asset editors](projects/Oxygen.Editor/ROADMAP.md#-asset-editors) of the
 Oxygen editor need them, and say in which order.
 
 ## Codes

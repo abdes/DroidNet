@@ -5,8 +5,7 @@
   [the layouts of the workspace](../design/application/editor-shell.md#54-layout-and-routing)
   and
   [the kinds of windows](../design/application/editor-shell.md#52-window-kinds).
-- **Status:** Built on the branch `feature/editor-remembers`, cut from
-  `feature/material-emission`, which has the docking it needs. It is not merged.
+- **Status:** Done.
 - **Reviewed:** Not yet
 
 At the end, an author closes the editor in the evening and finds it in the
@@ -17,16 +16,16 @@ go from a scene to a material, the panels change with them, and change back.
 This is [ED-LAYOUT-01](../ROADMAP.md#ed-layout-01) and
 [#89](https://github.com/abdes/DroidNet/issues/89).
 
-[What is forgotten today](#what-is-forgotten-today) ·
-[Not included](#not-included) · [Slices](#slices) ·
-[S1](#s1-one-way-to-keep-state) · [S2](#s2-the-workspace-comes-back-as-it-was) ·
+[What was forgotten](#what-was-forgotten) · [Not included](#not-included) ·
+[Slices](#slices) · [S1](#s1-one-way-to-keep-state) ·
+[S2](#s2-the-workspace-comes-back-as-it-was) ·
 [S3](#s3-the-layout-follows-the-document) · [S4](#s4-kinds-of-windows) ·
 [S5](#s5-the-documents-come-back) · [S6](#s6-panels-keep-what-is-in-them) ·
 [What was verified](#what-was-verified)
 
-## What is forgotten today
+## What was forgotten
 
-| What                                                                         | Today                                               | Slice |
+| What                                                                         | Before                                              | Slice |
 | ---------------------------------------------------------------------------- | --------------------------------------------------- | ----- |
 | The arrangement of the panels                                                | The same at every start, for every project          | S2    |
 | An arrangement for each kind of document                                     | There is one for all                                | S3    |
@@ -49,7 +48,7 @@ writes and failures. S1 makes one of them all.
 
 - What the design says ends with the session, such as searches and undo.
 - Layouts that people name, share, export or choose from a list.
-- Panels in a document window: [ED-WINDOW-01](../ROADMAP.md#ed-window-01).
+- Panels in a document window: [ED-MATERIAL-01](../ROADMAP.md#ed-material-01).
 - One Properties panel for every document:
   [ED-PROPS-01](../ROADMAP.md#ed-props-01). Until then a material is edited in
   its document.

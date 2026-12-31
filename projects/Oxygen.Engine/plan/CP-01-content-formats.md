@@ -6,10 +6,11 @@
 - **Reviewed:** Not yet
 
 At the end, cooked content holds everything V0.1 needs: better compressed
-textures, complete materials, material variants and area lights. No other format
-changes before the release, except that of input, which
+textures, complete materials, material variants and area lights. Three other
+formats change before the release: that of input, which
 [ED-M10](../../Oxygen.Editor/plan/ED-M10-input-authoring.md) makes and cooks
-again itself.
+again itself, that of physics, which changes with the work on solid things, and
+that of material graphs, in [VX-MATERIAL-04](../ROADMAP.md#vx-material-04).
 
 ## Not included
 
@@ -35,12 +36,12 @@ maintainer cooks everything again once, after S3.
 Reading the code of each before it starts settles the sizes. The slicing is
 final.
 
-| Slice             | Result                                                                       | Needs                                        | Size      | State       | Proof |
-| ----------------- | ---------------------------------------------------------------------------- | -------------------------------------------- | --------- | ----------- | ----- |
-| S1                | Textures: more formats, a maximum size, alpha and channels, bumps to normals | VX-VIS-01, ED-M09 items 35 to 38             | Not sized | Not started | -     |
-| S2                | Materials and geometry keep what their files hold                            | S1, ED-M09 item 38                           | Not sized | Not started | -     |
-| S3                | Scenes: material variants and area lights                                    | S2, [SN-01](SN-01-double-precision-world.md) | Not sized | Not started | -     |
-| Full verification | Once, for the whole feature                                                  | S3                                           | -         | Not started | -     |
+| Slice             | Result                                                                       | Needs                                                        | Size      | State       | Proof |
+| ----------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------ | --------- | ----------- | ----- |
+| S1                | Textures: more formats, a maximum size, alpha and channels, bumps to normals | VX-VIS-01, ED-M09 items 35 to 37, emission in ED-MATERIAL-01 | Not sized | Not started | -     |
+| S2                | Materials and geometry keep what their files hold                            | S1, emission in ED-MATERIAL-01                               | Not sized | Not started | -     |
+| S3                | Scenes: material variants and area lights                                    | S2, [SN-01](SN-01-double-precision-world.md)                 | Not sized | Not started | -     |
+| Full verification | Once, for the whole feature                                                  | S3                                                           | -         | Not started | -     |
 
 ## S1: textures
 
@@ -75,8 +76,9 @@ final.
   policy and, for each surface, whether it is visible and casts shadows. The FBX
   and glTF adapters write them into the geometry, or the defaults of the schema.
 
-It comes after ED-M09 item 38, because that item makes the path that edits a
-material, which the new fields use.
+It comes after the editing of emission in
+[ED-MATERIAL-01](../../Oxygen.Editor/ROADMAP.md#ed-material-01), because that
+makes the path that edits a material, which the new fields use.
 
 **Done when** the format holds these values, a test covers each, and the
 maintained models of the issues import without a warning that something was

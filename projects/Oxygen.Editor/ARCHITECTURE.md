@@ -706,8 +706,7 @@ support:
 - embedded preview after explicit Save/Cook publication
 - standalone runtime load
 
-Texture authoring, material graphs, and complex texture workflows are outside
-V0.1.
+Texture authoring and complex texture workflows are outside V0.1.
 
 ### 9.5 Descriptor and Manifest Data
 
@@ -1171,7 +1170,7 @@ This applies to:
 - viewport tools
 - environment services
 - future physics scene sidecars
-- future full material graph editing
+- material graph editing
 
 Complex editors that own a domain, such as material editor or future physics
 scene editor, must have their own module/project ownership when dependency

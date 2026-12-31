@@ -30,8 +30,8 @@ without manual file repair.
 
 Technical artists and tools developers are secondary V0.1 users. Their needs
 matter because V0.1 must establish real editor workflows, but breadth is
-deliberately constrained to static scene authoring, scalar material authoring,
-scoped source import, and live/cooked runtime parity.
+deliberately constrained to static scene authoring, material authoring, scoped
+source import, and live/cooked runtime parity.
 
 ## 2. Problem Statement
 
@@ -64,7 +64,7 @@ The editor is not yet a dependable authoring product because:
 | `GOAL-001` | Enable an engine-developer validation workflow: author a supported scene, preview it live, cook it, and load the cooked scene in standalone runtime.                                    |
 | `GOAL-002` | Deliver usable static scene authoring for procedural meshes, scoped source-imported geometry/material assets, scalar materials, camera, sun, atmosphere, exposure, and tone mapping.    |
 | `GOAL-003` | Establish embedded live preview parity for authored scene content while allowing editor-only overlays, icons, gizmos, debug visuals, and diagnostics to differ from standalone runtime. |
-| `GOAL-004` | Establish a real scalar material editor baseline that can grow into texture and graph workflows later.                                                                                  |
+| `GOAL-004` | Deliver a real material editor: materials built from nodes, with a live preview and their properties.                                                                                   |
 | `GOAL-005` | Make procedural descriptors, scoped source import, generated descriptors/manifests, cooked output, mount state, and content explorer selection understandable and actionable.           |
 | `GOAL-006` | Make failures honest: user actions that fail surface visible operation results and useful logs.                                                                                         |
 
@@ -75,11 +75,11 @@ Out of V0.1 scope:
 - replacing engine runtime systems with editor-only copies
 - editing cooked binary data as source authoring data
 - building compatibility bridges to hide bad engine APIs
-- full material graph editing
-- texture authoring, complex texture graph workflows, and advanced material node
-  networks
-- physics scene sidecar editing or physics simulation authoring
-- animation, prefab, terrain, gameplay, and particle editors
+- texture authoring and texture graphs
+- physics authoring, which comes [after V0.1](ROADMAP.md#ed-physics-01)
+- animation, terrain, gameplay, and particle editors
+- a prefab as an asset of its own kind: any scene can be placed in another one,
+  and made out of nodes of another one (REQ-050)
 - an embedded script code editor or debugger, and running scripts inside editor
   viewports (simulation); scripts are edited in the user's code editor and run
   by Play
@@ -148,6 +148,10 @@ recorded by the owning LLD/milestone plan.
 | `REQ-047` | Every workspace panel can be shown again from the View menu after the user closes it.                                                                                                                                                                                                                                                                                                                                                                   |
 | `REQ-048` | Every command a feature contributes can be found in the workspace menu bar, with its shortcut, and is disabled there when it cannot run.                                                                                                                                                                                                                                                                                                                |
 | `REQ-049` | Users import an image as a texture with detected settings, edit every texture setting the cooker supports, and inspect the cooked texels mip by mip, layer by layer and face by face.                                                                                                                                                                                                                                                                   |
+| `REQ-050` | Users build a game out of scenes. They make a scene out of nodes of another one, which then places it. They set up the game of a project: its first scene, the levels that follow, their loading screens, and whether sessions are recorded. They play it from its first scene or from any level, and watch a recorded session again. No launch file is written by hand.                                                                                |
+| `REQ-051` | Users see all that a script declares: its parameters, its state, and the messages that it hears and says. A name that no script declares is a problem, with the correction when the engine knows it. Their own code editor completes and checks the `oxygen` API in every project.                                                                                                                                                                      |
+| `REQ-052` | Users build a material from nodes in a graph, see the result and that of each node in a live preview, and get the same material in the scene and in the cooked game.                                                                                                                                                                                                                                                                                    |
+| `REQ-053` | A document that is torn out into its own window has the panels it needs there, laid out for its kind. Panels of the project can be moved to that window.                                                                                                                                                                                                                                                                                                |
 
 ## 6. Success Metrics
 
@@ -212,6 +216,7 @@ preview behavior.
 | Directional lights and atmospheric assignment | `property-inspector.md` DirectionalLight table; `environment-authoring.md` section 7                                | Realtime lighting; no Mixed/Baked authoring workflow. Per-light None/Primary/Secondary uses existing native names. Both atmospheric sources illuminate and shadow, including Secondary alone. Role None retains ordinary directional illumination. Assignments are unique, explicit and stable without promotion or a competing Sun pointer.                                                             |
 | Scene environment and post-processing         | `environment-authoring.md` field tables                                                                             | Atmosphere, captured-sky diffuse/specular lighting, Manual/Auto exposure, tone mapping, bloom, grading and display-only background have complete live/cooked effects. Atmospheric assignments are owned by lights; scene summary is read-only. Physical-camera authoring is excluded.                                                                                                                    |
 | Scalar material                               | `material-editor.md` field table                                                                                    | Scalar PBR, sidedness, opacity and linear emission colour/HDR intensity use canonical engine-schema data and float32 compiled emission. Swatch responds while editing; the scene displays published material until saved content is cooked/published. Save schedules incremental cooking. Emissive GI and texture authoring are excluded.                                                                |
+| Material graph                                | The nodes, their connectors and what may be connected                                                               | The preview, the scene and the cooked game show the same material. A graph saves, reopens, cooks and is undone step by step; a fault names its node.                                                                                                                                                                                                                                                     |
 | Viewport authoring                            | `viewport-and-tools.md` V0.1 interaction contract                                                                   | One to four live viewports and a camera preview inset, navigation, frame selected/all, picking, selection feedback, transform gestures, icons, and bounded overlays; layout and per-viewport camera state survive reopening.                                                                                                                                                                             |
 | Content import and browsing                   | `content-pipeline.md` qualified import policy; `content-explorer-asset-identity.md`; `content-cooking-workflows.md` | Identity-based browsing/picking, explicit scoped import/reimport and Cook actions, plus incremental cooking after Save/import and on active-scene/asset demand. Browsing and transient edits do not cook. Rename, move, cut/copy/paste and delete of authoring assets update every authored reference in one transaction; read-only mounts and import-owned outputs disable these actions with a reason. |
 | Node scripts and Play                         | `script-authoring.md`; engine `scripting/README.md`                                                                 | Slots, declared parameters and references round-trip through save, cook and the player; errors carry source locations; Play runs the cooked scene with live script reload. Scripts do not run in editor viewports; physics bindings are excluded.                                                                                                                                                        |

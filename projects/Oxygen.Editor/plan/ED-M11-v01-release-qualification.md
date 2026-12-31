@@ -5,13 +5,15 @@ Status: `planned; qualification pending`
 ## 1. Purpose
 
 Qualify the complete decided V0.1 capability matrix and operating envelope on a
-matched artifact set. This is the release gate after ED-M07A/07B/08/09, not a
-substitute for their implementation or a place to discover undecided scope.
+matched artifact set. This is the release gate after every other V0.1 milestone
+of the [roadmap](../ROADMAP.md#v01), not a substitute for their implementation
+or a place to discover undecided scope.
 
 ## 2. PRD Traceability
 
-All REQ-001 through REQ-045 and SUCCESS-001 through SUCCESS-009, as applicable
-to the supported capability matrix; explicit non-goals remain excluded.
+Every requirement and success criterion of the [requirements](../PRD.md), as
+applicable to the supported capability matrix; explicit non-goals remain
+excluded.
 
 ## 3. Required LLDs
 

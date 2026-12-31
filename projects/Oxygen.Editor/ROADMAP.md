@@ -4,7 +4,7 @@
   comes next and what is still to decide.
 - **Reviewed:** Not yet
 
-[V0.1](#v01) · [Asset editors](#asset-editors) · [Codes](#codes) ·
+[V0.1](#v01) · [After V0.1](#after-v01) · [Codes](#codes) ·
 [To decide](#to-decide) · [The items in full](#the-items-in-full)
 
 The plan of each milestone has the details, and small work stays in the issues.
@@ -15,7 +15,7 @@ A project is named by its [code](#codes).
 Everything the engine can do is authored in the editor, and no file is ever
 repaired by hand. The [requirements](PRD.md) say exactly what is in it.
 
-[🎬 The editor](#-the-editor) ·
+[🎬 The editor](#-the-editor) · [🎨 Asset editors](#-asset-editors) ·
 [🤝 Sharing between projects](#-sharing-between-projects) ·
 [What cannot be put off](#what-cannot-be-put-off)
 
@@ -23,24 +23,57 @@ repaired by hand. The [requirements](PRD.md) say exactly what is in it.
 
 Brings the editor up to the level of the engine.
 
-| Milestone |     | State            | What it brings                                                                                        |
-| --------- | --- | ---------------- | ----------------------------------------------------------------------------------------------------- |
-| ED-M00    | ✅  | Done             | The design of the editor                                                                              |
-| ED-M01    | ✅  | Done             | The Project Browser and the workspace                                                                 |
-| ED-M02    | ✅  | Done             | A stable live viewport                                                                                |
-| ED-M03    | ✅  | Done             | Documents, commands and undo                                                                          |
-| ED-M04    | ✅  | Done             | Scene editing and the inspector                                                                       |
-| ED-M05    | ✅  | Done             | Materials                                                                                             |
-| ED-M06    | ✅  | Done             | Assets and the Content Browser                                                                        |
-| ED-M06A   | ✅  | Done             | The standard layout of a project, and its templates                                                   |
-| ED-M07    | ✅  | Done             | Importing and cooking                                                                                 |
-| ED-M07A   | ✅  | Done             | Edits that stay intact, and that always reach the engine                                              |
-| ED-M07B   | ✅  | Done             | Content that is published safely                                                                      |
-| [ED-M08]  | 🚧  | In&nbsp;progress | The authoring workspace: viewports, gizmos, scripts, thumbnails, drag and drop                        |
-| [ED-M09]  | 🚧  | In&nbsp;progress | What the editor still lacks, and what blocks its release. The engine has [its own milestones][engine] |
-| [ED-M10]  | ⏩  | Next             | Input authoring                                                                                       |
-| [ED-M10A] | 🚧  | In&nbsp;progress | The title bar, the History panel and the Texture Editor                                               |
-| [ED-M11]  | ⬜  | Later            | The release check                                                                                     |
+| Milestone      |     | State            | What it brings                                                                                                       |
+| -------------- | --- | ---------------- | -------------------------------------------------------------------------------------------------------------------- |
+| ED-M00         | ✅  | Done             | The design of the editor                                                                                             |
+| ED-M01         | ✅  | Done             | The Project Browser and the workspace                                                                                |
+| ED-M02         | ✅  | Done             | A stable live viewport                                                                                               |
+| ED-M03         | ✅  | Done             | Documents, commands and undo                                                                                         |
+| ED-M04         | ✅  | Done             | Scene editing and the inspector                                                                                      |
+| ED-M05         | ✅  | Done             | Materials                                                                                                            |
+| ED-M06         | ✅  | Done             | Assets and the Content Explorer                                                                                      |
+| ED-M06A        | ✅  | Done             | The standard layout of a project, and its templates                                                                  |
+| ED-M07         | ✅  | Done             | Importing and cooking                                                                                                |
+| ED-M07A        | ✅  | Done             | Edits that stay intact, and that always reach the engine                                                             |
+| ED-M07B        | ✅  | Done             | Content that is published safely                                                                                     |
+| [ED-M08]       | 🚧  | In&nbsp;progress | The authoring workspace. Left: assets dragged into the scene, and the walk through a whole project                   |
+| [ED-M09]       | 🚧  | In&nbsp;progress | What the editor still lacks, and what blocks its release. The engine has [its own milestones][engine]                |
+| [ED-M10]       | ⏩  | Next             | Input authoring                                                                                                      |
+| [ED-M10A]      | 🚧  | In&nbsp;progress | The title bar with the menus is begun. Left after it: the project switcher, the History panel and the Texture Editor |
+| [ED-SCRIPT-01] | ⬜  | Later            | What a script declares is seen, what it names is checked, and a mistake comes with its correction                    |
+| [ED-GAME-01]   | ⬜  | Later            | A game is made of scenes: things that are placed again and again, levels, and loading screens                        |
+| [ED-M11]       | ⬜  | Later            | The release check                                                                                                    |
+
+### 🎨 Asset editors
+
+A material, a texture, a script or a model is edited in a place that is made for
+it, with the same panels, gestures and windows everywhere. Most of what they
+need serves every document, and much of it is not even about Oxygen, so it goes
+into the shared projects.
+
+[ED-MATERIAL-01] is the goal. The milestones below it are what it needs, in the
+order of the work. What needs a change of the engine comes last, and a
+placeholder stands in for it until then.
+
+| Milestone          |     | State            | What it brings                                                                           | Goes into                    |
+| ------------------ | --- | ---------------- | ---------------------------------------------------------------------------------------- | ---------------------------- |
+| [DK-01]            | ✅  | Done             | Docking is complete: a panel can float, and leave its tab group alone                    | Docking, Shell               |
+| [ED-LAYOUT-01] ¹   | ✅  | Done             | Each kind of document has its own layout, and the editor remembers it                    | Shell                        |
+| [ED-MATERIAL-01] ² | 🚧  | In&nbsp;progress | The Material Editor: a graph, a preview and Properties, in the main window or in its own | MaterialEditor, Shell        |
+| [CT-CANVAS-01]     | ⬜  | Later            | A drawn surface to pan, zoom, select on and change values by gestures                    | Controls                     |
+| [CT-GRAPH-01]      | ⬜  | Later            | Graphs of nodes and wires, on that surface                                               | Controls                     |
+| [CT-CHOOSER-01]    | ⬜  | Later            | One way to find and choose something from many                                           | Controls                     |
+| [CT-TEXT-01] ³     | ⬜  | Later            | A small text editor for Lua, JSON, YAML, HLSL and plain text                             | Controls                     |
+| [ED-PROPS-01]      | ⬜  | Later            | One Properties panel for every document                                                  | Shell, the editors           |
+| [ED-PREVIEW-01] ⁴  | ⬜  | Later            | The engine shows an asset on its own, beside the scene                                   | Runtime, Interop, the engine |
+
+1. A model has a layout of its own (ME-3 in
+   [its design](design/asset-editors/model-editor.md)).
+2. Its material graph needs the engine: [VX-MATERIAL-04].
+3. The Code node of a material needs it. The [requirements](PRD.md) exclude an
+   embedded script editor. When scripts open in it, that exclusion goes, and the
+   user's own code editor stays a choice.
+4. The engine draws the pictures.
 
 ### 🤝 Sharing between projects
 
@@ -62,37 +95,17 @@ defaults, finite input validation, Auto/Fixed camera framing, or orthographic
 camera sync command. These are current obligations. A post-V0.1 TODO cannot
 replace an implementation or validation gate for a retained V0.1 control.
 
-## Asset editors
+## After V0.1
 
-A material, a texture, a script or a model is edited in a place that is made for
-it, with the same panels, gestures and windows everywhere. Most of what they
-need serves every document, and much of it is not even about Oxygen, so it goes
-into the shared projects.
+| Milestone         |     | State | What it brings                                         | Goes into                                               |
+| ----------------- | --- | ----- | ------------------------------------------------------ | ------------------------------------------------------- |
+| [ED-THUMB-01] ¹   | ⬜  | Later | Every asset shows what it looks like                   | Assets, ContentExplorer                                 |
+| [ED-PHYSICS-01] ² | ⬜  | Later | What is seen can be made solid, and moves as it should | Physics and PhysicsEditor, both new, and SceneInspector |
 
-The milestones are in the order of the work. What needs a change of the engine
-comes last, and a placeholder stands in for it until then.
-
-| Milestone         |     | State            | What it brings                                                        | Goes into                    |
-| ----------------- | --- | ---------------- | --------------------------------------------------------------------- | ---------------------------- |
-| [DK-01] ¹         | ✅  | Done             | Docking is complete: a panel can float, and leave its tab group alone | Docking, Shell               |
-| [ED-LAYOUT-01] ²  | 🚧  | In&nbsp;progress | Each kind of document has its own layout, and the editor remembers it | Shell                        |
-| [ED-WINDOW-01]    | ⬜  | Later            | A document in its own window has its panels too                       | Shell                        |
-| [ED-PROPS-01]     | ⬜  | Later            | One Properties panel for every document                               | Shell, the editors           |
-| [CT-TEXT-01] ³    | ⬜  | Later            | A small text editor for Lua, JSON, YAML, HLSL and plain text          | Controls                     |
-| [CT-CANVAS-01]    | ⬜  | Later            | A drawn surface to pan, zoom, select on and change values by gestures | Controls                     |
-| [CT-GRAPH-01]     | ⬜  | Later            | Graphs of nodes and wires, on that surface                            | Controls                     |
-| [CT-CHOOSER-01]   | ⬜  | Later            | One way to find and choose something from many                        | Controls                     |
-| [ED-THUMB-01] ⁴   | ⬜  | Later            | Every asset shows what it looks like                                  | Assets, ContentExplorer      |
-| [ED-PREVIEW-01] ⁴ | ⬜  | Later            | The engine shows an asset on its own, beside the scene                | Runtime, Interop, the engine |
-
-1. ED-LAYOUT-01 saves what docking knows, so docking must first know everything
-   there is to save.
-2. A model has a layout of its own (ME-3 in
-   [its design](design/asset-editors/model-editor.md)).
-3. The [requirements](PRD.md) exclude an embedded script editor. That exclusion
-   goes, and the user's own code editor stays a choice.
-4. The engine draws the pictures. ED-THUMB-01 starts with placeholders and with
-   textures, which need no engine. ED-M08 lists thumbnails too (M08.11).
+1. The engine draws the pictures. It starts with placeholders and with textures,
+   which need no engine.
+2. It starts when the engine's `feature/script-api` is in master, and not
+   before: that branch changes the physics files.
 
 ## Codes
 
@@ -122,7 +135,6 @@ it leaves this list.
 | [Designs that describe what is gone]      | 🐞  | Fault        | Three designs do not match the code.                                                                                                        |
 | [Scene instances have no recorded checks] | 🔍  | Unproven     | The three lists of checks have no result.                                                                                                   |
 | [Three projects without a README]         | 🐞  | Fault        | LivePreview, Materials and Scenes.                                                                                                          |
-| [Physics authoring]                       | 💤  | Put&nbsp;off | After V0.1, as decided.                                                                                                                     |
 | [Moving many objects at once]             | 💤  | Put&nbsp;off | One update for a large selection.                                                                                                           |
 | [Ideas for editor views]                  | 💤  | Put&nbsp;off | Templates, pools, groups, filters, capture.                                                                                                 |
 
@@ -155,12 +167,6 @@ is in Git:
 The [project layout](PROJECT_LAYOUT.md) asks for one in
 `Oxygen.Editor.LivePreview`, `Oxygen.Editor.Materials` and
 `Oxygen.Editor.Scenes`.
-
-### Physics authoring
-
-The maintainer decided that physics is authored in the editor after V0.1. The
-engine's physics and its cooked scenes are not affected. Physical cameras, fog,
-local fog volumes, Sky Sphere, Sky Light and scripts are V0.1 work (ED-M08.10).
 
 ### Moving many objects at once
 
@@ -223,33 +229,132 @@ What it must make possible:
   change.
 - A saved layout that names a panel which no longer exists still opens.
 
-It includes [#89] and needs DK-01.
-[Its plan](plan/ED-LAYOUT-01-workspace-layouts.md) lists what is forgotten
-today, and has six slices. How a layout is named, kept and restored is decided
-in
+It includes [#89], and all of it is built:
+[the plan](plan/ED-LAYOUT-01-workspace-layouts.md) says what was verified. How a
+layout is named, kept and restored is in
 [the design of the shell](design/application/editor-shell.md#54-layout-and-routing).
 
-### ED-WINDOW-01
+### ED-MATERIAL-01
 
-**A torn-out document is as good as one in the main window.** Tearing out works,
-and Aura leaves it to the editor what the new window shows. Today that is the
-document alone.
+**A material is built from nodes, and seen while it is built.** The author
+connects images, patterns and masks, and a ball beside the graph shows what
+comes out. When they tear the material out, its window is as good as the main
+one.
 
 What it must make possible:
 
-- The author drags a material's tab to the second display. Its window has the
-  graph, the preview and Properties, laid out for materials.
-- They edit a material there and a scene in the main window, and each has its
-  own Properties.
+- The author builds the old stone wall: stones in mortar, moss on the ledges,
+  the foot of the wall wet from the rain. They write no code.
+- They set the color and the strength of the light that a material emits, and
+  undo it.
+- They select a node, and see its values in Properties and its result in the
+  preview.
+- They save and cook, and the scene and the game show the material as the
+  preview did.
+- They drag the tab of the material to the second display. Its window has the
+  graph, the preview and Properties, laid out for materials. A scene in the main
+  window keeps its own Properties.
 - A panel that belongs to the project, such as the Content Explorer, still
   exists once, and can be moved to that window.
 - They drag the tab back, and nothing is lost: selection, history and unsaved
   changes.
-- After a restart the window is where it was, with its document.
+- After a restart the window is where it was, with its document and its panels.
 
-The rule that a panel exists only once
+Today a material has values and texture slots, without a graph, and without
+emission. A document can be torn out, and its window comes back after a restart,
+but shows the document alone.
+
+Two parts need none of the other milestones, and can start now. Emission is one,
+and [CP-01] waits for it. The panels of a torn-out document ([#88]) are the
+other. There, the rule that a panel exists only once
 ([editor shell](design/application/editor-shell.md#53-parts)) has to tell apart
-the panels of the project from those of a document. It includes [#88] and [#90].
+the panels of the project from those of a document.
+
+The graph still needs its design in the engine ([VX-MATERIAL-04]), and the
+milestone needs a plan.
+
+### ED-SCRIPT-01
+
+**What scripts say to each other is seen and checked.** A script declares more
+than its parameters: the state that others can read, the messages that it hears,
+and those that it says. The inspector and the Content Explorer show its
+parameters only. So an author who connects a bot and a tower has to read the
+code of both.
+
+What it must make possible:
+
+- The author opens a new project in VS Code, and gets completion and checks for
+  the whole `oxygen` API.
+- They select a script, and read its state and its messages, with types and
+  descriptions. This holds for a script of the project and for a cooked one of a
+  library.
+- They write `bot:tell("hti")`. Problems says that no script hears `hti`, and
+  proposes `hit`.
+- They write `light:set({ rnage = 1 })`. Problems points at `rnage`, and
+  proposes `range`.
+- They make a scene for a barrel, and pick it for a parameter of the game's
+  script at once. They need not cook it first.
+- They pick a scene with several root nodes for such a parameter, and it is a
+  problem on the parameter: a script can place only a scene with one.
+
+| Part                                         | Can start        | Why                                                                                                                                                                          |
+| -------------------------------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Completion and checks in VS Code             | Now, and first   | The definitions in master are written for the new type solver of Luau. The editor does not switch it on. What `luau-lsp` does without it has still to be looked at           |
+| State and messages, corrections, wrong names | Now              | The engine finds all of it, when it is told the names of all scripts. The editor does not tell them, and the interop passes on the parameters and the text of a problem only |
+| A scene that is not cooked yet, in a picker  | Now              | The picker offers what is cooked. Cooking a level already cooks the scenes that its scripts name                                                                             |
+| The problem with several root nodes          | After the engine | `oxygen.scene:place`, which has this rule, is in the engine's `feature/script-api`                                                                                           |
+
+Not in it: a code editor inside the editor ([CT-TEXT-01]), and a debugger.
+
+**It is done when** each point above works, and the list in [#283] is done. One
+decision comes first: whether Problems corrects the file itself, or opens the
+code editor at the place. [#283] says what speaks for each.
+
+It belongs to `Oxygen.Editor.Scripting`, the interop, the SceneInspector and the
+ContentExplorer. Its design is
+[script authoring](design/asset-editors/script-authoring.md), which has to be
+extended. Requirement: `REQ-051`.
+
+### ED-GAME-01
+
+**A game is made of scenes.** Somebody builds a barrel in a level, and wants
+forty of them. Later they have three levels, a loading screen and a last scene
+with fireworks. The editor can place a scene in another one, and play the scene
+that is open. For all the rest, the author builds the barrel again in a new
+scene, and writes the player's launch file by hand.
+
+What it must make possible:
+
+- The author selects the nodes of the barrel, and makes a scene out of them. The
+  barrel in the level is now an [instance](design/scenes/scene-instances.md) of
+  it, at the same place, and undo brings the nodes back. This is the opposite of
+  _Unpack_, which exists.
+- They set up the game of the project: its first scene, the levels that follow
+  in their order, and the scene that is shown while a level is loaded. They pick
+  the scenes and move them up and down. A scene that is renamed or moved is
+  still found.
+- They play the whole game, or begin at any of its levels. Playing only the
+  scene that is open stays as it is.
+- A level that does not exist, or is not cooked, is told before the game starts.
+- They choose whether sessions are recorded, see the recorded ones, watch one
+  again, and keep or delete it.
+
+All of it can start now. The engine in master has
+[levels, loading screens and recordings](../Oxygen.Engine/design/runtime/player.md#levels),
+and the editor's launch file names one scene only.
+
+Not in it: anything that decides how a game is won, because scripts do that, and
+packing a game for its players.
+
+**It is done when** the Tower Defence example is set up in the editor, with its
+two levels, its cutscenes and its loading screen, played from the first scene to
+the last, and one session of it is watched again. Nobody writes a launch file.
+The physics of the example stays written by hand until [ED-PHYSICS-01].
+
+It belongs to `Oxygen.Editor.Scenes` and `Oxygen.Editor.LivePreview`. It has no
+design yet, and needs one before its plan: where the game of a project is kept,
+and where the author finds it. That place is for the game only: a general editor
+of project settings [stays out](PRD.md#4-non-goals). Requirement: `REQ-050`.
 
 ### ED-PROPS-01
 
@@ -289,6 +394,46 @@ first. Each kind of asset has its own maker, so textures can start without the
 engine, and materials, geometry and scenes follow. Draft:
 [asset thumbnails](design/proposals/asset-thumbnails/README.md).
 
+### ED-PHYSICS-01
+
+**What is seen can be made solid.** Somebody places a barrel in a level. In the
+editor it is a picture. What makes it solid is written by hand in a file beside
+the scene, and the editor can only refer to the cooked result.
+
+What it must make possible:
+
+| Feature                    | What the author does                                                                                                                                                                                         |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Something solid            | Gives a node a body, a zone that only notices, or a character, with a shape, a material, a weight and how it moves. Usual values are seen as such, and a weight can be left to be computed                   |
+| Shapes                     | Makes a ball, a box, a capsule, a cylinder, a cone, a plane, a hull, triangles, a terrain or several in one, and sees the solid shape over the picture. A capsule and a cylinder can be narrower at the top  |
+| Physics materials          | Makes them, and picks them for a shape and a body                                                                                                                                                            |
+| Size                       | Scales a node, and the solid shape follows at once. Sees when a stretched ball becomes a hull, and why a character cannot be stretched                                                                       |
+| Kinds of the game          | Edits the one list that says which kinds of things there are and which of them do not touch, as a table to tick. A kind that gets a new name is still found. Play gives the list to the game                 |
+| Kind of a thing            | Picks it from this list, and never types it. A kind that is not on the list is a problem on the node                                                                                                         |
+| What is broken             | Sees it purple in the viewport, with the reason on the node and in Problems                                                                                                                                  |
+| In scripts                 | Picks shapes and physics materials for a parameter of a script. The pickers do not know these two types yet                                                                                                  |
+| Things that are placed     | Changes single physics values of an instance, such as the weight of one cart of three, or switches its body off. What is changed is shown and taken back as [every change](design/scenes/scene-instances.md) |
+| Surfaces                   | Gives each surface of a shape its own physics material                                                                                                                                                       |
+| Joints, cloth and vehicles | Joins two things, and sees the axes, limits and motor of the joint. Holds a cloth at its points. Builds a cart from a chassis and wheels                                                                     |
+| Physics of a model         | Decides in the import settings whether the physics of a glTF or FBX file is taken                                                                                                                            |
+
+Each of them has undo, saving, live preview, cooking and problems, as everything
+in the editor. Simulating inside the viewport is not in it: Play does that.
+
+**What the engine has.** Its branch `feature/script-api` brings all of it: the
+first nine rows first, and then the last three. Master has an older physics,
+with other files: they name nodes by their position, and use layers in place of
+kinds. So **nothing of this starts on master's physics.** When the branch
+arrives, physics files that somebody wrote by hand have to be written anew, and
+all cooked physics is cooked again.
+
+**It is done when** the physics scene of the examples is made in the editor from
+an empty scene, and plays as the one that was written by hand.
+
+The modules are named in the [architecture](ARCHITECTURE.md):
+`Oxygen.Editor.Physics` for the data, and `Oxygen.Editor.PhysicsEditor` for what
+is shown. It has no design yet.
+
 ### ED-PREVIEW-01
 
 **An asset is looked at on its own, while the scene stays as it is.**
@@ -311,7 +456,10 @@ use the same answer.
 
 [DK-01]: ../../ROADMAP.md#dk-01
 [ED-LAYOUT-01]: #ed-layout-01
-[ED-WINDOW-01]: #ed-window-01
+[ED-MATERIAL-01]: #ed-material-01
+[ED-SCRIPT-01]: #ed-script-01
+[ED-GAME-01]: #ed-game-01
+[ED-PHYSICS-01]: #ed-physics-01
 [ED-PROPS-01]: #ed-props-01
 [CT-TEXT-01]: ../../ROADMAP.md#ct-text-01
 [CT-CANVAS-01]: ../../ROADMAP.md#ct-canvas-01
@@ -321,7 +469,7 @@ use the same answer.
 [ED-PREVIEW-01]: #ed-preview-01
 [#88]: https://github.com/abdes/DroidNet/issues/88
 [#89]: https://github.com/abdes/DroidNet/issues/89
-[#90]: https://github.com/abdes/DroidNet/issues/90
+[#283]: https://github.com/abdes/DroidNet/issues/283
 [ED-M08]: plan/ED-M08-runtime-parity-and-standalone-validation.md
 [ED-M09]: plan/ED-M09-v01-gaps-and-blocking-issues.md
 [ED-M10]: plan/ED-M10-input-authoring.md
@@ -335,8 +483,9 @@ use the same answer.
 [Scene instances have no recorded checks]:
   #scene-instances-have-no-recorded-checks
 [Three projects without a README]: #three-projects-without-a-readme
-[Physics authoring]: #physics-authoring
 [Moving many objects at once]: #moving-many-objects-at-once
 [Ideas for editor views]: #ideas-for-editor-views
 [engine]: ../Oxygen.Engine/ROADMAP.md#v01
+[VX-MATERIAL-04]: ../Oxygen.Engine/ROADMAP.md#vx-material-04
+[CP-01]: ../Oxygen.Engine/plan/CP-01-content-formats.md
 [SH-01]: plan/SH-01-portable-references.md

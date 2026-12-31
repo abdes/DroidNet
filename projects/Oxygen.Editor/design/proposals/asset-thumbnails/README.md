@@ -3,8 +3,8 @@
 - **Purpose:** Show what a material, a geometry, a texture or a scene looks
   like, wherever the editor lists it.
 - **Status:** Proposed. It holds what was decided while ED-M08 was planned, and
-  is not a complete design yet. Nothing is built:
-  [ED-M08](../../../plan/ED-M08-runtime-parity-and-standalone-validation.md).
+  is not a complete design yet. Nothing is built: it comes after V0.1, in
+  [ED-THUMB-01](../../../ROADMAP.md#ed-thumb-01).
 - **Reviewed:** Not yet
 
 **Thumbnails are a derived local cache.** The production renderer draws them

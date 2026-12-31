@@ -46,11 +46,14 @@ The new renderer replaces the old ones, and is precise in large worlds.
 | [VX-PERF-01]       | ⬜  | Later            | Each pass and each shader is measured, and made as fast as the hardware allows, by every trick that keeps the picture. Three slices, in order | [In full][VX-PERF-01]                     |
 | [VX-MATERIAL-01] ² | ⬜  | Later            | Glass, cloth and lacquer are drawn as authored: transmission, thickness, specular colour, sheen, clearcoat and anisotropy                     | [#111], format in [CP-01]                 |
 | [VX-LIGHT-01]      | ⬜  | Later            | Area lights are drawn, with their highlights and shadows                                                                                      | [#116], format in [CP-01]                 |
+| [VX-MATERIAL-04] ³ | ⬜  | Later            | Materials made of nodes: the engine offers the nodes, and draws what an author builds from them                                               | [In full][VX-MATERIAL-04]                 |
 | VX-MATERIAL-03     | ✅  | Done             | One object stands out: it has a tint, a glow or an opacity of its own, an outline, or a silhouette behind what hides it                       | [Effects of one object][VX-MATERIAL-03]   |
 
 1. The editor waits for it to hide objects in a viewport.
 2. It needs only the new format of materials, so it can start before CP-01 is
    finished.
+3. The Material Editor waits for it, and it waits for SR-02, as every open
+   milestone does. It changes the format of materials, as CP-01 does.
 
 ### 💡 Exposure and lighting
 
@@ -78,10 +81,10 @@ formats, the paks, and the tools that do it.
 | --------- | --- | ----- | -------------------------------------------------------------------------------------------------- | ---------------------- |
 | [CP-01] ¹ | ⬜  | Later | The last format changes before the release: textures, materials, material variants and area lights | [Plan][CP-01]          |
 
-1. Its materials wait for the editor's new way of editing a material (ED-M09,
-   item 38). It then stops before its last part, the scenes, until the positions
-   are in double precision (SN-01): both change the format of scenes, and
-   everything is then cooked again only once.
+1. Its materials wait for the editor's new way of editing a material, which
+   comes with emission in ED-MATERIAL-01. It then stops before its last part,
+   the scenes, until the positions are in double precision (SN-01): both change
+   the format of scenes, and everything is then cooked again only once.
 
 Smaller work, in its issues: the clang-tidy findings of the input import
 ([#42]), and the documents that still speak of PakGen ([#100]).
@@ -240,7 +243,6 @@ link named "Design" leads to it.
 | [VX-TRANS-01]      | 💤  | Put&nbsp;off | Extended translucency                           |
 | [VX-FAMILY-01]     | 💤  | Put&nbsp;off | Additional rendering families                   |
 | [VX-FOLIAGE-01]    | 💤  | Put&nbsp;off | Grass and plants that bend in the wind          |
-| [Material graphs]  | 💤  | Put&nbsp;off | The engine has none.                            |
 | [Virtual geometry] | 📄  | Proposal     | Very dense meshes, from pages of small clusters |
 
 #### Light and shadow
@@ -725,6 +727,36 @@ Belongs to: Vortex · [Design](design/vortex/gpu-scene/README.md) ·
 [Handling changes](design/vortex/gpu-scene/handling-changes.md) ·
 [How lights are found](design/vortex/lighting-decisions.md#d7--how-lights-are-found)
 
+### VX-MATERIAL-04
+
+**Materials made of nodes.** Today a material is a fixed set of values and
+images, and the shader reads them in one place. The Material Editor needs
+materials that an author builds from nodes. The engine offers the nodes, turns
+what is built from them into shaders, and draws it.
+
+**What it must make possible:**
+
+- A material of forty nodes looks the same in the preview, in the scene and in
+  the game, and in the shadow of a cut-out.
+- The materials that exist today stay as they are.
+- The editor asks for the result of one node, to show it in the preview.
+- A fault names the node it is in. The rest of the scene is still drawn.
+- A node that changes becomes a new version, so a saved material never looks
+  different by surprise.
+
+**What the design has to settle:**
+
+- when the shaders are made: while editing, when cooking, or both. A game does
+  not make them;
+- how the format holds a graph and its shaders, and whether it changes in the
+  same window as [CP-01], so that everything is cooked again only once;
+- how many shaders a project gets, and what a scene shows until they are ready
+  ([VX-PIPELINE-01]);
+- how patterns such as noise fade with distance instead of flickering;
+- how the nodes meet the surfaces of [VX-MATERIAL-01], such as glass and cloth.
+
+Belongs to: Vortex, with the formats of the content pipeline
+
 ### VX-PERF-01
 
 **Passes and shaders at full speed.** The order of the stages is right, and what
@@ -861,11 +893,6 @@ shadows of local lights were moved to the
   the wind is described.
 
 Belongs to: Vortex · Beside it: [VX-MOTION-01], [VX-MOTION-02]
-
-### Material graphs
-
-The engine has none. A material is an asset with parameters and texture
-channels. The editor shows no graph, because nothing would render it.
 
 ### EV01-LIGHT-BAKING
 
@@ -1666,7 +1693,7 @@ original text is in Git:
 [Translucent surfaces get no fog]: #vx-trans-01
 [VX-FAMILY-01]: #vx-family-01
 [VX-FOLIAGE-01]: #vx-foliage-01
-[Material graphs]: #material-graphs
+[VX-MATERIAL-04]: #vx-material-04
 [EV01-LIGHT-BAKING]: #ev01-light-baking
 [EV01-LIGHT-FINITE-SOURCE]: #ev01-light-finite-source
 [EV01-LIGHT-SKY-ONLY]: #ev01-light-sky-only

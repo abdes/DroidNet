@@ -5,12 +5,13 @@ validated; rescoped on 2026-10-08; M08.10 closed on 2026-10-15**
 
 Last Updated: 2026-10-20 01:32
 
-Current: **M08.11 Asset thumbnails and previews**. The
+Current: **M08.12 Drag-and-drop scene assembly and closeout**. Thumbnails
+(M08.11) come after V0.1, in [ED-THUMB-01](../ROADMAP.md#ed-thumb-01). The
 [rescope](#retired-by-the-rescope) retires the development-only parity harness
 (former M08.3 and M08.5–M08.8) and the former M08.4 audit, and replaces them
 with what the editor still lacks as an authoring tool: viewport picking,
 selection feedback, transform gizmos, scene helpers and a refined HUD, and a
-Content Browser with real previews, working commands and drag-and-drop. See
+Content Browser with working commands and drag-and-drop. See
 [remaining slices](#4-execution-sequence) and
 [exit checklist](#5-exit-checklist).
 [Captured-sky lighting](../../Oxygen.Engine/design/vortex/captured-sky-ibl.md)
@@ -114,7 +115,7 @@ implementation must produce new evidence for captured sky and specular lighting.
 - One- to four-pane layouts with independent panes, focus routing, a camera
   preview inset and persisted per-pane state.
 
-### Remaining deliverables (M08.3–M08.12)
+### Remaining deliverables (M08.3–M08.12, without M08.11)
 
 | Slice  | User-visible outcome                                                                                      |
 | ------ | --------------------------------------------------------------------------------------------------------- |
@@ -126,7 +127,6 @@ implementation must produce new evidence for captured sky and specular lighting.
 | M08.8  | Rename, move, cut/copy/paste and delete that update every authored reference in one transaction.          |
 | M08.9  | Smooth multi-pane viewports: one frame clock, panes render on demand, lean per-frame editor work.         |
 | M08.10 | Engine capability parity: fog, local fog volumes, sky, grid settings, eye adaptation, audited exclusions. |
-| M08.11 | Rendered thumbnails for materials, geometry, textures and scenes in browser, pickers, Material Editor.    |
 | M08.12 | Drag-and-drop scene assembly, Browse to asset and the editor-to-runtime closeout walkthrough.             |
 
 ### Retired by the rescope
@@ -166,11 +166,8 @@ Native contracts and rendered behavior pass before editor implementation relies
 on them. From M08.3 on, every slice closes only after the user has reviewed the
 running editor UI; implementation pauses at that point for feedback. Order:
 M08.1 → M08.F1 → M08.2 → M08.V0 → M08.V1 → M08.V2 → M08.3 → M08.4 → M08.5 →
-M08.6 → M08.7 → M08.8 → M08.9 → M08.10 → M08.11 → M08.12. Viewport slices come
-first for immediate value; M08.7 and M08.8 are managed-only. M08.9 precedes
-thumbnails because previews render alongside the viewports and need the frame
-budget it recovers; M08.10 precedes them so previews render with every
-capability the editor exposes.
+M08.6 → M08.7 → M08.8 → M08.9 → M08.10 → M08.12. Viewport slices come first for
+immediate value; M08.7 and M08.8 are managed-only.
 
 ### M08.1 — Native canonical data, producers and primitives
 
@@ -898,7 +895,7 @@ waits for dock improvements.
    tile-size slider in Tiles; Sort by any of those fields, ascending or
    descending. Ctrl/Shift multi-selection in every view, kept across view
    switches and re-sorts. Enter and double-click open. Previews are the material
-   base colour or the type glyph; rendered previews are M08.11.
+   base colour or the type glyph; rendered previews are ED-THUMB-01.
 3. **Commands.** New ▾ (Folder, Scene, Material); Import ▾ (Source model,
    Texture or image, Reimport, Show import source); Cook ▾ grouped as build
    scope (Cook selected, current folder, project), published output (Inspect,
@@ -1222,16 +1219,6 @@ gates of the
 [script authoring LLD](../design/asset-editors/script-authoring.md#11-exit-gates)
 and the engine's hosting (SSH), diagnostics (SDG) and player (SIP) gates.
 
-### M08.11 — Asset thumbnails and previews
-
-Designed in [asset thumbnails](../design/proposals/asset-thumbnails/README.md).
-The design is completed before this slice starts.
-
-Checks: thumbnails for each kind appear and update after an edit, reimport or
-cook; the cache survives restart and regenerates when deleted; viewports stay
-interactive while previews render; device loss and project close cancel pending
-work cleanly.
-
 ### M08.12 — Drag-and-drop scene assembly and closeout
 
 1. **Assembly.** Geometry, materials and models dragged into the scene, and
@@ -1268,7 +1255,6 @@ walkthrough completes without manual file repair.
       work (M08.9).
 - [x] Engine capabilities the editor exposes: fog, local fog volumes, sky, grid
       settings, eye adaptation and the audited exclusions (M08.10).
-- [ ] Rendered thumbnails in browser, pickers and Material Editor (M08.11).
 - [ ] Drag-and-drop assembly and the closeout walkthrough, including the
       RenderScene load of the editor-cooked project (M08.12).
 - [ ] Owning LLDs and API prose match the implemented contracts; post-V0.1

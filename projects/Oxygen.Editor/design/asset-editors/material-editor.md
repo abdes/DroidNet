@@ -82,10 +82,11 @@ references remain read-only. Normal scale and occlusion strength are editable
 only when the corresponding input exists and its active shader path has an
 effect.
 
-Texture authoring, material graphs, custom shaders, additional BRDF lobes and
-emissive global illumination are outside this material surface. Emission adds
-self-illumination to ordinary PBR; it does not select a new Unlit mode or
-promise light on nearby geometry.
+Texture authoring, custom shaders, additional BRDF lobes and emissive global
+illumination are outside this material surface. Material graphs are V0.1 work of
+[ED-MATERIAL-01](../../ROADMAP.md#ed-material-01), and this design does not
+cover them yet. Emission adds self-illumination to ordinary PBR; it does not
+select a new Unlit mode or promise light on nearby geometry.
 
 ## 6. Ownership
 

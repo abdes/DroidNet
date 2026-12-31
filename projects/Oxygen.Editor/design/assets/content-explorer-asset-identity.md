@@ -239,8 +239,8 @@ Rules:
   a package glyph; their folders are the virtual folders of the assets they list
   (`/Engine/...` for the engine, the pak's own paths under its mount name for a
   user pak), and selecting one shows those assets.
-- Tiles show a rendered thumbnail (ED-M08.11) or, until then, a material's base
-  colour or the type glyph, with name, type and status; List and Details
+- Tiles show a rendered thumbnail (ED-THUMB-01) or, until then, a material's
+  base colour or the type glyph, with name, type and status; List and Details
   (sortable columns) show the same identity rows.
 - the command row keeps New, Import and Cook as labelled menus and the asset
   commands as icons in Scene Explorer's order (Rename, Cut, Copy, Paste,
