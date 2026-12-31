@@ -162,7 +162,10 @@ public sealed class GeometryMetadataTests
                 "asset_key": "10203040-5060-7080-90a0-b0c0d0e0f001",
                 "complete": false,
                 "diagnostic": "The script is corrupt.",
-                "parameters": []
+                "parameters": [],
+                "state": [],
+                "hears": [],
+                "says": []
               }]
             }
             """;
