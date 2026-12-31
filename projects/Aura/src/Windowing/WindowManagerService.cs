@@ -363,10 +363,10 @@ public sealed partial class WindowManagerService : IWindowManagerService
                 }
 
                 this.LogWindowRegistered(context.Id, category);
-                this.windowEventsSubject.OnNext(WindowLifecycleEvent.Create(WindowLifecycleEventType.Created, context));
 
-                // Initialize RestoredBounds with current bounds
+                // Whoever is told of the window can place it at once, so its first place is noted before.
                 context.RestoredBounds = context.CurrentBounds;
+                this.windowEventsSubject.OnNext(WindowLifecycleEvent.Create(WindowLifecycleEventType.Created, context));
 
                 if (resolvedDecoration?.ChromeEnabled == true)
                 {

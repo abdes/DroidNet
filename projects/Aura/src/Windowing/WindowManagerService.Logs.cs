@@ -277,4 +277,13 @@ public sealed partial class WindowManagerService
     [Conditional("DEBUG")]
     private void LogMetadataChanged(WindowId windowId, string key)
         => LogMetadataChanged(this.logger, key, windowId.Value);
+
+    [LoggerMessage(
+        SkipEnabledCheck = true,
+        Level = LogLevel.Warning,
+        Message = "Window {windowId} may be on a display that is switched off, and could not be moved to another one.")]
+    private static partial void LogDarkDisplayNotLeft(ILogger logger, Exception exception, ulong windowId);
+
+    private void LogDarkDisplayNotLeft(WindowId windowId, Exception exception)
+        => LogDarkDisplayNotLeft(this.logger, exception, windowId.Value);
 }

@@ -2,6 +2,7 @@
 // at https://opensource.org/licenses/MIT.
 // SPDX-License-Identifier: MIT
 
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using CommunityToolkit.WinUI;
@@ -110,10 +111,19 @@ public sealed partial class WindowManagerService
                 ? parsedState
                 : WindowPlacementPresenterState.Restored;
 
-            var finalRect = await this.FindVisibleBoundsAsync(window, saved).ConfigureAwait(true);
+            // A window that is in its place already was seen there.
+            if (presenterState is WindowPlacementPresenterState.Restored && await IsRestoredAsync(window, saved).ConfigureAwait(true))
+            {
+                return;
+            }
+
+            var finalRect = this.FindBounds(window, saved);
             window.RestoredBounds = finalRect;
             await this.SetWindowBoundsAsync(windowId, finalRect).ConfigureAwait(false);
             await ApplyPresenterStateAsync(window, presenterState).ConfigureAwait(false);
+
+            // The display takes long to say whether it is on, and nobody waits for that.
+            _ = this.LeaveDarkDisplayAsync(window, finalRect, presenterState);
         }
         catch (JsonException)
         {
@@ -237,10 +247,21 @@ public sealed partial class WindowManagerService
                 await window.MinimizeAsync().ConfigureAwait(false);
                 break;
             default:
-                await window.RestoreAsync().ConfigureAwait(false);
+                // Windows shows and activates a window that is restored, and its place is no reason for that.
+                if (!await IsRestoredAsync(window).ConfigureAwait(false))
+                {
+                    await window.RestoreAsync().ConfigureAwait(false);
+                }
+
                 break;
         }
     }
+
+    // Whether a window is neither minimized nor maximized, and is at a place when one is given.
+    private static Task<bool> IsRestoredAsync(ManagedWindow window, Windows.Graphics.RectInt32? place = null)
+        => window.DispatcherQueue.EnqueueAsync(
+            () => window.Window.AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Restored }
+                && (place is null || window.CurrentBounds == place));
 
     private static async Task SetFullScreenPresenterAsync(ManagedWindow window)
         => await window.DispatcherQueue.EnqueueAsync(() =>
@@ -259,30 +280,74 @@ public sealed partial class WindowManagerService
             }
         }).ConfigureAwait(false);
 
-    private async Task<Windows.Graphics.RectInt32> FindVisibleBoundsAsync(ManagedWindow window, Windows.Graphics.RectInt32 saved)
+    // The display that has the middle of a place.
+    private static nint DisplayOf(Windows.Graphics.RectInt32 place)
+        => MonitorFromPoint(new POINT(place.X + (place.Width / 2), place.Y + (place.Height / 2)), MonitorDefaultToNearest);
+
+    private Windows.Graphics.RectInt32 FindBounds(ManagedWindow window, Windows.Graphics.RectInt32 saved)
     {
-        // The display is the one that has the middle of the window.
-        var centerX = saved.X + (saved.Width / 2);
-        var centerY = saved.Y + (saved.Height / 2);
-
-        var work = GetMonitorInfoForPoint(centerX, centerY).rcWork;
-        var display = MonitorFromPoint(new POINT(centerX, centerY), MonitorDefaultToNearest);
-        var isSeen = RectsIntersect(saved.X, saved.Y, saved.Width, saved.Height, work.Left, work.Top, work.Width, work.Height);
-        if (isSeen && await FindDisplayInsteadAsync(display).ConfigureAwait(true) is { } other)
-        {
-            // It is on a display that is switched off, and another one is on.
-            isSeen = false;
-            work = other;
-        }
-
-        if (isSeen)
+        var work = GetMonitorInfoForPoint(saved.X + (saved.Width / 2), saved.Y + (saved.Height / 2)).rcWork;
+        if (RectsIntersect(saved.X, saved.Y, saved.Width, saved.Height, work.Left, work.Top, work.Width, work.Height))
         {
             return ClampToWorkArea(saved, work);
         }
 
         // The place is gone, and a window that belongs to another one is looked for there.
-        return window.Owner is { } ownerId && this.windows.TryGetValue(ownerId, out var owner)
-            ? BoundsOver(owner, saved.Width, saved.Height)
-            : CenteredIn(work, saved.Width, saved.Height);
+        return this.FindOwner(window) is { } owner ? BoundsOver(owner, saved.Width, saved.Height) : CenteredIn(work, saved.Width, saved.Height);
+    }
+
+    private ManagedWindow? FindOwner(ManagedWindow window)
+        => window.Owner is { } id && this.windows.TryGetValue(id, out var owner) ? owner : null;
+
+    // Moves a window that was put on a display that says that it is switched off to one that is on. Nobody saw it before.
+    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Nobody awaits it, and the window stays where it was put.")]
+    private async Task LeaveDarkDisplayAsync(ManagedWindow window, Windows.Graphics.RectInt32 place, WindowPlacementPresenterState presenterState)
+    {
+        try
+        {
+            var dark = DisplayOf(place);
+            if (await FindDisplayInsteadAsync(dark).ConfigureAwait(false) is not { } work)
+            {
+                return;
+            }
+
+            var isMoved = await window.DispatcherQueue.EnqueueAsync(() => this.TryMoveAway(window, place, dark, work)).ConfigureAwait(false);
+            if (isMoved)
+            {
+                await ApplyPresenterStateAsync(window, presenterState).ConfigureAwait(false);
+            }
+        }
+        catch (Exception exception)
+        {
+            this.LogDarkDisplayNotLeft(window.Id, exception);
+        }
+    }
+
+    // It stays when it has closed meanwhile, or when somebody has moved it.
+    private bool TryMoveAway(ManagedWindow window, Windows.Graphics.RectInt32 place, nint dark, RECT work)
+    {
+        if (!this.windows.ContainsKey(window.Id) || window.RestoredBounds.X != place.X || window.RestoredBounds.Y != place.Y)
+        {
+            return false;
+        }
+
+        var appWindow = window.Window.AppWindow;
+        if (appWindow.Presenter is not OverlappedPresenter)
+        {
+            appWindow.SetPresenter(AppWindowPresenterKind.Overlapped);
+        }
+
+        if (appWindow.Presenter is OverlappedPresenter { State: not OverlappedPresenterState.Restored } presenter)
+        {
+            presenter.Restore(activateWindow: false);
+        }
+
+        // The owner can be on the same display, and leaves it by itself.
+        var instead = this.FindOwner(window) is { } owner && DisplayOf(owner.CurrentBounds) != dark
+            ? BoundsOver(owner, place.Width, place.Height)
+            : CenteredIn(work, place.Width, place.Height);
+        window.RestoredBounds = instead;
+        appWindow.MoveAndResize(instead);
+        return true;
     }
 }

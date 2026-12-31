@@ -292,7 +292,9 @@ Aura/
   the blob, clamps or centers the bounds to keep the window visible, applies the
   geometry, and then reapplies the presenter state—so windows return exactly as
   you left them, without flicker or misplaced sizing. A window whose display is
-  gone, or says that it is switched off, opens where people can see it.
+  gone opens where people can see it. A display that is switched off is asked
+  after the window was placed, because it takes long to answer, and the window
+  moves away from it then.
 
   > **Note**
   >

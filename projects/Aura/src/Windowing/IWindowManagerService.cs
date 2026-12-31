@@ -214,8 +214,9 @@ public interface IWindowManagerService : IDisposable
     /// <summary>
     ///     Restores a window placement previously obtained from <see cref="GetWindowPlacementString"/>.
     ///     The implementation will attempt to place the window on the same monitor if available,
-    ///     or fall back to a visible monitor if the original monitor is no longer connected, or says that it is
-    ///     switched off: over its owner for a window that has one.
+    ///     or fall back to a visible monitor if the original monitor is no longer connected: over its owner for a window
+    ///     that has one. A monitor that is switched off takes about a tenth of a second to say so. The window is placed at
+    ///     once, and moved to a visible monitor then, unless somebody has moved it meanwhile.
     /// </summary>
     /// <param name="windowId">The ID of the window to restore.</param>
     /// <param name="placement">The placement JSON string previously returned by <see cref="GetWindowPlacementString"/>.</param>
