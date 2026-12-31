@@ -2,6 +2,7 @@
 // at https://opensource.org/licenses/MIT.
 // SPDX-License-Identifier: MIT
 
+using System.Reflection;
 using DroidNet.Samples.NetClassLibrary;
 using DroidNet.Samples.NetConsoleApp.Resources;
 
@@ -21,8 +22,9 @@ internal static class Program
     {
         _ = args;
 
-        Console.WriteLine(Strings.AssemblyFileVersionText, ThisAssembly.AssemblyFileVersion);
-        Console.WriteLine(Strings.AssemblyInformationalVersionText, ThisAssembly.AssemblyInformationalVersion);
+        var assembly = typeof(Program).Assembly;
+        Console.WriteLine(Strings.AssemblyFileVersionText, assembly.GetCustomAttribute<AssemblyFileVersionAttribute>()?.Version);
+        Console.WriteLine(Strings.AssemblyInformationalVersionText, assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion);
 
         Console.WriteLine();
 

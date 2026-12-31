@@ -58,7 +58,6 @@
   <!-- Tooling -->
   <ItemGroup>
     <PackageVersion Include="StyleCop.Analyzers" Version="1.3.180" />
-    <PackageVersion Include="Nerdbank.GitVersioning" Version="3.10.94" />
     <PackageVersion Include="Roslynator.Analyzers" Version="5.1.1" />
     <PackageVersion Include="Roslynator.CodeAnalysis.Analyzers" Version="5.1.1" />
     <PackageVersion Include="Meziantou.Analyzer" Version="3.0.366" />

@@ -14,5 +14,5 @@ public class Greeter(string message)
     ///     Gets a greeting message including the assembly version.
     /// </summary>
     public string Greeting
-        => $"({ThisAssembly.AssemblyVersion}/{ThisAssembly.AssemblyInformationalVersion}) says: {message}";
+        => $"({typeof(Greeter).Assembly.GetName().Version}) says: {message}";
 }

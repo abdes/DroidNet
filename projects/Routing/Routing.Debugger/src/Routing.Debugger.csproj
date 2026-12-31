@@ -6,6 +6,7 @@
 
         <OutputType>WinExe</OutputType>
         <UseWinUI>true</UseWinUI>
+        <ExpandPriResources>true</ExpandPriResources>
 
         <IsPackable>false</IsPackable>
 
@@ -19,7 +20,6 @@
         <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
         <!-- For the debug symbols package -->
         <DebugType>portable</DebugType>
-        <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
 
         <RootNamespace>$(RootNameSpace).Routing.Debugger</RootNamespace>
 

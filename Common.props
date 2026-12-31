@@ -80,7 +80,6 @@
         <IncludeSymbols Condition=" '$(DebugType)' != 'embedded' ">true</IncludeSymbols>
         <SymbolPackageFormat>snupkg</SymbolPackageFormat>
         <AllowedOutputExtensionsInPackageBuildOutputFolder>.pdb</AllowedOutputExtensionsInPackageBuildOutputFolder>
-        <PublishRepositoryUrl>true</PublishRepositoryUrl>
     </PropertyGroup>
 
     <!-- Include generated XAML declarations for non-Visual-Studio design-time hosts -->
@@ -121,18 +120,27 @@
         <EnableDynamicPlatformResolution>true</EnableDynamicPlatformResolution>
 
         <Deterministic>true</Deterministic>
-        <!-- This entire repo has just one version.json file, so compute the version once and share with all projects in a large build. -->
-        <GitVersionBaseDirectory>$(MSBuildThisFileDirectory)</GitVersionBaseDirectory>
 
+        <!--
+            The Windows Runtime generator prepares code for trimming and ahead-of-time compilation, which nothing here
+            uses. It names its classes in another order in each run, so a changed comment changed what a library exposes,
+            and every project that uses it was compiled again. Build.ps1 -Aot turns it on.
+        -->
+        <CsWinRTAotOptimizerEnabled Condition="'$(CsWinRTAotOptimizerEnabled)' == ''">false</CsWinRTAotOptimizerEnabled>
+
+        <!--
+            The one version of everything here, raised by hand. A build never contains the commit: with it, each commit
+            would make every library out of date, and compile them all again.
+        -->
+        <VersionPrefix>1.0.0</VersionPrefix>
+        <VersionSuffix>alpha</VersionSuffix>
+        <SuppressImplicitGitSourceLink>true</SuppressImplicitGitSourceLink>
     </PropertyGroup>
     <!-- In Release build, we want to specifically target the x64 platform -->
     <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|AnyCPU'">
         <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
         <PlatformTarget>x64</PlatformTarget>
         <Prefer32Bit>false</Prefer32Bit>
-    </PropertyGroup>
-    <PropertyGroup Condition="'$(Configuration)' == 'Release'">
-        <EmbedUntrackedSources>true</EmbedUntrackedSources>
     </PropertyGroup>
 
     <!--
@@ -143,6 +151,15 @@
     <PropertyGroup>
         <DroidNetMsixPackagingEnabled>false</DroidNetMsixPackagingEnabled>
         <DroidNetMsixPackagingEnabled Condition="'$(DroidNetMsixPackaging)' == 'true' And '$(Configuration)' == 'Release'">true</DroidNetMsixPackagingEnabled>
+    </PropertyGroup>
+
+    <!--
+        A program copies the files that the .pri files of its references name, such as images, and finds them by
+        unpacking each .pri file, in every build. A library does not run, so it needs none of them. A program whose
+        name does not end in .App or .UI.Tests sets this to true.
+    -->
+    <PropertyGroup Condition="'$(MSBuildProjectExtension)' == '.csproj' And !$(MSBuildProjectName.EndsWith('.App')) And !$(MSBuildProjectName.EndsWith('.UI.Tests'))">
+        <ExpandPriResources Condition="'$(ExpandPriResources)' == ''">false</ExpandPriResources>
     </PropertyGroup>
 
     <!-- Test Projects -->
@@ -164,13 +181,12 @@
                 <EnableMicrosoftTestingExtensionsCodeCoverage Condition="'$(EnableMicrosoftTestingExtensionsCodeCoverage)' == ''">false</EnableMicrosoftTestingExtensionsCodeCoverage>
             </PropertyGroup>
             <!--
-                Non-UI tests run without resources.pri or the expanded resource payloads of their references: missing
+                Non-UI tests run without resources.pri or the files their references' .pri files name: missing
                 resources resolve to their keys. Tests that assert localized values set EnableCoreMrtTooling and
                 ExpandPriResources to true.
             -->
             <PropertyGroup Condition="!$(MSBuildProjectName.EndsWith('.UI.Tests'))">
                 <EnableCoreMrtTooling Condition="'$(EnableCoreMrtTooling)' == ''">false</EnableCoreMrtTooling>
-                <ExpandPriResources Condition="'$(ExpandPriResources)' == ''">false</ExpandPriResources>
             </PropertyGroup>
             <ItemGroup>
                 <PackageReference Include="AwesomeAssertions" />
@@ -212,7 +228,6 @@
                 <WindowsPackageType Condition="'$(DroidNetMsixPackagingEnabled)' != 'true' And $(MSBuildProjectName.EndsWith('.App'))">None</WindowsPackageType>
                 <EnableMsixTooling Condition="$(MSBuildProjectName.EndsWith('.App'))">$(DroidNetMsixPackagingEnabled)</EnableMsixTooling>
                 <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
-                <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
                 <ApplicationManifest>Properties\app.manifest</ApplicationManifest>
                 <RuntimeIdentifier>win-x64</RuntimeIdentifier>
                 <PublishProfile>$(RuntimeIdentifier).pubxml</PublishProfile>
