@@ -97,6 +97,10 @@ public sealed class TestDocumentArea : IDocumentArea
         => throw new NotSupportedException("Use the Shell's document area to test opening.");
 
     /// <inheritdoc/>
+    public Task<DocumentPlacement> OpenBehindAsync(AssetPath asset)
+        => throw new NotSupportedException("Use the Shell's document area to test opening.");
+
+    /// <inheritdoc/>
     public Task<bool> ShowAsync(Document document)
     {
         this.Activate(document);

@@ -68,11 +68,6 @@ namespace Oxygen.Editor.Data.Migrations
                         .HasMaxLength(2048)
                         .HasColumnType("TEXT");
 
-                    b.Property<string>("LastOpenedScene")
-                        .IsRequired()
-                        .HasMaxLength(255)
-                        .HasColumnType("TEXT");
-
                     b.Property<DateTime>("LastUsedOn")
                         .HasColumnType("TEXT");
 

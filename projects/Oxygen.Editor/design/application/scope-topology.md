@@ -388,7 +388,10 @@ Rules:
   it, a document no window takes goes back where it came from, and a drop on a
   strip bound to another session's tabs goes back too. Only the view is
   recreated in the target window; the document, its editor and its history stay
-  in the session. A document window closes once its last tab leaves it.
+  in the session. A document window closes once its last tab leaves it. When a
+  project opens again, `OpenDocumentsState` of its session opens the document
+  windows that it had, through `IDocumentWindows`, and moves their tabs there in
+  the same way.
 - **Closing.** The Shell's `CloseAndExit` is the only handler of Aura's
   `WindowClosing`; participants (`IWindowCloseParticipant`) run in its prepare,
   commit and finalize phases. A window's own participants close its documents

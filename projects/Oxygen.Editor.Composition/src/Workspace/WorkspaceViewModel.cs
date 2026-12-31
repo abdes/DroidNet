@@ -9,7 +9,6 @@ using DryIoc;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.UI;
-using Oxygen.Editor.Data.Services;
 using Oxygen.Editor.LivePreview.Play;
 using Oxygen.Editor.LivePreview.Session;
 using Oxygen.Editor.Projects;
@@ -41,15 +40,13 @@ public partial class WorkspaceViewModel : DockingWorkspaceViewModel
     // The window's own routes, and one per contributed panel.
     private readonly Routes routes;
     private readonly ISessionWindows sessions;
-    private readonly IProjectManagerService projectManager;
-    private readonly IProjectUsageService projectUsage;
     private readonly ILogger logger;
     private IProjectSession? session;
     private IDocumentArea? documentArea;
+    private OpenDocumentsState? openDocuments;
     private IPlacementService? placement;
     private IAssetCatalog? assetCatalog;
     private PreviewSession? previewSession;
-    private bool initialSceneOpened;
     private Task? startup;
 
     /// <summary>
@@ -57,16 +54,12 @@ public partial class WorkspaceViewModel : DockingWorkspaceViewModel
     /// </summary>
     /// <param name="sessions">The project session's windows, which creates the workspace window's scope and owns it.</param>
     /// <param name="router">The router for navigation within the workspace.</param>
-    /// <param name="projectManager">The project authoring service.</param>
-    /// <param name="projectUsage">The per-project usage store (last-opened scene).</param>
     /// <param name="modules">The features whose panels and services each workspace window has.</param>
     /// <param name="documentViews">The views of the features' document editors, which each workspace window has.</param>
     /// <param name="loggerFactory">Optional logger factory for logging.</param>
     public WorkspaceViewModel(
         ISessionWindows sessions,
         IRouter router,
-        IProjectManagerService projectManager,
-        IProjectUsageService projectUsage,
         IEnumerable<IFeatureModule> modules,
         IEnumerable<IDocumentViewModule> documentViews,
         ILoggerFactory? loggerFactory = null)
@@ -78,8 +71,6 @@ public partial class WorkspaceViewModel : DockingWorkspaceViewModel
         this.documentViews = [.. documentViews];
         this.sessions = sessions;
         this.routes = CreateRoutes(this.modules);
-        this.projectManager = projectManager;
-        this.projectUsage = projectUsage;
         this.logger = loggerFactory?.CreateLogger<WorkspaceViewModel>() ?? NullLogger<WorkspaceViewModel>.Instance;
     }
 
@@ -96,7 +87,7 @@ public partial class WorkspaceViewModel : DockingWorkspaceViewModel
         this.OnScriptingNavigated();
 
         // Activation does not wait for the engine: the window replaces the Project Explorer's as soon as its panels
-        // are in place, and the preview and the start scene follow.
+        // are in place, and the preview and the documents follow.
         this.startup ??= this.StartPreviewAsync();
     }
 
@@ -116,6 +107,7 @@ public partial class WorkspaceViewModel : DockingWorkspaceViewModel
         this.session = window.Resolve<IProjectSession>();
         this.assetCatalog = window.Resolve<IAssetCatalog>();
         this.documentArea = window.Resolve<IDocumentArea>();
+        this.openDocuments = window.Resolve<OpenDocumentsState>();
         this.placement = window.Resolve<IPlacementService>();
         this.previewSession = window.Resolve<PreviewSession>();
         this.ObservePreviewSession();
@@ -143,6 +135,7 @@ public partial class WorkspaceViewModel : DockingWorkspaceViewModel
             this.previewSession = null;
 
             this.documentArea = null;
+            this.openDocuments = null;
             this.placement = null;
             this.assetCatalog = null;
             this.session = null;
@@ -169,7 +162,7 @@ public partial class WorkspaceViewModel : DockingWorkspaceViewModel
             },
         ]);
 
-    // The preview starts the engine and mounts the project's content; the start scene opens even when it fails, so
+    // The preview starts the engine and mounts the project's content; the documents open even when it fails, so
     // authoring still works and the workspace shows why the preview is unavailable.
     [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Nothing awaits the startup after activation; every failure is logged.")]
     private async Task StartPreviewAsync()
@@ -181,7 +174,7 @@ public partial class WorkspaceViewModel : DockingWorkspaceViewModel
                 _ = await preview.StartAsync().ConfigureAwait(true);
             }
 
-            await this.OpenInitialSceneAsync().ConfigureAwait(true);
+            await this.OpenDocumentsAsync().ConfigureAwait(true);
         }
         catch (Exception failure)
         {
@@ -189,80 +182,27 @@ public partial class WorkspaceViewModel : DockingWorkspaceViewModel
         }
     }
 
-    private async Task OpenInitialSceneAsync()
+    // The documents that were open come back. The default scene opens when there is none, and a scene that the activation
+    // asks for always.
+    private async Task OpenDocumentsAsync()
     {
-        if (this.session is not { } session
+        if (this.session?.Context is not { OpenInitialScene: true } project
             || this.assetCatalog is not { } catalog
-            || !session.Context.OpenInitialScene
-            || this.initialSceneOpened)
+            || this.documentArea is not { } area
+            || this.openDocuments is not { } open)
         {
             return;
         }
 
-        var project = session.Project;
-        var context = session.Context;
-
-        this.initialSceneOpened = true;
-
-        // Seed the default scene for projects that predate DefaultSceneId before resolving it.
-        await this.MigrateDefaultSceneAsync(catalog, project, context).ConfigureAwait(true);
-
-        var scene = await SceneFiles.FindInitialAsync(catalog, session.Context).ConfigureAwait(true);
-        if (scene is null)
+        if ((await open.OpenAsync(area).ConfigureAwait(true) && project.InitialScene is null)
+            || await SceneFiles.FindInitialAsync(catalog, project).ConfigureAwait(true) is not { } scene)
         {
             return;
         }
 
-        if (this.documentArea is null)
+        if (!(await area.OpenAsync(scene).ConfigureAwait(true)).Succeeded)
         {
-            this.LogInitialSceneManagerUnavailable(scene);
-            return;
-        }
-
-        var opened = await this.documentArea.OpenAsync(scene).ConfigureAwait(true);
-        if (!opened.Succeeded)
-        {
-            this.LogInitialSceneNotOpened(scene, context.Name);
-        }
-    }
-
-    /// <summary>
-    ///     Seeds the project's configured default scene from the last-opened scene when the project
-    ///     predates <see cref="IProjectInfo.DefaultSceneId"/> and no default has been persisted yet.
-    /// </summary>
-    /// <remarks>
-    ///     This is a one-time migration: once a default exists it is authoritative and last-opened
-    ///     usage no longer influences startup. The default is project metadata persisted in
-    ///     <c>Project.oxy</c>; it is not scene undo/dirty state.
-    /// </remarks>
-    private async Task MigrateDefaultSceneAsync(IAssetCatalog catalog, IProject project, ProjectContext context)
-    {
-        if (project.ProjectInfo.DefaultSceneId is not null)
-        {
-            return;
-        }
-
-        try
-        {
-            var usage = await this.projectUsage.GetProjectUsageAsync(context.Name, context.ProjectRoot.FullPath).ConfigureAwait(true);
-            if (string.IsNullOrWhiteSpace(usage?.LastOpenedScene))
-            {
-                return;
-            }
-
-            var lastOpened = usage.LastOpenedScene;
-            if (await SceneFiles.FindByNameOrIdAsync(catalog, context, lastOpened).ConfigureAwait(true) is not { } migrated
-                || await SceneFiles.ReadIdAsync(context, migrated).ConfigureAwait(true) is not { } migratedId)
-            {
-                return;
-            }
-
-            project.ProjectInfo.DefaultSceneId = migratedId;
-            _ = await this.projectManager.SaveProjectInfoAsync(project.ProjectInfo).ConfigureAwait(true);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            this.LogSceneRestorationFailed(ex, context.Name);
+            this.LogInitialSceneNotOpened(scene, project.Name);
         }
     }
 }

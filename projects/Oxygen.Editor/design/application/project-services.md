@@ -185,14 +185,14 @@ change of the content mounts keeps them. The Content Explorer's **Cook on
 change** toggle edits `CookOnChange` through
 `IAutomaticCookService.SetCookOnChangeAsync`.
 
-Workspace startup honors an explicit activation scene request before the
-configured default. The approved legacy recovery path may migrate a resolvable
-`LastOpenedScene` once when no default exists, persisting the migrated identity.
-Usage history never overrides an existing default. `ActiveScene` is only the
-explicitly accepted editable graph, or null after retirement; it never infers a
-scene from list order. An invalid/missing default must remain a visible,
-recoverable configuration/load failure with explicit Open Scene available; it
-must not silently load a discovered scene. The
+Workspace startup opens the documents that were open
+([what the editor keeps](project-workspace-shell.md#10-persistence-and-round-trip)),
+and the configured default scene when there is none. An explicit activation
+scene request comes before both. `ActiveScene` is only the explicitly accepted
+editable graph, or null after retirement; it never infers a scene from list
+order. An invalid/missing default must remain a visible, recoverable
+configuration/load failure with explicit Open Scene available; it must not
+silently load a discovered scene. The
 [Scene Explorer](../scenes/scene-explorer.md#single-loaded-scene-and-switch-lifecycle)
 says what happens when one scene replaces another.
 

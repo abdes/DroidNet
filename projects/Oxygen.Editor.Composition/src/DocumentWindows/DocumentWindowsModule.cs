@@ -5,6 +5,7 @@
 using DroidNet.Aura.Documents;
 using DroidNet.Composition;
 using DryIoc;
+using Oxygen.Editor.Shell.Documents;
 
 namespace Oxygen.Editor.DocumentWindows;
 
@@ -26,6 +27,8 @@ internal sealed class DocumentWindowsModule : IScopeModule<IApplicationLayer>
         ArgumentNullException.ThrowIfNull(scope);
         scope.Register<DocumentWindowViewModel>(Reuse.Transient);
         scope.Register<DocumentWindowView>(Reuse.Transient);
-        scope.Register<IDocumentWindowFactory, DocumentWindowFactory>(Reuse.Singleton);
+        scope.Register<DocumentWindowFactory>(Reuse.Singleton);
+        scope.RegisterMapping<IDocumentWindowFactory, DocumentWindowFactory>();
+        scope.RegisterMapping<IDocumentWindows, DocumentWindowFactory>();
     }
 }

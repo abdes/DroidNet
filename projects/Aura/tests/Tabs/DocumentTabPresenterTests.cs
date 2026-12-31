@@ -757,6 +757,10 @@ public partial class DocumentTabPresenterTests : TabStripTestsBase
             return Task.FromResult(true);
         }
 
+        public void MoveDocument(WindowId windowId, DocumentId documentId, int index)
+        {
+        }
+
         // Return all stored documents for test purposes
         public IReadOnlyList<IDocumentMetadata> GetOpenDocuments(WindowId windowId)
             => [.. this.store.Values];

@@ -164,6 +164,35 @@ public sealed class DocumentTabsTransferTests
         _ = this.emptied.Should().BeEmpty();
     }
 
+    [TestMethod]
+    public async Task MoveDocument_WithinItsWindow_ChangesTheOrderOfTheTabs()
+    {
+        var first = await this.OpenAsync(this.workspace).ConfigureAwait(false);
+        var second = await this.OpenAsync(this.workspace).ConfigureAwait(false);
+        var third = await this.OpenAsync(this.workspace).ConfigureAwait(false);
+        var moves = 0;
+        this.tabs.TabMoved += (_, _) => moves++;
+
+        this.tabs.MoveDocument(this.workspace, third.DocumentId, 0);
+        this.tabs.MoveDocument(this.workspace, third.DocumentId, 0);
+
+        _ = this.tabs.GetOpenDocuments(this.workspace).Should().Equal(third, first, second);
+        _ = moves.Should().Be(1, "the second time it was there already");
+    }
+
+    [TestMethod]
+    public async Task AttachDocumentAsync_AtAPlace_PutsTheTabThere()
+    {
+        var first = await this.OpenAsync(this.workspace).ConfigureAwait(false);
+        var second = await this.OpenAsync(this.workspace).ConfigureAwait(false);
+        var moved = await this.OpenAsync(this.documentWindow).ConfigureAwait(false);
+        _ = await this.tabs.DetachDocumentAsync(this.documentWindow, moved.DocumentId).ConfigureAwait(false);
+
+        _ = await this.tabs.AttachDocumentAsync(this.workspace, moved, indexHint: 1).ConfigureAwait(false);
+
+        _ = this.tabs.GetOpenDocuments(this.workspace).Should().Equal(first, moved, second);
+    }
+
     private async Task<TestDocumentMetadata> OpenAsync(WindowId window)
     {
         var metadata = new TestDocumentMetadata { Title = "Material" };

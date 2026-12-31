@@ -105,10 +105,16 @@ public sealed partial class ProjectSessionHost : IProjectSessionHost, ISessionWi
     }
 
     /// <inheritdoc />
-    public Task<DocumentCloseTransaction?> PrepareCloseDocumentsAsync(WindowId? except = null)
-        => this.current?.Scope is { } scope
-            ? scope.Resolver.Resolve<IDocumentTabs>().PrepareCloseAllWindowsAsync(except)
-            : Task.FromResult<DocumentCloseTransaction?>(DocumentCloseTransaction.CreateEmpty());
+    public async Task<DocumentCloseTransaction?> PrepareCloseDocumentsAsync(WindowId? except = null)
+    {
+        if (this.current?.Scope is not { } scope)
+        {
+            return DocumentCloseTransaction.CreateEmpty();
+        }
+
+        var close = await scope.Resolver.Resolve<IDocumentTabs>().PrepareCloseAllWindowsAsync(except).ConfigureAwait(true);
+        return close is null ? null : scope.Resolver.Resolve<OpenDocumentsState>().KeepThrough(close);
+    }
 
     /// <inheritdoc />
     public void ChangeContext(ProjectContext next)

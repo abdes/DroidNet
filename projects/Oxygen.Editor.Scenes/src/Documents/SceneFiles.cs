@@ -55,40 +55,6 @@ public static class SceneFiles
         return null;
     }
 
-    /// <summary>Finds a scene by name, as the editor remembered the last scene a project opened before scenes could live
-    /// in any folder.</summary>
-    /// <param name="catalog">The project's asset catalog.</param>
-    /// <param name="project">The project.</param>
-    /// <param name="name">The scene's name.</param>
-    /// <param name="cancellationToken">Cancels the query.</param>
-    /// <returns>The first scene file with that name, or <see langword="null"/>.</returns>
-    public static async Task<ProjectAssetLocation?> FindByNameAsync(IAssetCatalog catalog, ProjectContext project, string name, CancellationToken cancellationToken = default)
-        => (await ListAsync(catalog, project, cancellationToken).ConfigureAwait(true))
-            .FirstOrDefault(location => string.Equals(SceneContent.NameOf(location.File.Name), name, StringComparison.OrdinalIgnoreCase));
-
-    /// <summary>Finds a scene by the name the editor remembered for it: its name, its file name or its id.</summary>
-    /// <param name="catalog">The project's asset catalog, which lists its scene files.</param>
-    /// <param name="project">The project whose scene files are searched.</param>
-    /// <param name="lastOpenedScene">The remembered name.</param>
-    /// <returns>Where the matching scene is, or <see langword="null"/> when no scene matches.</returns>
-    public static async Task<ProjectAssetLocation?> FindByNameOrIdAsync(IAssetCatalog catalog, ProjectContext project, string? lastOpenedScene)
-    {
-        if (string.IsNullOrWhiteSpace(lastOpenedScene))
-        {
-            return null;
-        }
-
-        if (Guid.TryParse(lastOpenedScene, out var id))
-        {
-            return await FindByIdAsync(catalog, project, SceneId.FromValue(id)).ConfigureAwait(true);
-        }
-
-        var sceneName = lastOpenedScene.EndsWith(AssetFileTypes.SceneDescriptor, StringComparison.Ordinal)
-            ? lastOpenedScene[..^AssetFileTypes.SceneDescriptor.Length]
-            : lastOpenedScene;
-        return await FindByNameAsync(catalog, project, sceneName).ConfigureAwait(true);
-    }
-
     /// <summary>Finds the scene a workspace opens first: the one activation asked for, else the project's start scene.</summary>
     /// <param name="catalog">The project's asset catalog, which lists its scene files.</param>
     /// <param name="context">The project.</param>
@@ -104,7 +70,7 @@ public static class SceneFiles
         }
 
         // Otherwise the project's configured start scene, resolved by stable ID.
-        // A missing or invalid start scene is not silently replaced by last-opened or first-listed.
+        // A missing or invalid start scene is not silently replaced by the first one that is listed.
         return context.DefaultSceneId is { } defaultSceneId
             ? (await FindByIdAsync(catalog, context, defaultSceneId).ConfigureAwait(true))?.Identity
             : null;

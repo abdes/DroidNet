@@ -6,7 +6,7 @@
   and
   [the kinds of windows](../design/application/editor-shell.md#52-window-kinds).
 - **Status:** Active on the branch `feature/editor-remembers`, cut from
-  `feature/material-emission`, which has the docking it needs. S4 is next.
+  `feature/material-emission`, which has the docking it needs. S6 is next.
 - **Reviewed:** Not yet
 
 At the end, an author closes the editor in the evening and finds it in the
@@ -75,7 +75,7 @@ keeps the windows of panels that float in both layouts, and that is part of S3.
 | S2                | A project opens with its panels as they were, and can be reset | S1     | 1 session | Done        | 2026-12-31: 552 tests passed; the maintainer saw the panels come back                                              |
 | S3                | Scenes, materials and models each have their own layout        | S2     | 1 session | Done        | 2026-12-31: 1,353 tests passed, a change takes 141 ms instead of 483; the maintainer saw each kind keep its layout |
 | S4                | Each project has its window where it was                       | S1     | 1 session | Done        | 2026-12-31: 1,066 tests passed; the maintainer saw the windows come back, and torn-out ones close with the project |
-| S5                | A project opens with its documents, also in their windows      | S3, S4 | 1 session | Not started | -                                                                                                                  |
+| S5                | A project opens with its documents, also in their windows      | S3, S4 | 1 session | Done        | 2026-12-31: 2,572 tests passed; the maintainer saw the documents come back, also in their own windows              |
 | S6                | The panels are inside as they were left                        | S1     | 1 session | Not started | -                                                                                                                  |
 | Full verification | Once, for the whole feature                                    | S6     | -         | Not started | -                                                                                                                  |
 
@@ -276,6 +276,10 @@ the files of the open documents, the order of their tabs, the active one, and
 the window that has each, with the position of a document window. It opens them
 again through `IDocumentArea`. A file that is gone is left out, and named in one
 result for all.
+
+**Changes in `Documents` and `Aura`:** the source of the tabs is told when
+somebody drags a tab to another place in its window. Only Aura knew the order
+before.
 
 **Changes in `Oxygen.Editor.Composition`:** `WorkspaceViewModel` opens what was
 kept, and the default scene when there is nothing. Closing the project keeps the

@@ -275,12 +275,6 @@ foreach (var project in recent)
     Console.WriteLine($"{project.Name} - Opened {project.TimesOpened} times");
 }
 
-// Update last opened scene (for session restoration)
-await projectUsageService.UpdateLastOpenedSceneAsync(
-    "MyProject",
-    @"C:\Dev\MyProject",
-    "Scenes/MainMenu.scene");
-
 // Update content explorer state
 await projectUsageService.UpdateContentExplorerStateAsync(
     "MyProject",
@@ -441,11 +435,11 @@ The persistence layer uses three primary tables. For detailed documentation, see
 
 ### Quick Reference
 
-| Entity          | Purpose                 | Key Fields                                                         |
-| --------------- | ----------------------- | ------------------------------------------------------------------ |
-| `ProjectUsage`  | Project history & state | `Name`, `Location`, `LastUsedOn`, `TimesOpened`, `LastOpenedScene` |
-| `TemplateUsage` | Template usage tracking | `Location`, `LastUsedOn`, `TimesUsed`                              |
-| `ModuleSetting` | Module configuration    | `SettingsModule`, `Name`, `JsonValue`                              |
+| Entity          | Purpose                 | Key Fields                                      |
+| --------------- | ----------------------- | ----------------------------------------------- |
+| `ProjectUsage`  | Project history & state | `Name`, `Location`, `LastUsedOn`, `TimesOpened` |
+| `TemplateUsage` | Template usage tracking | `Location`, `LastUsedOn`, `TimesUsed`           |
+| `ModuleSetting` | Module configuration    | `SettingsModule`, `Name`, `JsonValue`           |
 
 **Entity Relationship:**
 
@@ -493,7 +487,6 @@ Task<IList<ProjectUsage>> GetMostRecentlyUsedProjectsAsync(uint sizeLimit = 10);
 Task<ProjectUsage?> GetProjectUsageAsync(string name, string location);
 Task UpdateProjectUsageAsync(string name, string location);
 Task UpdateContentExplorerStateAsync(string name, string location, string contentExplorerState);
-Task UpdateLastOpenedSceneAsync(string name, string location, string lastOpenedScene);
 Task UpdateProjectNameAndLocationAsync(string oldName, string oldLocation, string newName, string? newLocation = null);
 Task DeleteProjectUsageAsync(string name, string location);
 ```

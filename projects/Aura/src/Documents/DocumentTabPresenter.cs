@@ -189,17 +189,26 @@ public sealed partial class DocumentTabPresenter : IDisposable
 
     // A drag ends on the strip it was dropped on, or on its source strip when it was dropped elsewhere. A document the
     // drag moved is attached here when it was dropped here, and goes back where it came from otherwise; a tab that only
-    // moved within the strip moved no document.
+    // moved within the strip has another place among the window's documents.
     private async void TabStrip_TabDragComplete(object? sender, Controls.TabDragCompleteEventArgs e)
     {
-        if (e?.Item is not Controls.TabItem item
-            || this.transfers is not { } transfers
-            || transfers.Take(DocumentId.FromValue(item.ContentId)) is not { } transfer)
+        if (e?.Item is not Controls.TabItem item)
         {
             return;
         }
 
         var dropped = ReferenceEquals(e.DestinationStrip, this.tabStrip);
+        var id = DocumentId.FromValue(item.ContentId);
+        if (this.transfers?.Take(id) is not { } transfer)
+        {
+            if (dropped && this.tabMap.TryGetValue(id, out var tab))
+            {
+                this.tabSource.MoveDocument(this.hostWindow.Id, id, this.tabStrip.Items.IndexOf(tab));
+            }
+
+            return;
+        }
+
         await this.AttachAsync(transfer, dropped ? this.hostWindow.Id : transfer.Source, dropped ? (e.NewIndex ?? -1) : -1)
             .ConfigureAwait(true);
     }

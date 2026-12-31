@@ -55,13 +55,6 @@ public class ProjectUsage
     public DateTime LastUsedOn { get; set; } = DateTime.Now;
 
     /// <summary>
-    /// Gets or sets the name of the last opened scene in the project.
-    /// </summary>
-    [Required]
-    [StringLength(255)]
-    public string LastOpenedScene { get; set; } = string.Empty;
-
-    /// <summary>
     /// Gets or sets the state of the content explorer for the project.
     /// </summary>
     [Required]

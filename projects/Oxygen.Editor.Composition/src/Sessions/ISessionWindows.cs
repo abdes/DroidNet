@@ -27,7 +27,7 @@ public interface ISessionWindows
 
     /// <summary>
     ///     Prepares closing the documents of the session's windows, such as before the project closes, asking about the
-    ///     unsaved ones, without closing them until the caller commits.
+    ///     unsaved ones, without closing them until the caller commits. The project opens with them again.
     /// </summary>
     /// <param name="except">A window whose documents are left out, because its own close prepares them.</param>
     /// <returns>

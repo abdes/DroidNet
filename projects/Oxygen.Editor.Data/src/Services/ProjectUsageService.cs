@@ -156,7 +156,6 @@ public class ProjectUsageService : IProjectUsageService
                     Location = location,
                     TimesOpened = (cached?.TimesOpened ?? 0) + 1,
                     LastUsedOn = DateTime.Now,
-                    LastOpenedScene = cached?.LastOpenedScene ?? string.Empty,
                     ContentExplorerState = cached?.ContentExplorerState ?? string.Empty,
                 };
                 _ = context.ProjectUsageRecords.Add(tracked);
@@ -187,31 +186,6 @@ public class ProjectUsageService : IProjectUsageService
             }
 
             tracked.ContentExplorerState = contentExplorerState;
-            _ = await context.SaveChangesAsync().ConfigureAwait(false);
-            _ = this.cache.Set(CreateCacheKey(name, location), Clone(tracked));
-        }
-        finally
-        {
-            await context.DisposeAsync().ConfigureAwait(false);
-        }
-    }
-
-    /// <inheritdoc />
-    public async Task UpdateLastOpenedSceneAsync(string name, string location, string lastOpenedScene)
-    {
-        var context = this.contextFactory();
-        try
-        {
-            var tracked = await context.ProjectUsageRecords
-                .FirstOrDefaultAsync(p => p.Name == name && p.Location == location).ConfigureAwait(false);
-
-            if (tracked == null)
-            {
-                Debug.Fail("Project usage record must exist before updating last opened scene (did you call UpdateProjectUsageAsync() before).");
-                return;
-            }
-
-            tracked.LastOpenedScene = lastOpenedScene;
             _ = await context.SaveChangesAsync().ConfigureAwait(false);
             _ = this.cache.Set(CreateCacheKey(name, location), Clone(tracked));
         }
@@ -308,7 +282,6 @@ public class ProjectUsageService : IProjectUsageService
             Location = source.Location,
             TimesOpened = source.TimesOpened,
             LastUsedOn = source.LastUsedOn,
-            LastOpenedScene = source.LastOpenedScene,
             ContentExplorerState = source.ContentExplorerState,
         };
 }

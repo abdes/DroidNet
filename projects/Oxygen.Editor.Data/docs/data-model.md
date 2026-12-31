@@ -31,7 +31,6 @@ erDiagram
         string Location
         int TimesOpened
         datetime LastUsedOn
-        string LastOpenedScene
         string ContentExplorerState
     }
 
@@ -63,15 +62,14 @@ erDiagram
 
 Tracks usage statistics and state for projects opened in the editor.
 
-| Column                 | Type            | Constraints                | Description                                         |
-| ---------------------- | --------------- | -------------------------- | --------------------------------------------------- |
-| `Id`                   | INTEGER         | PRIMARY KEY, AUTOINCREMENT | Unique identifier                                   |
-| `Name`                 | TEXT(255)       | NOT NULL, MIN 1            | Project display name                                |
-| `Location`             | TEXT(2048)      | NOT NULL, MIN 1            | Absolute path to project directory                  |
-| `TimesOpened`          | INTEGER         | NOT NULL                   | Counter incremented each time project opens         |
-| `LastUsedOn`           | TEXT (DateTime) | NOT NULL                   | Timestamp of most recent project access             |
-| `LastOpenedScene`      | TEXT(255)       | NOT NULL, DEFAULT ''       | Path to last active scene (for session restoration) |
-| `ContentExplorerState` | TEXT(2048)      | NOT NULL, DEFAULT ''       | Serialized UI state for content explorer panel      |
+| Column                 | Type            | Constraints                | Description                                    |
+| ---------------------- | --------------- | -------------------------- | ---------------------------------------------- |
+| `Id`                   | INTEGER         | PRIMARY KEY, AUTOINCREMENT | Unique identifier                              |
+| `Name`                 | TEXT(255)       | NOT NULL, MIN 1            | Project display name                           |
+| `Location`             | TEXT(2048)      | NOT NULL, MIN 1            | Absolute path to project directory             |
+| `TimesOpened`          | INTEGER         | NOT NULL                   | Counter incremented each time project opens    |
+| `LastUsedOn`           | TEXT (DateTime) | NOT NULL                   | Timestamp of most recent project access        |
+| `ContentExplorerState` | TEXT(2048)      | NOT NULL, DEFAULT ''       | Serialized UI state for content explorer panel |
 
 **Indexes:**
 

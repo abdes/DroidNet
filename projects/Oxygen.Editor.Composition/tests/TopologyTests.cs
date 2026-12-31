@@ -125,6 +125,7 @@ public sealed class TopologyTests
         (nameof(PreviewSettingsService), null),
         (nameof(ViewportStateService), null),
         (nameof(OpenDocuments), null),
+        (nameof(OpenDocumentsState), null),
         (nameof(IAssetCookStatusReader), null),
         (nameof(IScenePreview), null),
         ("PreviewContentDemand", null),

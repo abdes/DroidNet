@@ -141,6 +141,22 @@ public sealed partial class DocumentArea : IDocumentArea, IDisposable
     }
 
     /// <inheritdoc/>
+    public async Task<DocumentPlacement> OpenBehindAsync(AssetPath asset)
+    {
+        ArgumentNullException.ThrowIfNull(asset);
+        ObjectDisposedException.ThrowIf(this.disposed, this);
+        await this.placements.WaitAsync().ConfigureAwait(true);
+        try
+        {
+            return await this.PlaceBehindAsync(asset).ConfigureAwait(true);
+        }
+        finally
+        {
+            _ = this.placements.Release();
+        }
+    }
+
+    /// <inheritdoc/>
     public async Task<bool> ShowAsync(Document document)
     {
         ArgumentNullException.ThrowIfNull(document);
@@ -156,18 +172,13 @@ public sealed partial class DocumentArea : IDocumentArea, IDisposable
             return await this.SelectAsync(owner, document).ConfigureAwait(true);
         }
 
-        var tab = new DocumentTab(document, this.editors.Of(document.Kind));
-        this.shown.Add(tab);
-        if (await this.tabs.OpenDocumentAsync(this.window, tab).ConfigureAwait(true))
+        if (!await this.AddTabAsync(document, isSelected: true).ConfigureAwait(true))
         {
-            this.bringForward(this.window);
-            return true;
+            return false;
         }
 
-        this.LogShowRefused(document.Title);
-        _ = this.shown.Remove(tab);
-        tab.Dispose();
-        return false;
+        this.bringForward(this.window);
+        return true;
     }
 
     /// <inheritdoc/>
@@ -292,6 +303,54 @@ public sealed partial class DocumentArea : IDocumentArea, IDisposable
         {
             _ = this.placements.Release();
         }
+    }
+
+    private async Task<DocumentPlacement> PlaceBehindAsync(AssetPath asset)
+    {
+        if (this.files.Find(asset) is not { } file)
+        {
+            return Failed(asset, "It is not authored in the project's content folders.");
+        }
+
+        if (this.documents.FindKind(file.Path) is not { } kind)
+        {
+            return Failed(asset, "No editor opens this kind of file.");
+        }
+
+        if (this.documents.Find(file.Path) is null && this.editors.Of(kind).IsOnePerArea
+            && this.Documents.Any(document => ReferenceEquals(document.Kind, kind)))
+        {
+            return Cancelled(asset);
+        }
+
+        var opened = await this.documents.OpenAsync(file, CancellationToken.None).ConfigureAwait(true);
+        if (opened.Document is not { } document)
+        {
+            return Failed(asset, opened.Problem ?? "It could not be read.");
+        }
+
+        if (this.tabs.FindWindow(document.Id) is not null || await this.AddTabAsync(document, isSelected: false).ConfigureAwait(true))
+        {
+            return new DocumentPlacement { Asset = asset, Document = document };
+        }
+
+        this.documents.Close(document);
+        return Failed(asset, "Its tab could not be shown.");
+    }
+
+    private async Task<bool> AddTabAsync(Document document, bool isSelected)
+    {
+        var tab = new DocumentTab(document, this.editors.Of(document.Kind));
+        this.shown.Add(tab);
+        if (await this.tabs.OpenDocumentAsync(this.window, tab, shouldSelect: isSelected).ConfigureAwait(true))
+        {
+            return true;
+        }
+
+        this.LogShowRefused(document.Title);
+        _ = this.shown.Remove(tab);
+        tab.Dispose();
+        return false;
     }
 
     private async Task<DocumentPlacement> ShowPlacedAsync(AssetPath asset, Document document)

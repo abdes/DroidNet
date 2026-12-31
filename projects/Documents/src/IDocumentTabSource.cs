@@ -118,7 +118,15 @@ public interface IDocumentTabSource
     public Task<bool> SelectDocumentAsync(WindowId windowId, DocumentId documentId);
 
     /// <summary>
-    ///     Gets a list of all open documents for the specified window.
+    ///     Notes that the user moved a document's tab to another place in its window, where the tab already is.
+    /// </summary>
+    /// <param name="windowId">The ID of the window that has the tab.</param>
+    /// <param name="documentId">The document whose tab was moved.</param>
+    /// <param name="index">The place of the tab among all tabs of the window.</param>
+    public void MoveDocument(WindowId windowId, DocumentId documentId, int index);
+
+    /// <summary>
+    ///     Gets a list of all open documents for the specified window, in the order of their tabs.
     /// </summary>
     /// <param name="windowId">The ID of the window to get documents for.</param>
     /// <returns>A read-only list of document metadata.</returns>

@@ -2,6 +2,7 @@
 // at https://opensource.org/licenses/MIT.
 // SPDX-License-Identifier: MIT
 
+using DroidNet.Aura.Windowing;
 using DroidNet.Composition;
 using DroidNet.Storage;
 using DryIoc;
@@ -9,6 +10,7 @@ using Microsoft.Extensions.Logging;
 using Oxygen.Editor.Assets;
 using Oxygen.Editor.Console;
 using Oxygen.Editor.ContentPipeline;
+using Oxygen.Editor.Data.Kept;
 using Oxygen.Editor.Documents;
 using Oxygen.Editor.Input;
 using Oxygen.Editor.LivePreview;
@@ -26,7 +28,9 @@ using Oxygen.Editor.Scenes.Documents;
 using Oxygen.Editor.Scripting;
 using Oxygen.Editor.Shell;
 using Oxygen.Editor.Shell.Desktop;
+using Oxygen.Editor.Shell.Documents;
 using Oxygen.Editor.Viewports;
+using Oxygen.Managed.Core.Diagnostics;
 
 namespace Oxygen.Editor.Sessions;
 
@@ -91,6 +95,20 @@ public sealed class ProjectSessionModule : IScopeModule<ISessionLayer>
                 (IDocumentKind[])[resolver.Resolve<SceneDocumentKind>(), resolver.Resolve<MaterialDocumentKind>(), resolver.Resolve<ModelDocumentKind>()],
                 resolver.Resolve<IAtomicFileStore>(),
                 resolver.Resolve<ILoggerFactory>()),
+            Reuse.Singleton);
+        scope.RegisterDelegate(
+            static resolver =>
+            {
+                var project = resolver.Resolve<IProjectSession>().Context;
+                return new OpenDocumentsState(
+                    resolver.Resolve<IDocumentTabs>(),
+                    resolver.Resolve<IWindowManagerService>(),
+                    resolver.Resolve<IDocumentWindows>(),
+                    resolver.Resolve<KeptStates>(),
+                    resolver.Resolve<IOperationResultPublisher>(),
+                    project.SettingsScope,
+                    project.ProjectId);
+            },
             Reuse.Singleton);
         RegisterPreviewContentDemand(scope);
     }

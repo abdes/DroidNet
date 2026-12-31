@@ -57,15 +57,6 @@ public interface IProjectUsageService
     public Task UpdateContentExplorerStateAsync(string name, string location, string contentExplorerState);
 
     /// <summary>
-    /// Updates the last opened scene for a specific project identified by its name and location.
-    /// </summary>
-    /// <param name="name">The name of the project.</param>
-    /// <param name="location">The location of the project.</param>
-    /// <param name="lastOpenedScene">The new last opened scene.</param>
-    /// <returns>A <see cref="Task"/> representing the asynchronous operation.</returns>
-    public Task UpdateLastOpenedSceneAsync(string name, string location, string lastOpenedScene);
-
-    /// <summary>
     /// Updates the name and location for a specific project identified by its old name and old location.
     /// </summary>
     /// <param name="oldName">The old name of the project.</param>
