@@ -160,7 +160,11 @@ public sealed partial class ContentCookCoordinator : IContentCookCoordinator, IC
             using var reporting = CookRunContext.Enter(progress);
             await this.AcquireWriterAsync(operation, request, shared, requestCancellation.Token).ConfigureAwait(false);
             acquired = true;
-            await this.BeginWorkAsync(operation, progress, requestCancellation.Token).ConfigureAwait(false);
+
+            // Cached I/O can complete synchronously; a cook must not run its whole closure on the UI caller. The yield is here,
+            // and not in a method that is awaited: that one can be complete before the await, which then stays on the caller.
+            await Task.CompletedTask.ConfigureAwait(progress is null ? ConfigureAwaitOptions.None : ConfigureAwaitOptions.ForceYielding);
+            this.BeginWork(operation, progress, requestCancellation.Token);
             operationOwnership = CookOutputLease.AcquireOperation(operation.Project.ProjectRoot, operation.OperationId);
             progress?.Report(new(Message: "Checking saved inputs and dependencies.", State: CookRunState.Preparing));
             var result = await work.Invoke(operation, requestCancellation.Token).ConfigureAwait(false);
@@ -193,14 +197,11 @@ public sealed partial class ContentCookCoordinator : IContentCookCoordinator, IC
         }
     }
 
-    private async Task BeginWorkAsync(ContentCookOperation operation, IProgress<CookRunProgress>? progress, CancellationToken cancellationToken)
+    private void BeginWork(ContentCookOperation operation, IProgress<CookRunProgress>? progress, CancellationToken cancellationToken)
     {
         if (progress is not null)
         {
             this.LogRunStarted(operation.OperationId);
-
-            // Cached I/O can complete synchronously; a cook must not run its whole closure on the UI caller.
-            await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
         }
 
         cancellationToken.ThrowIfCancellationRequested();
