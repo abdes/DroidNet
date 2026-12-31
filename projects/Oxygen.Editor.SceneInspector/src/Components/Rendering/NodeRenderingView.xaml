@@ -16,7 +16,8 @@
         Description="{x:Bind ViewModel.Description, Mode=OneWay}"
         Header="{x:Bind ViewModel.Header, Mode=OneWay}"
         HeaderIcon="{ui:FontIcon Glyph='&#xE7B3;'}"
-        IsExpanded="{x:Bind ViewModel.IsExpanded, Mode=TwoWay}">
+        IsExpanded="{x:Bind ViewModel.IsExpanded, Mode=TwoWay}"
+        SectionName="Properties.NodeRendering">
         <editorcontrols:PropertiesExpander.Items>
             <editorcontrols:SourceModeField
                 Caption="{x:Bind ViewModel.Visibility.Caption, Mode=OneWay}"

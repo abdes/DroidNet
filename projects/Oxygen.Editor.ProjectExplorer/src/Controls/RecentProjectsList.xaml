@@ -111,10 +111,7 @@
                     </StackPanel>
                 </Button>
 
-                <local:ColumnResizer
-                    Grid.Column="1"
-                    ResizeCompleted="{x:Bind ViewModel.SaveColumnWidths}"
-                    TargetWidth="{x:Bind ViewModel.NameColumnWidth, Mode=TwoWay}" />
+                <local:ColumnResizer Grid.Column="1" TargetWidth="{x:Bind ViewModel.NameColumnWidth, Mode=TwoWay}" />
 
                 <!--  By date modified  -->
                 <Button
@@ -134,10 +131,7 @@
                     </StackPanel>
                 </Button>
 
-                <local:ColumnResizer
-                    Grid.Column="2"
-                    ResizeCompleted="{x:Bind ViewModel.SaveColumnWidths}"
-                    TargetWidth="{x:Bind ViewModel.DateColumnWidth, Mode=TwoWay}" />
+                <local:ColumnResizer Grid.Column="2" TargetWidth="{x:Bind ViewModel.DateColumnWidth, Mode=TwoWay}" />
             </Grid>
 
             <Border

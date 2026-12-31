@@ -10,6 +10,8 @@ using DroidNet.Hosting.WinUI;
 using DroidNet.Routing;
 using Oxygen.Editor.ContentPipeline;
 using Oxygen.Editor.ContentPipeline.Cooking;
+using Oxygen.Editor.Data.Kept;
+using Oxygen.Editor.Data.Settings;
 using Oxygen.Editor.Projects;
 
 namespace Oxygen.Editor.Cooking;
@@ -18,15 +20,23 @@ namespace Oxygen.Editor.Cooking;
 [RetainedViewModel]
 public sealed partial class CookingPanelViewModel : ObservableObject, IDisposable
 {
+    /// <summary>The narrowest the list of cooks can be, in pixels.</summary>
+    public const double MinRunListWidth = 150;
+
+    /// <summary>The application-wide identity of the panel's state in the editor database.</summary>
+    internal static readonly SettingKey<Preferences> Key = new("Cooking", "Panel");
+
     private readonly ICookRunService runs;
     private readonly IContentPipelineService pipeline;
     private readonly IProjectSession session;
     private readonly ICookRecovery recovery;
     private readonly HostingContext hosting;
     private readonly Dictionary<Guid, CookingRunViewModel> items = [];
+    private readonly KeptState<Preferences> kept;
     private readonly Lock pendingLock = new();
     private readonly Dictionary<Guid, CookRunChangedEventArgs> pendingUpdates = [];
     private bool updateQueued;
+    private bool isShowingKept;
     private bool reconciling;
     private bool disposed;
 
@@ -36,13 +46,16 @@ public sealed partial class CookingPanelViewModel : ObservableObject, IDisposabl
     /// <param name="session">The project session the panel lives in.</param>
     /// <param name="recovery">Document/property recovery navigation.</param>
     /// <param name="hosting">The authoring dispatcher.</param>
+    /// <param name="states">Keeps how the user left the panel from one start to the next.</param>
     public CookingPanelViewModel(
         ICookRunService runs,
         IContentPipelineService pipeline,
         IProjectSession session,
         ICookRecovery recovery,
-        HostingContext hosting)
+        HostingContext hosting,
+        KeptStates states)
     {
+        ArgumentNullException.ThrowIfNull(states);
         this.runs = runs;
         this.pipeline = pipeline;
         this.session = session;
@@ -53,6 +66,9 @@ public sealed partial class CookingPanelViewModel : ObservableObject, IDisposabl
         {
             this.ApplyRun(new(run));
         }
+
+        this.kept = states.ForUser(Key);
+        this.Loading = this.LoadAsync();
     }
 
     /// <summary>Occurs only when explicit work requests panel activation.</summary>
@@ -73,9 +89,16 @@ public sealed partial class CookingPanelViewModel : ObservableObject, IDisposabl
     [ObservableProperty]
     public partial bool ShowAll { get; set; }
 
+    /// <summary>Gets or sets the width of the list of cooks while it is beside the details, in pixels.</summary>
+    [ObservableProperty]
+    public partial double RunListWidth { get; set; } = 220;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ActionErrorVisibility))]
     public partial string ActionError { get; set; } = string.Empty;
+
+    /// <summary>Gets the load of the kept state. It never fails.</summary>
+    internal Task Loading { get; }
 
     /// <summary>Gets visibility of an actionable recovery failure.</summary>
     public Microsoft.UI.Xaml.Visibility ActionErrorVisibility => string.IsNullOrEmpty(this.ActionError) ? Microsoft.UI.Xaml.Visibility.Collapsed : Microsoft.UI.Xaml.Visibility.Visible;
@@ -93,7 +116,23 @@ public sealed partial class CookingPanelViewModel : ObservableObject, IDisposabl
         GC.SuppressFinalize(this);
     }
 
-    partial void OnShowAllChanged(bool value) => this.ReconcileRuns();
+    partial void OnShowAllChanged(bool value)
+    {
+        this.ReconcileRuns();
+        this.Keep();
+    }
+
+    partial void OnRunListWidthChanged(double value)
+    {
+        var allowed = double.IsFinite(value) ? Math.Max(value, MinRunListWidth) : MinRunListWidth;
+        if (allowed != value)
+        {
+            this.RunListWidth = allowed;
+            return;
+        }
+
+        this.Keep();
+    }
 
     partial void OnSelectedRunChanged(CookingRunViewModel? value)
     {
@@ -101,6 +140,25 @@ public sealed partial class CookingPanelViewModel : ObservableObject, IDisposabl
         this.OnPropertyChanged(nameof(this.DetailsVisibility));
         this.OnPropertyChanged(nameof(this.EmptyVisibility));
         this.ReconcileRuns();
+    }
+
+    private void Keep()
+    {
+        if (!this.isShowingKept)
+        {
+            this.kept.Keep(new Preferences(this.ShowAll, this.RunListWidth));
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        if (await this.kept.LoadAsync().ConfigureAwait(true) is { } stored)
+        {
+            this.isShowingKept = true;
+            this.ShowAll = stored.ShowAll;
+            this.RunListWidth = stored.RunListWidth;
+            this.isShowingKept = false;
+        }
     }
 
     private void OnRunChanged(object? sender, CookRunChangedEventArgs args)
@@ -379,4 +437,9 @@ public sealed partial class CookingPanelViewModel : ObservableObject, IDisposabl
             this.ActionError = ex.Message;
         }
     }
+
+    /// <summary>The stored state of the panel.</summary>
+    /// <param name="ShowAll">Whether every cook is listed.</param>
+    /// <param name="RunListWidth">The width of the list.</param>
+    internal sealed record Preferences(bool ShowAll, double RunListWidth);
 }

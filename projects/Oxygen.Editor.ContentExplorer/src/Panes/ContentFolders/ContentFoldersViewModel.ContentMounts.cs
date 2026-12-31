@@ -8,6 +8,7 @@ using DroidNet.Aura.Dialogs;
 using DroidNet.Controls;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Oxygen.Editor.Assets;
 using Oxygen.Editor.Projects;
 using Oxygen.Editor.Projects.Mounts;
 using Oxygen.Managed.Core;
@@ -276,6 +277,7 @@ public partial class ContentFoldersViewModel
     private async Task<ProjectRootTreeItemAdapter?> BuildMountTreeAsync(ProjectContext context, long version)
     {
         var folder = await storage.GetFolderFromPathAsync(this.GetActiveProjectInfo().Location!, session.Lifetime).ConfigureAwait(true);
+        await (keptFolders?.EnsureLoadedAsync() ?? Task.CompletedTask).ConfigureAwait(true);
         if (!this.IsTreeBuildCurrent(context, version))
         {
             return null;
@@ -284,7 +286,7 @@ public partial class ContentFoldersViewModel
         ProjectRootTreeItemAdapter? candidate = null;
         try
         {
-            candidate = new(this.logger, storage, context, folder) { IsExpanded = true };
+            candidate = new(this.logger, storage, context, folder) { IsExpanded = keptFolders?.IsOpen(AssetCatalog.ProjectFiles) ?? true };
             await this.LoadPersistedMountsAsync(candidate, context).ConfigureAwait(true);
             await this.PrepareExpandedFoldersAsync(candidate, context, version).ConfigureAwait(true);
             if (!this.IsTreeBuildCurrent(context, version))
@@ -324,6 +326,7 @@ public partial class ContentFoldersViewModel
     private bool IsTreeBuildCurrent(ProjectContext context, long version)
         => !this.selectionDisposed && version == this.treeReloadVersion && ReferenceEquals(context, session.Context);
 
+    // Reads what is below an open item, with each folder open or closed as the author left it.
     private async Task PrepareExpandedFoldersAsync(ITreeItem item, ProjectContext context, long version)
     {
         if (!item.IsExpanded || !this.IsTreeBuildCurrent(context, version))
@@ -331,14 +334,39 @@ public partial class ContentFoldersViewModel
             return;
         }
 
-        foreach (var child in await item.Children.ConfigureAwait(true))
+        foreach (var child in (await item.Children.ConfigureAwait(true)).ToArray())
         {
             if (!this.IsTreeBuildCurrent(context, version))
             {
                 return;
             }
 
+            if (this.GetVirtualPath(child) is { } folder && keptFolders?.IsOpen(folder) is { } isOpen)
+            {
+                await this.SetExpandedAsync(child, isOpen).ConfigureAwait(true);
+            }
+
             await this.PrepareExpandedFoldersAsync(child, context, version).ConfigureAwait(true);
+        }
+    }
+
+    // The folders below a closed one are read when it opens, and only then can they be as the author left them.
+    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "The folder is open already; what is below it that cannot be read stays closed.")]
+    private async void OnItemExpansionChanged(object? sender, DynamicTreeEventArgs args)
+    {
+        var item = args.TreeItem;
+        if ((item is ProjectRootTreeItemAdapter ? AssetCatalog.ProjectFiles : this.GetVirtualPath(item)) is { } folder)
+        {
+            keptFolders?.KeepOpen(folder, item.IsExpanded);
+        }
+
+        try
+        {
+            await this.PrepareExpandedFoldersAsync(item, session.Context, this.treeReloadVersion).ConfigureAwait(true);
+        }
+        catch (Exception failure)
+        {
+            this.LogPreloadingProjectFoldersError(failure);
         }
     }
 

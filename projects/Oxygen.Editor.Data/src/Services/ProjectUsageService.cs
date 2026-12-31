@@ -3,7 +3,6 @@
 // SPDX-License-Identifier: MIT
 
 using System.ComponentModel.DataAnnotations;
-using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Oxygen.Editor.Data.Models;
@@ -35,9 +34,6 @@ namespace Oxygen.Editor.Data.Services;
 /// {
 ///     Console.WriteLine($"Project: {project.Name}, Last Used: {project.LastUsedOn}");
 /// }
-///
-/// // Update the content explorer state
-/// await service.UpdateContentExplorerStateAsync("Project1", "Location1", "NewState");
 ///
 /// // Rename or move a project
 /// await service.UpdateProjectNameAndLocationAsync("Project1", "Location1", "NewProject1", "NewLocation1");
@@ -156,38 +152,12 @@ public class ProjectUsageService : IProjectUsageService
                     Location = location,
                     TimesOpened = (cached?.TimesOpened ?? 0) + 1,
                     LastUsedOn = DateTime.Now,
-                    ContentExplorerState = cached?.ContentExplorerState ?? string.Empty,
                 };
                 _ = context.ProjectUsageRecords.Add(tracked);
             }
 
             _ = await context.SaveChangesAsync().ConfigureAwait(false);
             _ = this.cache.Set(cacheKey, Clone(tracked));
-        }
-        finally
-        {
-            await context.DisposeAsync().ConfigureAwait(false);
-        }
-    }
-
-    /// <inheritdoc />
-    public async Task UpdateContentExplorerStateAsync(string name, string location, string contentExplorerState)
-    {
-        var context = this.contextFactory();
-        try
-        {
-            var tracked = await context.ProjectUsageRecords
-                .FirstOrDefaultAsync(p => p.Name == name && p.Location == location).ConfigureAwait(false);
-
-            if (tracked == null)
-            {
-                Debug.Fail("Project usage record must exist before updating content explorer state (did you call UpdateProjectUsageAsync() before).");
-                return;
-            }
-
-            tracked.ContentExplorerState = contentExplorerState;
-            _ = await context.SaveChangesAsync().ConfigureAwait(false);
-            _ = this.cache.Set(CreateCacheKey(name, location), Clone(tracked));
         }
         finally
         {
@@ -282,6 +252,5 @@ public class ProjectUsageService : IProjectUsageService
             Location = source.Location,
             TimesOpened = source.TimesOpened,
             LastUsedOn = source.LastUsedOn,
-            ContentExplorerState = source.ContentExplorerState,
         };
 }

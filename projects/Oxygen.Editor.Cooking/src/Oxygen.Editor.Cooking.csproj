@@ -34,6 +34,7 @@
         <ProjectReference Include="$(ProjectsRoot)/Oxygen.Editor.Assets/src/Oxygen.Editor.Assets.csproj" />
         <ProjectReference Include="$(ProjectsRoot)/Oxygen.Editor.ContentPipeline/src/Oxygen.Editor.ContentPipeline.csproj" />
         <ProjectReference Include="$(ProjectsRoot)/Oxygen.Editor.Controls/src/Oxygen.Editor.Controls.csproj" />
+        <ProjectReference Include="$(ProjectsRoot)/Oxygen.Editor.Data/src/Oxygen.Editor.Data.csproj" />
         <ProjectReference Include="$(ProjectsRoot)/Oxygen.Editor.Projects/src/Oxygen.Editor.Projects.csproj" />
         <ProjectReference Include="$(ProjectsRoot)/Oxygen.Editor.Scenes/src/Oxygen.Editor.Scenes.csproj" />
         <ProjectReference Include="$(ProjectsRoot)/Oxygen.Editor.Schemas/src/Oxygen.Editor.Schemas.csproj" />

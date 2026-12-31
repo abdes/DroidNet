@@ -31,6 +31,22 @@ internal sealed class ProblemsViewModelTests : IDisposable
     /// <inheritdoc/>
     public void Dispose() => this.panel.Dispose();
 
+    /// <summary>The filters are the user's; the filter of one file ends with the session.</summary>
+    [TestMethod]
+    public async Task Filters_AreAsTheUserLeftThem()
+    {
+        this.panel.Model.ShowsWarnings = false;
+        this.panel.Model.ShowOnly(MovePath);
+        await this.panel.States.FlushAsync().ConfigureAwait(false);
+
+        using var next = new ProblemsPanel { Settings = this.panel.Settings };
+        await next.Model.Loading.ConfigureAwait(false);
+
+        _ = next.Model.ShowsErrors.Should().BeTrue();
+        _ = next.Model.ShowsWarnings.Should().BeFalse();
+        _ = next.Model.IsFiltered.Should().BeFalse();
+    }
+
     [TestMethod]
     public void Rows_ListErrorsFirstThenByFileAndLine_WithCountsInTheTitle()
     {

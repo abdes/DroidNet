@@ -31,7 +31,6 @@ erDiagram
         string Location
         int TimesOpened
         datetime LastUsedOn
-        string ContentExplorerState
     }
 
     TemplatesUsageRecords {
@@ -60,16 +59,16 @@ erDiagram
 
 ### ProjectsUsage
 
-Tracks usage statistics and state for projects opened in the editor.
+Tracks usage statistics for projects opened in the editor. How a project and its
+panels were left is in `Settings`.
 
-| Column                 | Type            | Constraints                | Description                                    |
-| ---------------------- | --------------- | -------------------------- | ---------------------------------------------- |
-| `Id`                   | INTEGER         | PRIMARY KEY, AUTOINCREMENT | Unique identifier                              |
-| `Name`                 | TEXT(255)       | NOT NULL, MIN 1            | Project display name                           |
-| `Location`             | TEXT(2048)      | NOT NULL, MIN 1            | Absolute path to project directory             |
-| `TimesOpened`          | INTEGER         | NOT NULL                   | Counter incremented each time project opens    |
-| `LastUsedOn`           | TEXT (DateTime) | NOT NULL                   | Timestamp of most recent project access        |
-| `ContentExplorerState` | TEXT(2048)      | NOT NULL, DEFAULT ''       | Serialized UI state for content explorer panel |
+| Column        | Type            | Constraints                | Description                                 |
+| ------------- | --------------- | -------------------------- | ------------------------------------------- |
+| `Id`          | INTEGER         | PRIMARY KEY, AUTOINCREMENT | Unique identifier                           |
+| `Name`        | TEXT(255)       | NOT NULL, MIN 1            | Project display name                        |
+| `Location`    | TEXT(2048)      | NOT NULL, MIN 1            | Absolute path to project directory          |
+| `TimesOpened` | INTEGER         | NOT NULL                   | Counter incremented each time project opens |
+| `LastUsedOn`  | TEXT (DateTime) | NOT NULL                   | Timestamp of most recent project access     |
 
 **Indexes:**
 
@@ -78,15 +77,12 @@ Tracks usage statistics and state for projects opened in the editor.
 **Business Rules:**
 
 - Name and Location cannot be empty or whitespace
-- Updates occur on project open, rename/move, scene change, and content explorer
-  state change
+- Updates occur on project open and rename/move
 - Records are soft-deleted (removed explicitly via API, not cascaded)
 
 **Use Cases:**
 
 - Populate "Recently Used Projects" list in launcher
-- Restore last opened scene when project reopens
-- Persist content explorer navigation state
 
 ### TemplatesUsageRecords
 
@@ -231,10 +227,12 @@ LIMIT 1
 
 ### Migration History
 
-| Migration                             | Date       | Description                                                                         |
-| ------------------------------------- | ---------- | ----------------------------------------------------------------------------------- |
-| `20241124075532_InitialCreate`        | 2024-11-24 | Initial schema: ProjectsUsage, TemplatesUsageRecords, Settings and WindowPlacements |
-| `20261231120000_DropWindowPlacements` | 2026-12-31 | Dropped the positions of windows by their URL; they are settings now                |
+| Migration                                 | Date       | Description                                                                         |
+| ----------------------------------------- | ---------- | ----------------------------------------------------------------------------------- |
+| `20241124075532_InitialCreate`            | 2024-11-24 | Initial schema: ProjectsUsage, TemplatesUsageRecords, Settings and WindowPlacements |
+| `20261231120000_DropWindowPlacements`     | 2026-12-31 | Dropped the positions of windows by their URL; they are settings now                |
+| `20261231200000_DropLastOpenedScene`      | 2026-12-31 | Dropped the last scene of each project; its open documents are a setting now        |
+| `20261231210000_DropContentExplorerState` | 2026-12-31 | Dropped the state of the Content Explorer; its folders are a setting now            |
 
 ### Migration Strategy
 

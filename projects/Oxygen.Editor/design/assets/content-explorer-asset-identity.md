@@ -160,11 +160,12 @@ matches everything.
 
 ### 8.2 Presentation
 
-`AssetBrowserPresentation` is how the session shows results, never authored
-data: the `AssetBrowserView` (`Tiles`, `List`, `Details`), the `AssetSortField`
-(`Name`, `Type`, `Status`, `Location`, `Size`, `Modified`) and its direction,
-the tile size (96 to 256 pixels) and whether the details pane is open. `Sort`
-orders rows by the field, then by name and identity.
+`AssetBrowserPresentation` is how the user has results shown, in every project
+and never as authored data: the `AssetBrowserView` (`Tiles`, `List`, `Details`),
+the `AssetSortField` (`Name`, `Type`, `Status`, `Location`, `Size`, `Modified`)
+and its direction, the tile size (96 to 256 pixels), whether the details pane is
+open, and the widths of the panes. `Sort` orders rows by the field, then by name
+and identity.
 
 ### 8.3 Selection
 
@@ -447,9 +448,10 @@ for Find references.
 ## 10. Persistence And Round Trip
 
 - Asset properties persist only an `AssetPath`.
-- The explorer persists, per project, its view and selected folders as its route
-  (`ProjectUsage.ContentExplorerState`); search, filters, order and rows are
-  session state.
+- `KeptFolders` keeps, for the project, the selected folders and which folders
+  the author opened or closed in the tree. A folder that is gone is left out.
+- `AssetBrowserPresentation` keeps itself for the user. Search, filters and rows
+  are session state.
 - Missing and broken identities survive save and reopen unchanged.
 - An entry's files, state, badges, swatches, diagnostics and runtime overlay are
   derived for the session.

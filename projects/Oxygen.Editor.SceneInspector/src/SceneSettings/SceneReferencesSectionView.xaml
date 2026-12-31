@@ -18,6 +18,7 @@
         Description="Typed scene asset references and additional native virtual paths."
         Header="Scene References"
         IsExpanded="True"
+        SectionName="Scene.SceneReferences"
         Tag="Scene References;Scripts;Input Actions;Physics Sidecars;Extra Assets">
         <editorcontrols:PropertiesExpander.Items>
             <TextBlock

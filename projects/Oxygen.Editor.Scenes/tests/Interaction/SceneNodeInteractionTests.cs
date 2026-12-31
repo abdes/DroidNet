@@ -2,10 +2,13 @@
 // at https://opensource.org/licenses/MIT.
 // SPDX-License-Identifier: MIT
 
+using System.Text.Json;
 using AwesomeAssertions;
 using Oxygen.Editor.Projects.Testing;
 using Oxygen.Editor.Scenes.Authoring;
 using Oxygen.Editor.Scenes.Interaction;
+using Oxygen.Editor.Scenes.Layout;
+using Oxygen.Editor.Scenes.Selection;
 using Oxygen.Editor.Scenes.Testing;
 using Oxygen.Editor.World;
 using Oxygen.Editor.World.Components;
@@ -247,6 +250,58 @@ public sealed class SceneNodeInteractionTests
 
         _ = service.IsHidden(node).Should().BeTrue("the change is newer than what is stored");
         _ = StoredFor(kit, session).Scenes.Keys.Should().BeEquivalentTo([shown, other]);
+    }
+
+    [TestMethod]
+    public async Task OpenNodesSurviveARestartAndAreOfTheirScene()
+    {
+        using var session = OpenSession();
+        var sceneId = SceneId.New();
+        var group = NodeReference.To(NodeId.New());
+        var door = new NodeReference(NodeId.New(), NodePath.Of(NodeId.New(), NodeId.New()));
+        var closed = NodeReference.To(NodeId.New());
+        var kit = new SceneInteractionKit();
+        var service = kit.Create(session);
+        await service.RestoreAsync(sceneId).ConfigureAwait(false);
+
+        service.SetOpen(group, isOpen: true);
+        service.SetOpen(door, isOpen: true);
+        service.SetOpen(closed, isOpen: true);
+        service.SetOpen(closed, isOpen: false);
+        await kit.States.FlushAsync().ConfigureAwait(false);
+
+        var restarted = kit.Create(session);
+        await restarted.RestoreAsync(sceneId).ConfigureAwait(false);
+        _ = restarted.OpenNodes().Should().BeEquivalentTo([group, door]);
+        await restarted.RestoreAsync(SceneId.New()).ConfigureAwait(false);
+        _ = restarted.OpenNodes().Should().BeEmpty();
+    }
+
+    /// <summary>The database holds JSON, so the record has to be the same after it.</summary>
+    [TestMethod]
+    public void StoredScene_ReadsBackAsItWasWritten()
+    {
+        var node = NodeReference.To(NodeId.New());
+        var door = new NodeReference(NodeId.New(), NodePath.Of(NodeId.New(), NodeId.New()));
+        var folder = FolderId.New();
+        var selection = new SceneSelectionContext(SceneSelectionKind.Mixed, [node, door], [folder], door, PrimaryFolderId: null);
+        var stored = new SceneNodeInteraction.SceneInteraction([node], [door], SceneCategories.All, [door], selection);
+
+        var read = JsonSerializer.Deserialize<SceneNodeInteraction.SceneInteraction>(JsonSerializer.Serialize(stored));
+
+        _ = read!.OpenNodeIds.Should().Equal(door);
+        _ = read.Selection!.SelectsTheSameAs(selection).Should().BeTrue();
+    }
+
+    /// <summary>A record from before the open nodes and the selection were kept has neither, and keeps the rest.</summary>
+    [TestMethod]
+    public void StoredScene_OfBefore_HasNoSelection()
+    {
+        var read = JsonSerializer.Deserialize<SceneNodeInteraction.SceneInteraction>("""{"HiddenNodeIds":[],"LockedNodeIds":[],"Categories":{"ShowMeshes":true,"ShowLights":true,"ShowCameras":true}}""");
+
+        _ = read!.Categories.Should().Be(SceneCategories.All);
+        _ = read.OpenNodeIds.Should().BeNull();
+        _ = read.Selection.Should().BeNull();
     }
 
     [TestMethod]

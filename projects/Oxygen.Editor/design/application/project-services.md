@@ -54,8 +54,7 @@ Current project behavior is split across:
   mounts.
 - `Oxygen.Editor.World.IProject` and `IProjectInfo`: shared project-domain
   abstractions consumed by world editor code.
-- `Oxygen.Editor.Data.ProjectUsageService`: recent project records, last opened
-  scene, and content explorer state.
+- `Oxygen.Editor.Data.ProjectUsageService`: recent project records.
 
 Baseline strengths:
 
@@ -382,7 +381,6 @@ Required behavior:
 
 - is called by the Shell Activation Coordinator after activation succeeds.
 - update recent project only after project activation succeeds.
-- preserve last opened scene and content explorer state.
 - classify stale recent projects during enumeration.
 - keep stale entries visible until the user dismisses/removes them or a visible
   result explains their removal.
@@ -466,9 +464,8 @@ Persistent editor state stores:
 - recent project usage.
 - times opened.
 - last used date.
-- last opened scene.
-- content explorer state.
-- later, workspace layout state where applicable.
+- how the author left the project and the panels
+  ([what is kept](project-workspace-shell.md#10-persistence-and-round-trip)).
 
 Persistent state must not become the source of truth for project manifest
 fields.

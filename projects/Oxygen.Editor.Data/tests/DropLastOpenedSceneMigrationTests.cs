@@ -37,7 +37,7 @@ public sealed class DropLastOpenedSceneMigrationTests
         migrator.Migrate();
 
         var project = state.ProjectUsageRecords.Single();
-        _ = (project.Name, project.Location, project.TimesOpened, project.ContentExplorerState).Should().Be(("Island", "C:/Island", 3, "/Content"));
+        _ = (project.Name, project.Location, project.TimesOpened).Should().Be(("Island", "C:/Island", 3));
         _ = HasLastScene(connection).Should().BeFalse();
     }
 

@@ -181,18 +181,23 @@
             -->
             <Grid.ColumnDefinitions>
                 <ColumnDefinition
-                    Width="240"
-                    MinWidth="160"
-                    MaxWidth="480" />
+                    x:Name="SourcesColumn"
+                    Width="{x:Bind local:ContentExplorerView.SourcesPaneWidth(ViewModel.Presentation.SourcesWidth), Mode=OneWay}"
+                    MinWidth="{x:Bind local:AssetBrowserPresentation.MinSourcesWidth}"
+                    MaxWidth="{x:Bind local:AssetBrowserPresentation.MaxSourcesWidth}" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" MinWidth="200" />
                 <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="{x:Bind local:ContentExplorerView.DetailsPaneWidth(ViewModel.Presentation.IsDetailsPaneOpen), Mode=OneWay}" />
+                <ColumnDefinition
+                    x:Name="DetailsColumn"
+                    Width="{x:Bind local:ContentExplorerView.DetailsPaneWidth(ViewModel.Presentation.DetailsWidth, ViewModel.Presentation.IsDetailsPaneOpen), Mode=OneWay}"
+                    MinWidth="{x:Bind local:ContentExplorerView.DetailsMinWidth(ViewModel.Presentation.IsDetailsPaneOpen), Mode=OneWay}" />
             </Grid.ColumnDefinitions>
 
             <router:RouterOutlet
                 Grid.Column="0"
                 Outlet="left"
+                SizeChanged="OnSourcesSizeChanged"
                 ViewModel="{x:Bind ViewModel.LeftPaneViewModel, Mode=OneWay}"
                 VmToViewConverter="{x:Bind ViewModel.VmToViewConverter}" />
 
@@ -223,6 +228,7 @@
                 Grid.Column="4"
                 Margin="0,0,4,4"
                 Background="{ThemeResource LayerFillColorDefaultBrush}"
+                SizeChanged="OnDetailsSizeChanged"
                 Visibility="{x:Bind ViewModel.Presentation.IsDetailsPaneOpen, Mode=OneWay}">
                 <assets:AssetDetailsView ViewModel="{x:Bind ViewModel.Details, Mode=OneWay}" />
             </Border>

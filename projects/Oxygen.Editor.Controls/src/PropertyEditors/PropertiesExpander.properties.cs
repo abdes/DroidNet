@@ -291,6 +291,7 @@ public partial class PropertiesExpander
     /// <param name="newValue">The new value of <see cref="IsExpanded"/>.</param>
     protected virtual void OnIsExpandedPropertyChanged(bool oldValue, bool newValue)
     {
+        this.expander?.IsExpanded = newValue;
         if (newValue)
         {
             this.Expanded?.Invoke(this, EventArgs.Empty);

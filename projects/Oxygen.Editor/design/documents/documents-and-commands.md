@@ -470,7 +470,8 @@ Forbidden:
 
 ED-M03 documents/commands are complete when:
 
-- opening a project opens/restores a scene document and selection starts empty.
+- opening a project opens/restores a scene document with the selection it had;
+  the selection of a new scene starts empty.
 - create primitive and directional light produce scene nodes through commands.
 - rename, delete, and reparent update the hierarchy, dirty state, undo stack,
   and persisted scene data.

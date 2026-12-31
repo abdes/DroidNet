@@ -51,6 +51,7 @@
         Header="Play"
         HeaderIcon="{ui:FontIcon Glyph='&#xE768;'}"
         IsExpanded="True"
+        SectionName="Scene.Play"
         Tag="Play;Starting camera;Starting input contexts">
         <editorcontrols:PropertiesExpander.Items>
             <TextBlock

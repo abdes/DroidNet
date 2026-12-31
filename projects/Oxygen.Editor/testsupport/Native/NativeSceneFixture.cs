@@ -211,7 +211,7 @@ internal sealed class NativeSceneFixture : IAsyncDisposable
     public static SetOverrides SetSurfaceMaterial(NodeId nodeId, SurfaceTarget target, AssetPath? material)
         => new((NodeId[])[nodeId], (OverrideWrite[])[new OverrideWrite(SceneSchema.Geometry.Surface.Material.Id, target.Part, target.LayoutRevision, material) { PartOwner = target.Geometry }], "Edit Surface Material");
 
-    public CookingPanelViewModel CreateTimingCookingPanel(CatalogWorkloadServices services) => new(services.Runs, services.Pipeline, services.Session, Mock.Of<ICookRecovery>(), this.hosting);
+    public CookingPanelViewModel CreateTimingCookingPanel(CatalogWorkloadServices services) => new(services.Runs, services.Pipeline, services.Session, Mock.Of<ICookRecovery>(), this.hosting, new KeptStates(Mock.Of<IEditorSettingsManager>()));
 
     /// <summary>Has the open scene follow the relocations a service commits, as its scene editor would.</summary>
     /// <param name="relocation">The relocation service.</param>

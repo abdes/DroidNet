@@ -9,6 +9,7 @@ using Oxygen.Editor.Data.Kept;
 using Oxygen.Editor.Data.Settings;
 using Oxygen.Editor.Projects;
 using Oxygen.Editor.Scenes.Authoring;
+using Oxygen.Editor.Scenes.Selection;
 using Oxygen.Editor.World;
 using Oxygen.Managed.Core;
 using Oxygen.Managed.Core.Diagnostics;
@@ -17,7 +18,7 @@ namespace Oxygen.Editor.Scenes.Interaction;
 
 /// <summary>
 /// Owns the editor-only interaction state of a project's scenes: which nodes are hidden in the
-/// editing viewports ("Show in Editor") and which rows are locked against editing.
+/// editing viewports ("Show in Editor"), which rows are locked against editing, which rows are open, and what was selected.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -66,6 +67,7 @@ public sealed partial class SceneNodeInteraction(
     private SceneId activeSceneId;
     private HashSet<NodeReference> hiddenNodes = [];
     private HashSet<NodeReference> lockedNodes = [];
+    private HashSet<NodeReference> openNodes = [];
     private Dictionary<SceneId, SceneInteraction> scenes = [];
     private long activationGeneration;
 
@@ -74,6 +76,9 @@ public sealed partial class SceneNodeInteraction(
 
     /// <summary>Gets the category filters applied to Scene Explorer rows.</summary>
     public SceneCategories Categories { get; private set; } = SceneCategories.All;
+
+    /// <summary>Gets what the author left selected in the active scene.</summary>
+    public SceneSelectionContext Selection { get; private set; } = SceneSelectionContext.Empty;
 
     /// <summary>Gets the scene whose state this service currently presents.</summary>
     public SceneId ActiveSceneId => this.activeSceneId;
@@ -142,6 +147,8 @@ public sealed partial class SceneNodeInteraction(
         this.activeSceneId = sceneId;
         this.hiddenNodes = [];
         this.lockedNodes = [];
+        this.openNodes = [];
+        this.Selection = SceneSelectionContext.Empty;
         this.Categories = SceneCategories.All;
         var generation = ++this.activationGeneration;
         this.RaiseStateChanged();
@@ -156,6 +163,8 @@ public sealed partial class SceneNodeInteraction(
         this.activeSceneId = SceneId.Empty;
         this.hiddenNodes = [];
         this.lockedNodes = [];
+        this.openNodes = [];
+        this.Selection = SceneSelectionContext.Empty;
         this.Categories = SceneCategories.All;
         this.RaiseStateChanged();
     }
@@ -221,6 +230,36 @@ public sealed partial class SceneNodeInteraction(
     /// <inheritdoc/>
     public IReadOnlyCollection<NodeReference> LockedNodes() => [.. this.lockedNodes];
 
+    /// <summary>Gets a snapshot of the nodes of the active scene whose rows the author left open.</summary>
+    /// <returns>The open nodes in no particular order.</returns>
+    public IReadOnlyCollection<NodeReference> OpenNodes() => [.. this.openNodes];
+
+    /// <summary>Keeps whether the row of <paramref name="node"/> is open.</summary>
+    /// <param name="node">The node: a node of the scene, or a node an instance brought in.</param>
+    /// <param name="isOpen">Whether its row shows what is below it.</param>
+    /// <remarks><see cref="StateChanged"/> is not raised: the row that tells this is the only one that shows it.</remarks>
+    public void SetOpen(NodeReference node, bool isOpen)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        if (isOpen ? this.openNodes.Add(node) : this.openNodes.Remove(node))
+        {
+            this.ScheduleSave();
+        }
+    }
+
+    /// <summary>Keeps what is selected in the active scene.</summary>
+    /// <param name="selection">The selection.</param>
+    /// <remarks><see cref="StateChanged"/> is not raised: the selection service has told everybody.</remarks>
+    public void KeepSelection(SceneSelectionContext selection)
+    {
+        ArgumentNullException.ThrowIfNull(selection);
+        if (!selection.SelectsTheSameAs(this.Selection))
+        {
+            this.Selection = selection;
+            this.ScheduleSave();
+        }
+    }
+
     /// <summary>Hides or shows <paramref name="node"/> in the editing viewports.</summary>
     /// <param name="node">The node: a node of the scene, or a node an instance brought in.</param>
     /// <param name="isHidden">The requested state.</param>
@@ -250,7 +289,7 @@ public sealed partial class SceneNodeInteraction(
     {
         ArgumentNullException.ThrowIfNull(map);
         var hidden = Retarget(this.hiddenNodes, map);
-        if (hidden.Count + Retarget(this.lockedNodes, map).Count != 0)
+        if (hidden.Count + Retarget(this.lockedNodes, map).Count + Retarget(this.openNodes, map).Count != 0)
         {
             this.RaiseStateChanged();
             this.ScheduleSave();
@@ -260,7 +299,7 @@ public sealed partial class SceneNodeInteraction(
     }
 
     /// <summary>
-    /// Drops the hidden and locked entries of an instance's nodes that its source no longer holds, as after a swap, a
+    /// Drops the hidden, locked and open entries of an instance's nodes that its source no longer holds, as after a swap, a
     /// reimport or the removal of a kept change. Called whenever the instance's structure is read.
     /// </summary>
     /// <param name="instanceRoot">The instance root of the active scene.</param>
@@ -269,7 +308,7 @@ public sealed partial class SceneNodeInteraction(
     {
         ArgumentNullException.ThrowIfNull(sourceHolds);
         bool Unresolved(NodeReference node) => node.Node == instanceRoot && !node.IsOwned && !sourceHolds(node.Path);
-        if (this.lockedNodes.RemoveWhere(Unresolved) + this.hiddenNodes.RemoveWhere(Unresolved) == 0)
+        if (this.lockedNodes.RemoveWhere(Unresolved) + this.hiddenNodes.RemoveWhere(Unresolved) + this.openNodes.RemoveWhere(Unresolved) == 0)
         {
             return;
         }
@@ -345,7 +384,7 @@ public sealed partial class SceneNodeInteraction(
         }
 
         this.scenes[this.activeSceneId] = new SceneInteraction(
-            [.. this.hiddenNodes], [.. this.lockedNodes], this.Categories);
+            [.. this.hiddenNodes], [.. this.lockedNodes], this.Categories, [.. this.openNodes], this.Selection);
         this.Kept.Keep(new ProjectInteraction(session.Context.ProjectId, new Dictionary<SceneId, SceneInteraction>(this.scenes)));
     }
 
@@ -358,6 +397,8 @@ public sealed partial class SceneNodeInteraction(
         {
             this.hiddenNodes = [.. scene.HiddenNodeIds];
             this.lockedNodes = [.. scene.LockedNodeIds];
+            this.openNodes = [.. scene.OpenNodeIds ?? []];
+            this.Selection = scene.Selection ?? SceneSelectionContext.Empty;
             this.Categories = scene.Categories;
             this.RaiseStateChanged();
         }
@@ -415,8 +456,12 @@ public sealed partial class SceneNodeInteraction(
     /// before instanced nodes could be locked reads unchanged.
     /// </param>
     /// <param name="Categories">The Scene Explorer category filter.</param>
+    /// <param name="OpenNodeIds">Nodes whose rows are open, by reference; none in a record stored before they were kept.</param>
+    /// <param name="Selection">What is selected; nothing in a record stored before it was kept.</param>
     internal sealed record SceneInteraction(
         IReadOnlyList<NodeReference> HiddenNodeIds,
         IReadOnlyList<NodeReference> LockedNodeIds,
-        SceneCategories Categories);
+        SceneCategories Categories,
+        IReadOnlyList<NodeReference>? OpenNodeIds = null,
+        SceneSelectionContext? Selection = null);
 }

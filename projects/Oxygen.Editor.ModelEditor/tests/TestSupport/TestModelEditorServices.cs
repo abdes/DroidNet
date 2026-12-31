@@ -14,6 +14,7 @@ using Oxygen.Editor.ContentPipeline.Import;
 using Oxygen.Editor.ContentPipeline.Inspection;
 using Oxygen.Editor.ContentPipeline.Publication;
 using Oxygen.Editor.ContentPipeline.Testing;
+using Oxygen.Editor.Controls;
 using Oxygen.Editor.Data.Kept;
 using Oxygen.Editor.Data.Services;
 using Oxygen.Editor.Documents;
@@ -90,6 +91,7 @@ internal sealed class TestModelEditorServices : IDisposable
             this.Imports,
             this.Problems,
             new ModelEditorLayout(states),
+            new OpenSections(states),
             this.Analyzer.Object,
             this.Surfaces.Object,
             this.MaterialTextures.Object,

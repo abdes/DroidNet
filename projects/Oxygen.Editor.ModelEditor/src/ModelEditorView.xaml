@@ -5,6 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:dnc="using:DroidNet.Controls"
+    xmlns:editorcontrols="using:Oxygen.Editor.Controls"
     xmlns:local="using:Oxygen.Editor.ModelEditor"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:settings="using:Oxygen.Editor.ModelEditor.Settings"
@@ -157,6 +158,7 @@
             <Grid
                 x:Name="SettingsPane"
                 Grid.Column="2"
+                editorcontrols:PropertiesExpander.KeptIn="{x:Bind ViewModel.OpenSections, Mode=OneWay}"
                 Background="{ThemeResource LayerFillColorDefaultBrush}"
                 SizeChanged="OnSettingsPaneSizeChanged"
                 Visibility="{x:Bind local:ModelEditorView.CollapsedWhen(ViewModel.Layout.IsPanelCollapsed), Mode=OneWay}">

@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using Oxygen.Editor.Assets;
 using Oxygen.Editor.ContentPipeline;
 using Oxygen.Editor.ContentPipeline.Cooking;
+using Oxygen.Editor.Controls;
 using Oxygen.Editor.Materials.Documents;
 using Oxygen.Editor.Projects;
 using Oxygen.Editor.Shell.Contributions;
@@ -27,6 +28,7 @@ namespace Oxygen.Editor.MaterialEditor;
 /// is reached once an editor is created.
 /// </param>
 /// <param name="unsavedInputs">Finds the unsaved documents a cook reads.</param>
+/// <param name="openSections">Which of the editor's sections the user left open.</param>
 /// <param name="loggerFactory">The logger factory, if any.</param>
 public sealed class MaterialEditorProvider(
     MaterialDocumentKind kind,
@@ -38,6 +40,7 @@ public sealed class MaterialEditorProvider(
     IDocumentInputCommitter inputCommitter,
     Lazy<IDocumentService> documents,
     IUnsavedCookInputs unsavedInputs,
+    OpenSections openSections,
     ILoggerFactory? loggerFactory = null) : IDocumentEditorProvider
 {
     /// <summary>The name of the layout that a workspace has while a material is active.</summary>
@@ -46,7 +49,7 @@ public sealed class MaterialEditorProvider(
     /// <inheritdoc />
     public DocumentEditorDescriptor Editor { get; } = new(
         kind,
-        tab => new MaterialEditorViewModel(tab, edits, assets, hosting.DispatcherScheduler, cook, session, loggerFactory, inputCommitter, documents.Value, unsavedInputs))
+        tab => new MaterialEditorViewModel(tab, edits, assets, hosting.DispatcherScheduler, cook, session, loggerFactory, inputCommitter, documents.Value, unsavedInputs, openSections))
     {
         Layout = LayoutName,
     };

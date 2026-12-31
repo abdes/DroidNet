@@ -18,7 +18,8 @@
         Description="{x:Bind ViewModel.Description, Mode=OneWay}"
         Header="{x:Bind ViewModel.Header, Mode=OneWay}"
         HeaderIcon="{ui:FontIcon Glyph='&#xE714;'}"
-        IsExpanded="{x:Bind ViewModel.IsExpanded, Mode=TwoWay}">
+        IsExpanded="{x:Bind ViewModel.IsExpanded, Mode=TwoWay}"
+        SectionName="Properties.OrthographicCamera">
         <editorcontrols:PropertiesExpander.Items>
             <editorcontrols:PropertyCard
                 IsEnabled="{x:Bind ViewModel.StartingCamera.IsAvailable, Mode=OneWay}"

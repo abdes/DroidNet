@@ -210,7 +210,9 @@ Scene graph and layout edits persist through the scene document:
 
 - scene graph mutations persist through `Scene` serialization.
 - folder/layout mutations persist through `Scene.ExplorerLayout`.
-- selection is not persisted.
+- hidden and locked nodes, the category filter, the open nodes and the selection
+  are kept for the author, not in the scene
+  ([settings](../application/editor-settings.md#51-workspace-visibility-storage-and-lifetime)).
 
 The dedicated scene-asset rename persists immediately through its Projects
 owner, not through a save of the live scene graph. Scene writes are serialized

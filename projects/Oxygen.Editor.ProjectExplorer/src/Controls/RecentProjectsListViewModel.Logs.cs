@@ -24,24 +24,6 @@ internal partial class RecentProjectsListViewModel
 
     [LoggerMessage(
         SkipEnabledCheck = true,
-        Level = LogLevel.Error,
-        Message = "Failed to save column widths: {ErrorMessage}")]
-    private static partial void LogFailedToSave(ILogger logger, string errorMessage);
-
-    private void LogFailedToSave(string errorMessage)
-        => LogFailedToSave(this.logger, errorMessage);
-
-    [LoggerMessage(
-        SkipEnabledCheck = true,
-        Level = LogLevel.Error,
-        Message = "Failed to load column widths: {ErrorMessage}")]
-    private static partial void LogFailedToLoad(ILogger logger, string errorMessage);
-
-    private void LogFailedToLoad(string errorMessage)
-        => LogFailedToLoad(this.logger, errorMessage);
-
-    [LoggerMessage(
-        SkipEnabledCheck = true,
         Level = LogLevel.Debug,
         Message = "Activating project: {ProjectName}")]
     private static partial void LogActivatingProject(ILogger logger, string projectName);
@@ -53,20 +35,10 @@ internal partial class RecentProjectsListViewModel
     [LoggerMessage(
         SkipEnabledCheck = true,
         Level = LogLevel.Debug,
-        Message = "Toggling sort by name: comparer={Comparer}, direction={Direction}, itemCount={ItemCount}")]
-    private static partial void LogTogglingSortByName(ILogger logger, string comparer, string direction, int itemCount);
+        Message = "Ordering {ItemCount} projects by {Order}, descending={IsDescending}")]
+    private static partial void LogOrder(ILogger logger, RecentProjectsOrder order, bool isDescending, int itemCount);
 
     [Conditional("DEBUG")]
-    private void LogTogglingSortByName(string comparer, string direction, int itemCount)
-        => LogTogglingSortByName(this.logger, comparer, direction, itemCount);
-
-    [LoggerMessage(
-        SkipEnabledCheck = true,
-        Level = LogLevel.Debug,
-        Message = "Toggling sort by last used: comparer={Comparer}, direction={Direction}, itemCount={ItemCount}")]
-    private static partial void LogTogglingSortByLastUsedOn(ILogger logger, string comparer, string direction, int itemCount);
-
-    [Conditional("DEBUG")]
-    private void LogTogglingSortByLastUsedOn(string comparer, string direction, int itemCount)
-        => LogTogglingSortByLastUsedOn(this.logger, comparer, direction, itemCount);
+    private void LogOrder(RecentProjectsOrder order, bool isDescending, int itemCount)
+        => LogOrder(this.logger, order, isDescending, itemCount);
 }

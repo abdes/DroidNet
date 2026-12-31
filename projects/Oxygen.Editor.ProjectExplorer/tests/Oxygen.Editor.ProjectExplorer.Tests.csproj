@@ -9,6 +9,7 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <ProjectReference Include="$(ProjectsRoot)/Oxygen.Editor.Data/testing/Oxygen.Editor.Data.Testing.csproj" />
         <ProjectReference Include="..\src\Oxygen.Editor.ProjectExplorer.csproj" />
         <ProjectReference Include="$(ProjectsRoot)\Oxygen.Editor.World\src\Oxygen.Editor.World.csproj" />
     </ItemGroup>

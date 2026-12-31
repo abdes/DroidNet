@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Oxygen.Editor.Data.Models;
 
 /// <summary>
-/// Represents the usage data of a project, including its location, name, last used date, last opened scene, and content explorer state.
+/// Represents the usage data of a project, with its location, its name, how often it was opened and when it was last used.
 /// </summary>
 [Table(TableName)]
 [Index(nameof(Location), nameof(Name), IsUnique = true)]
@@ -53,11 +53,4 @@ public class ProjectUsage
     /// </summary>
     [Required]
     public DateTime LastUsedOn { get; set; } = DateTime.Now;
-
-    /// <summary>
-    /// Gets or sets the state of the content explorer for the project.
-    /// </summary>
-    [Required]
-    [StringLength(2048)]
-    public string ContentExplorerState { get; set; } = string.Empty;
 }

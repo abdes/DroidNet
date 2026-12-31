@@ -354,14 +354,16 @@ Persistent state, all of it in the editor's database:
 | The position of the Start window and of each kind of tool window                       | The user                                                                                |
 | Content Explorer: the folder, and the folders that are open in its tree                | The project                                                                             |
 | Content Explorer: view, order, tile size, details pane and widths                      | The user                                                                                |
-| Scene Explorer: hidden and locked nodes, categories, open nodes                        | The scene, in its project                                                               |
+| Scene Explorer: hidden and locked nodes, categories, open nodes, the selection         | The scene, in its project                                                               |
 | Viewports and their cameras                                                            | The scene, in its project                                                               |
 | Which sections are open in Properties, in the Material Editor and in the Model Editor  | The user, for each section                                                              |
 | Output, Cooking, Problems and the engine variables: what they show, and their widths   | The user                                                                                |
 | Tools, Play and preview settings, the lines of the command palette                     | As their designs say                                                                    |
 
-Searches, selections, scroll positions, the clipboard and undo end with the
-session. A search that somebody forgot would hide things at the next start.
+The selection in the Scene Explorer is kept because it is exactly what the
+author was working on. Every other selection, searches, scroll positions, the
+clipboard and undo end with the session. A search that somebody forgot would
+hide things at the next start.
 
 A project opens the documents that were open. When none was, or the editor opens
 it for the first time, it opens the project's default scene.

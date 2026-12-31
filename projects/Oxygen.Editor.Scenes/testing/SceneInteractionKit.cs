@@ -5,6 +5,7 @@
 using Oxygen.Editor.ContentPipeline.Inspection;
 using Oxygen.Editor.ContentPipeline.Testing;
 using Oxygen.Editor.Data.Kept;
+using Oxygen.Editor.Data.Testing;
 using Oxygen.Editor.Projects;
 using Oxygen.Editor.Scenes.Interaction;
 using Oxygen.Managed.Core.Diagnostics;

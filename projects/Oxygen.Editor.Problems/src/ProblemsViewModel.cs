@@ -9,6 +9,8 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DroidNet.Routing;
 using Oxygen.Editor.Controls.Feedback;
+using Oxygen.Editor.Data.Kept;
+using Oxygen.Editor.Data.Settings;
 using Oxygen.Editor.Problems.Rows;
 using Oxygen.Editor.Projects;
 using Oxygen.Editor.Scripting;
@@ -24,7 +26,8 @@ namespace Oxygen.Editor.Problems;
 /// Problems update as files are saved, without taking focus; the tab title carries the error and warning counts. A
 /// family's problem clears when its file is fixed or deleted; a runtime problem clears when the next session starts.
 /// Each source raises its changes on the UI thread, where the panel subscribes. What a row says and does is the row's
-/// (<see cref="ProblemRow"/>); the panel decides which rows show.
+/// (<see cref="ProblemRow"/>); the panel decides which rows show. Whether errors and warnings are listed is the user's, in
+/// every project; the filter of one file ends with the session.
 /// </remarks>
 [RetainedViewModel]
 public sealed partial class ProblemsViewModel : ObservableObject, IDisposable
@@ -32,22 +35,29 @@ public sealed partial class ProblemsViewModel : ObservableObject, IDisposable
     /// <summary>The panel name without counts.</summary>
     public const string BaseTitle = "Problems";
 
+    /// <summary>The application-wide identity of the filters in the editor database.</summary>
+    internal static readonly SettingKey<Filters> Key = new("Problems", "Filters");
+
     private readonly IReadOnlyList<IAssetProblemSource> sources;
     private readonly ProblemRows rows;
     private readonly IProjectSession session;
     private readonly IScripts? scripts;
+    private readonly KeptState<Filters> kept;
+    private bool isShowingKept;
 
     /// <summary>Initializes a new instance of the <see cref="ProblemsViewModel"/> class.</summary>
     /// <param name="sources">The session's problem sources: the family facts, and the running scene's problems.</param>
     /// <param name="rows">The rows of the problems.</param>
     /// <param name="outcome">What the rows' last action did.</param>
     /// <param name="session">The project session the panel lives in.</param>
-    public ProblemsViewModel(IAssetProblemSources sources, ProblemRows rows, ProblemOutcome outcome, IProjectSession session)
+    /// <param name="states">Keeps the filters from one start to the next.</param>
+    public ProblemsViewModel(IAssetProblemSources sources, ProblemRows rows, ProblemOutcome outcome, IProjectSession session, KeptStates states)
     {
         ArgumentNullException.ThrowIfNull(sources);
         ArgumentNullException.ThrowIfNull(rows);
         ArgumentNullException.ThrowIfNull(outcome);
         ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(states);
         this.sources = sources.Sources;
         this.rows = rows;
         this.Outcome = outcome;
@@ -59,6 +69,8 @@ public sealed partial class ProblemsViewModel : ObservableObject, IDisposable
         }
 
         this.Refresh();
+        this.kept = states.ForUser(Key);
+        this.Loading = this.LoadAsync();
     }
 
     /// <summary>Gets the rows the filters let through.</summary>
@@ -128,6 +140,9 @@ public sealed partial class ProblemsViewModel : ObservableObject, IDisposable
 
     /// <summary>Gets what the file filter says, such as "Only Car.glb".</summary>
     public string FilterText => this.FileFilter is { } file ? $"Only {Path.GetFileName(file)}" : string.Empty;
+
+    /// <summary>Gets the load of the kept filters. It never fails.</summary>
+    internal Task Loading { get; }
 
     /// <summary>Formats the tab title.</summary>
     /// <param name="errors">The number of errors.</param>
@@ -225,9 +240,29 @@ public sealed partial class ProblemsViewModel : ObservableObject, IDisposable
         this.ShowRows();
     }
 
-    partial void OnShowsErrorsChanged(bool value) => this.ShowRows();
+    partial void OnShowsErrorsChanged(bool value) => this.OnFiltersChanged();
 
-    partial void OnShowsWarningsChanged(bool value) => this.ShowRows();
+    partial void OnShowsWarningsChanged(bool value) => this.OnFiltersChanged();
+
+    private void OnFiltersChanged()
+    {
+        this.ShowRows();
+        if (!this.isShowingKept)
+        {
+            this.kept.Keep(new Filters(this.ShowsErrors, this.ShowsWarnings));
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        if (await this.kept.LoadAsync().ConfigureAwait(true) is { } stored)
+        {
+            this.isShowingKept = true;
+            this.ShowsErrors = stored.Errors;
+            this.ShowsWarnings = stored.Warnings;
+            this.isShowingKept = false;
+        }
+    }
 
     private void OnProblemsChanged(object? sender, EventArgs args) => this.Refresh();
 
@@ -298,4 +333,9 @@ public sealed partial class ProblemsViewModel : ObservableObject, IDisposable
         this.OnPropertyChanged(nameof(this.IsEmpty));
         this.OnPropertyChanged(nameof(this.EmptyText));
     }
+
+    /// <summary>The stored filters.</summary>
+    /// <param name="Errors">Whether errors are listed.</param>
+    /// <param name="Warnings">Whether warnings are listed.</param>
+    internal sealed record Filters(bool Errors, bool Warnings);
 }

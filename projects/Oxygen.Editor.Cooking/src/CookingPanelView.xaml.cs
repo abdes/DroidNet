@@ -18,7 +18,6 @@ public sealed partial class CookingPanelView : UserControl
 {
     private const double WideIssuesWidth = 600;
 
-    private double expandedRunWidth = 220;
     private bool isNarrow;
 
     /// <summary>Initializes a new instance of the <see cref="CookingPanelView"/> class.</summary>
@@ -57,13 +56,8 @@ public sealed partial class CookingPanelView : UserControl
         }
 
         this.isNarrow = narrow;
-        if (narrow)
-        {
-            this.expandedRunWidth = this.RunColumn.ActualWidth;
-        }
-
-        this.RunColumn.MinWidth = narrow ? 0 : 150;
-        this.RunColumn.Width = new GridLength(narrow ? 0 : this.expandedRunWidth);
+        this.RunColumn.MinWidth = narrow ? 0 : CookingPanelViewModel.MinRunListWidth;
+        this.RunColumn.Width = this.RunColumnWidth(this.ViewModel?.RunListWidth ?? CookingPanelViewModel.MinRunListWidth);
         this.RunList.Visibility = this.RunSplitter.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
         this.NarrowRunPicker.Visibility = narrow ? Visibility.Visible : Visibility.Collapsed;
         Grid.SetColumnSpan(this.RunSidebar, narrow ? 3 : 1);
@@ -72,6 +66,18 @@ public sealed partial class CookingPanelView : UserControl
         Grid.SetRowSpan(this.RunDetails, narrow ? 1 : 2);
         Grid.SetRow(this.EmptyMessage, narrow ? 1 : 0);
         Grid.SetRowSpan(this.EmptyMessage, narrow ? 1 : 2);
+    }
+
+    // The list is beside the details only in a wide panel; a narrow one has a picker in its place.
+    private GridLength RunColumnWidth(double width) => new(this.isNarrow ? 0 : width);
+
+    // The splitter sizes the column of the list; the width that the user leaves is kept.
+    private void OnRunSidebarSizeChanged(object sender, SizeChangedEventArgs args)
+    {
+        if (!this.isNarrow && this.RunColumn.ActualWidth > 0)
+        {
+            this.ViewModel?.RunListWidth = this.RunColumn.ActualWidth;
+        }
     }
 
     private void OnHeaderSizeChanged(object sender, SizeChangedEventArgs args)

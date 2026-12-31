@@ -8,6 +8,8 @@ using Microsoft.UI.Xaml;
 using Moq;
 using Oxygen.Editor.ContentPipeline;
 using Oxygen.Editor.ContentPipeline.Cooking;
+using Oxygen.Editor.Data.Kept;
+using Oxygen.Editor.Data.Testing;
 using Oxygen.Editor.Projects.Testing;
 using Oxygen.Editor.Shell.Windows;
 using Testably.Abstractions.Testing;
@@ -85,6 +87,6 @@ internal sealed class CookingPresenterTests : DroidNet.Tests.VisualUserInterface
         _ = runs.SetupGet(service => service.Runs).Returns([]);
         var dispatcher = DispatcherQueue.GetForCurrentThread();
         var hosting = new HostingContext { Application = Application.Current, Dispatcher = dispatcher, DispatcherScheduler = new System.Reactive.Concurrency.DispatcherQueueScheduler(dispatcher) };
-        return (new CookingPanelViewModel(runs.Object, Mock.Of<IContentPipelineService>(), session, Mock.Of<ICookRecovery>(), hosting), snapshot);
+        return (new CookingPanelViewModel(runs.Object, Mock.Of<IContentPipelineService>(), session, Mock.Of<ICookRecovery>(), hosting, new KeptStates(new InMemoryEditorSettings())), snapshot);
     }
 }

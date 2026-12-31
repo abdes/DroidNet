@@ -7,6 +7,8 @@ using Moq;
 using Oxygen.Editor.Assets;
 using Oxygen.Editor.ContentPipeline;
 using Oxygen.Editor.ContentPipeline.Relocation;
+using Oxygen.Editor.Data.Kept;
+using Oxygen.Editor.Data.Testing;
 using Oxygen.Editor.Models;
 using Oxygen.Editor.Problems.Rows;
 using Oxygen.Editor.Projects.Testing;
@@ -23,6 +25,11 @@ internal sealed class ProblemsPanel : IDisposable
 {
     private readonly List<IAssetProblemSource> sources = [];
     private ProblemsViewModel? model;
+
+    /// <summary>Gets the settings that the panel keeps its filters in; another panel over the same ones is the next start.</summary>
+    public InMemoryEditorSettings Settings { get; init; } = new();
+
+    public KeptStates States => field ??= new(this.Settings);
 
     public TestProject Project { get; } = TestProject.Create(new MockFileSystem());
 
@@ -99,6 +106,6 @@ internal sealed class ProblemsPanel : IDisposable
             new(this.Session, this.Pipeline.Object, this.Prompt.Object, this.AssetReveal.Object),
             outcome,
             this.Desktop.Object);
-        return new(new AssetProblemSources(this.sources), new(factory), outcome, this.Session);
+        return new(new AssetProblemSources(this.sources), new(factory), outcome, this.Session, this.States);
     }
 }

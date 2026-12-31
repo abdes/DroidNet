@@ -63,11 +63,6 @@ namespace Oxygen.Editor.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
-                    b.Property<string>("ContentExplorerState")
-                        .IsRequired()
-                        .HasMaxLength(2048)
-                        .HasColumnType("TEXT");
-
                     b.Property<DateTime>("LastUsedOn")
                         .HasColumnType("TEXT");
 

@@ -22,12 +22,11 @@ using Oxygen.Editor.Assets;
 using Oxygen.Editor.ContentExplorer.Panes.Assets;
 using Oxygen.Editor.ContentExplorer.Panes.Assets.Layouts;
 using Oxygen.Editor.ContentExplorer.Panes.ContentFolders;
-using Oxygen.Editor.Data.Services;
+using Oxygen.Editor.Data.Kept;
 using Oxygen.Editor.Projects;
 using Oxygen.Editor.Projects.Mounts;
 using Oxygen.Editor.Routing;
 using Oxygen.Managed.Core;
-using Oxygen.Managed.Core.Diagnostics;
 
 namespace Oxygen.Editor.ContentExplorer;
 
@@ -49,13 +48,9 @@ public sealed partial class ContentExplorerViewModel(
     IAssetFeed assetFeed,
     ContentExplorerAssetReveal assetReveal,
     ContentExplorerScriptCreation scriptCreation,
-    IProjectUsageService projectUsage,
-    IOperationResultPublisher operationResults,
-    IStatusReducer statusReducer,
+    KeptStates states,
     ILoggerFactory? loggerFactory = null) : AbstractOutletContainer, IRoutingAware
 {
-    private const string DefaultLocalUrl = "/(left:folders//right:assets/tiles)";
-
     private static readonly Routes RoutesConfig = new(
     [
         new Route
@@ -104,6 +99,7 @@ public sealed partial class ContentExplorerViewModel(
     private AssetsViewModel? assets;
     private ScopeHandle? scope;
     private string currentAssetsViewPath = "assets/tiles"; // tracks whether we show list or tiles
+    private KeptFolders? keptFolders;
     private int currentHistoryIndex = -1;
     private DispatcherQueue? dispatcher;
 
@@ -126,7 +122,7 @@ public sealed partial class ContentExplorerViewModel(
     /// <summary>Gets the session search and filters shared with every asset layout.</summary>
     public AssetBrowserQuery Query { get; } = new();
 
-    /// <summary>Gets the session result order, view, tile size and details-pane state.</summary>
+    /// <summary>Gets the result order, view, tile size, details-pane state and pane widths, which are the user's.</summary>
     public AssetBrowserPresentation Presentation { get; } = new();
 
     /// <summary>Gets the details pane for the selected assets; available once the browser is initialized.</summary>
@@ -225,8 +221,8 @@ public sealed partial class ContentExplorerViewModel(
             this.Details = panel.Resolve<AssetDetailsViewModel>();
             this.assets = panel.Resolve<AssetsViewModel>();
 
-            var initialUrl = await this.GetInitialContentExplorerUrlAsync().ConfigureAwait(true);
-            await this.localRouter.NavigateAsync(initialUrl).ConfigureAwait(true);
+            this.keptFolders = panel.Resolve<KeptFolders>();
+            await this.localRouter.NavigateAsync(await this.GetInitialUrlAsync(this.keptFolders).ConfigureAwait(true)).ConfigureAwait(true);
 
             this.isInitialized = true;
 
@@ -249,7 +245,7 @@ public sealed partial class ContentExplorerViewModel(
         }
 
         var target = this.Breadcrumbs[index];
-        await this.localRouter.NavigateAsync(this.BuildUrl(target.Folder)).ConfigureAwait(true);
+        await this.localRouter.NavigateAsync(this.BuildUrl(target.Folder is { } folder ? [folder] : [])).ConfigureAwait(true);
     }
 
     /// <summary>Describes whether a location holds authored content or read-only derived and mounted content.</summary>
@@ -315,67 +311,6 @@ public sealed partial class ContentExplorerViewModel(
     private static AssetPath? GetPrimarySelectedFolder(ContentExplorerState? state)
         => state?.SelectedFolders.Order().FirstOrDefault();
 
-    private static bool TryNormalizeContentExplorerUrl(string persisted, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out string? url)
-    {
-        url = null;
-        var trimmed = persisted.Trim();
-        var assetsViewPath = AssetsViewPaths.FirstOrDefault(path => trimmed.Contains(path, StringComparison.Ordinal));
-
-        if (assetsViewPath is null)
-        {
-            return false;
-        }
-
-        var query = ExtractSelectedQuery(trimmed);
-        if (query is null && trimmed.Contains('?', StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        url = "/(left:folders//right:" + assetsViewPath + ")" + (query ?? string.Empty);
-        return true;
-        static string? ExtractSelectedQuery(string contentExplorerState)
-        {
-            var queryIndex = contentExplorerState.IndexOf('?', StringComparison.Ordinal);
-            if (queryIndex < 0 || queryIndex == contentExplorerState.Length - 1)
-            {
-                return null;
-            }
-
-            var pairs = contentExplorerState[(queryIndex + 1)..].Split('&', StringSplitOptions.RemoveEmptyEntries);
-            if (pairs.Length == 0)
-            {
-                return null;
-            }
-
-            var selected = new List<AssetPath>();
-            foreach (var pair in pairs)
-            {
-                var parts = pair.Split('=', 2);
-                if (parts.Length != 2 || !string.Equals(parts[0], RouteStateMapping.SelectedQueryKey, StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
-                try
-                {
-                    if (AssetPath.TryParse(Uri.UnescapeDataString(parts[1]), out var folder))
-                    {
-                        selected.Add(folder);
-                    }
-                }
-                catch (UriFormatException)
-                {
-                    return null;
-                }
-            }
-
-            return selected.Count == 0
-                ? null
-                : RouteStateMapping.BuildSelectedQuery(selected);
-        }
-    }
-
     private static AssetBrowserView GetView(string assetsViewPath) => assetsViewPath switch
     {
         "assets/list" => AssetBrowserView.List,
@@ -383,7 +318,14 @@ public sealed partial class ContentExplorerViewModel(
         _ => AssetBrowserView.Tiles,
     };
 
-    // A new project's scenes are in Content/Scenes, which the browser opens on when it has no saved state.
+    private static string GetViewPath(AssetBrowserView view) => view switch
+    {
+        AssetBrowserView.List => "assets/list",
+        AssetBrowserView.Details => "assets/details",
+        _ => "assets/tiles",
+    };
+
+    // A new project's scenes are in Content/Scenes, which the browser opens on when no folder is kept.
     private static bool HasScenesFolder(ProjectContext project)
         => project.Find(ScenesFolder) is { } folder && project.FileSystem.Directory.Exists(folder.File.FullPath);
 
@@ -412,119 +354,31 @@ public sealed partial class ContentExplorerViewModel(
             // Update breadcrumbs
             this.UpdateBreadcrumbs();
 
-            _ = this.PersistContentExplorerStateAsync(currentUrl);
+            this.KeepSelectedFolders();
         }
     }
 
-    private async Task PersistContentExplorerStateAsync(string currentUrl)
+    private void KeepSelectedFolders()
     {
-        var project = session.Context;
-
-        try
+        if (this.browserState is { } state)
         {
-            await projectUsage.UpdateContentExplorerStateAsync(project.Name, project.ProjectRoot.FullPath, currentUrl).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            this.LogContentExplorerStatePersistFailed(ex, project.Name);
+            this.keptFolders?.KeepSelected(state.SelectedFolders);
         }
     }
 
-    private async Task<string> GetInitialContentExplorerUrlAsync()
+    private async Task<string> GetInitialUrlAsync(KeptFolders folders)
     {
-        var project = session.Context;
-        var scenes = RouteStateMapping.BuildSelectedQuery(HasScenesFolder(project) ? [ScenesFolder] : []);
-        var defaultUrl = DefaultLocalUrl + scenes;
-
-        try
-        {
-            var usage = await projectUsage.GetProjectUsageAsync(project.Name, project.ProjectRoot.FullPath).ConfigureAwait(true);
-            if (string.IsNullOrWhiteSpace(usage?.ContentExplorerState))
-            {
-                return defaultUrl;
-            }
-
-            if (TryNormalizeContentExplorerUrl(usage.ContentExplorerState, out var restoredUrl))
-            {
-                return restoredUrl.Contains('?', StringComparison.Ordinal) ? restoredUrl
-                    : restoredUrl + scenes;
-            }
-
-            this.PublishPartialRestoreResult(
-                DiagnosticCodes.WorkspacePrefix + "CONTENT_EXPLORER_STATE_INVALID",
-                "The saved Content Explorer state could not be restored.",
-                usage.ContentExplorerState);
-            return defaultUrl;
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            this.PublishPartialRestoreResult(
-                DiagnosticCodes.WorkspacePrefix + "CONTENT_EXPLORER_STATE_LOAD_FAILED",
-                "The saved Content Explorer state could not be loaded.",
-                project.ProjectRoot.FullPath,
-                ex);
-            return defaultUrl;
-        }
+        await this.Presentation.KeepInAsync(states).ConfigureAwait(true);
+        await folders.EnsureLoadedAsync().ConfigureAwait(true);
+        this.currentAssetsViewPath = GetViewPath(this.Presentation.View);
+        return this.BuildUrl(folders.Selected ?? (HasScenesFolder(session.Context) ? [ScenesFolder] : []));
     }
 
-    private void PublishPartialRestoreResult(
-        string code,
-        string message,
-        string? affectedPath,
-        Exception? exception = null)
-    {
-        var operationId = Guid.NewGuid();
-        var project = session.Context;
-        var diagnostics = new List<DiagnosticRecord>
-        {
-            new()
-            {
-                OperationId = operationId,
-                Domain = FailureDomain.WorkspaceRestoration,
-                Severity = DiagnosticSeverity.Warning,
-                Code = code,
-                Message = message,
-                TechnicalMessage = exception?.Message,
-                ExceptionType = exception?.GetType().FullName,
-                AffectedPath = affectedPath,
-            },
-        };
+    private string BuildCurrentUrl() => this.BuildUrl(this.browserState?.SelectedFolders ?? (IEnumerable<AssetPath>)[]);
 
-        var result = new OperationResult
-        {
-            OperationId = operationId,
-            OperationKind = "Workspace.Restore",
-            Status = statusReducer.Reduce(primaryGoalCompleted: true, wasCancelled: false, diagnostics),
-            Severity = statusReducer.ComputeSeverity(diagnostics),
-            Title = "Workspace partially restored",
-            Message = "The workspace opened, but saved Content Explorer state was ignored.",
-            StartedAt = DateTimeOffset.Now,
-            CompletedAt = DateTimeOffset.Now,
-            AffectedScope = new AffectedScope
-            {
-                ProjectId = project.ProjectId,
-                ProjectName = project.Name,
-                ProjectPath = project.ProjectRoot.FullPath,
-            },
-            Diagnostics = diagnostics,
-            PrimaryAction = new PrimaryAction
-            {
-                ActionId = "open-details",
-                Label = "Details",
-                Kind = PrimaryActionKind.OpenDetails,
-            },
-        };
-
-        operationResults.Publish(result);
-    }
-
-    private string BuildCurrentUrl()
-        => "/(left:folders//right:" + this.currentAssetsViewPath + ")"
-            + RouteStateMapping.BuildSelectedQuery(this.browserState?.SelectedFolders ?? (IEnumerable<AssetPath>)[]);
-
-    // A URL that shows one folder, or the whole project when there is none.
-    private string BuildUrl(AssetPath? folder)
-        => "/(left:folders//right:" + this.currentAssetsViewPath + ")" + RouteStateMapping.BuildSelectedQuery(folder is null ? [] : [folder]);
+    // A URL that shows some folders, or the whole project when there are none.
+    private string BuildUrl(IEnumerable<AssetPath> folders)
+        => "/(left:folders//right:" + this.currentAssetsViewPath + ")" + RouteStateMapping.BuildSelectedQuery(folders);
 
     private void UpdateHistoryForStateChange(string url)
     {
@@ -579,7 +433,7 @@ public sealed partial class ContentExplorerViewModel(
 
         this.UpdateUpButtonState();
         this.UpdateBreadcrumbs();
-        _ = this.PersistContentExplorerStateAsync(this.BuildCurrentUrl());
+        this.KeepSelectedFolders();
     }
 
     private void AddToHistory(string url)
@@ -697,7 +551,7 @@ public sealed partial class ContentExplorerViewModel(
             return;
         }
 
-        var url = this.BuildUrl(current.Parent);
+        var url = this.BuildUrl(current.Parent is { } parent ? [parent] : []);
         this.LogNavigationUp(url, current);
         await this.localRouter.NavigateAsync(url).ConfigureAwait(true);
     }

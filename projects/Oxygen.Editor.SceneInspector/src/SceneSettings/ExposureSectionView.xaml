@@ -19,6 +19,7 @@
         Description="Exposure pipeline values from Oxygen's native PostProcessVolume."
         Header="Exposure"
         IsExpanded="True"
+        SectionName="Scene.Exposure"
         Tag="Post-processing">
         <editorcontrols:PropertiesExpander.HeaderIcon>
             <FontIcon Glyph="&#xE9CA;" />

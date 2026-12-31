@@ -7,6 +7,7 @@ using DryIoc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Logging;
+using Oxygen.Editor.Controls;
 using Oxygen.Editor.Data;
 using Oxygen.Editor.Data.Kept;
 using Oxygen.Editor.Data.Services;
@@ -16,8 +17,8 @@ using Serilog;
 namespace Oxygen.Editor;
 
 /// <summary>
-///     The editor's persistent state in the editor scope: its database, the editor settings stored in it and the usage
-///     of projects and templates.
+///     The editor's persistent state in the editor scope: its database, the editor settings stored in it, what the
+///     panels keep there and the usage of projects and templates.
 /// </summary>
 /// <remarks>
 ///     The database's contexts come from one pool, configured once. A context resolved here is short-lived: its owner
@@ -38,6 +39,7 @@ internal sealed class EditorDataModule : IScopeModule<IApplicationLayer>
 
         scope.Register<IEditorSettingsManager, EditorSettingsManager>(Reuse.Singleton);
         scope.Register<KeptStates>(Reuse.Singleton);
+        scope.Register<OpenSections>(Reuse.Singleton);
         scope.Register<IProjectUsageService, ProjectUsageService>(Reuse.Singleton);
         scope.Register<ITemplateUsageService, TemplateUsageService>(Reuse.Singleton);
         RegisterPersistentState(scope);

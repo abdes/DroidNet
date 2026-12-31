@@ -14,6 +14,7 @@
     </ItemGroup>
 
     <ItemGroup>
+        <ProjectReference Include="$(ProjectsRoot)/Oxygen.Editor.Data/testing/Oxygen.Editor.Data.Testing.csproj" />
         <ProjectReference Include="../../src/Oxygen.Editor.Console.csproj" />
         <ProjectReference Include="$(ProjectsRoot)/Oxygen.Editor.Runtime/testing/Oxygen.Editor.Runtime.Testing.csproj" />
     </ItemGroup>

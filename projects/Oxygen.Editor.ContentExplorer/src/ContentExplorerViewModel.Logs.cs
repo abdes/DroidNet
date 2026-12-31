@@ -132,13 +132,4 @@ public partial class ContentExplorerViewModel
 
     private void LogRefreshRequested()
         => LogRefreshRequested(this.logger);
-
-    [LoggerMessage(
-        SkipEnabledCheck = true,
-        Level = LogLevel.Warning,
-        Message = "Failed to persist content explorer state for project {ProjectName}.")]
-    private static partial void LogContentExplorerStatePersistFailed(ILogger logger, Exception ex, string projectName);
-
-    private void LogContentExplorerStatePersistFailed(Exception ex, string projectName)
-        => LogContentExplorerStatePersistFailed(this.logger, ex, projectName);
 }

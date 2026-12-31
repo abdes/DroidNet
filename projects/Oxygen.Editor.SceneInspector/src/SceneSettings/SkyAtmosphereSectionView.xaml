@@ -19,6 +19,7 @@
         Header="Sky Atmosphere"
         HeaderIcon="{ui:FontIcon Glyph='&#xE753;'}"
         IsExpanded="True"
+        SectionName="Scene.SkyAtmosphere"
         Tag="Environment">
         <editorcontrols:PropertiesExpander.Items>
             <editorcontrols:PropertyCard x:Name="SunDiskEnabledCard" PropertyName="Sun Disk">

@@ -13,6 +13,7 @@ namespace Oxygen.Editor.Controls;
 /// Represents a custom expander control for property editing in the Oxygen World Editor.
 /// </summary>
 [TemplatePart(Name = RootGridPartName, Type = typeof(Grid))]
+[TemplatePart(Name = ExpanderPartName, Type = typeof(Expander))]
 [TemplatePart(Name = ActionIconPresenterHolderPartName, Type = typeof(Viewbox))]
 [TemplatePart(Name = HeaderPresenterPartName, Type = typeof(ContentPresenter))]
 [TemplatePart(Name = DescriptionPresenterPartName, Type = typeof(ContentPresenter))]
@@ -33,6 +34,7 @@ public partial class PropertiesExpander : Control
 
     private const string ActionIconPresenterHolderPartName = "PartActionIconPresenterHolder";
     private const string RootGridPartName = "PartRootGrid";
+    private const string ExpanderPartName = "PartExpander";
     private const string HeaderPresenterPartName = "PartHeaderPresenter";
     private const string DescriptionPresenterPartName = "PartDescriptionPresenter";
     private const string HeaderIconPresenterHolderPartName = "PartHeaderIconPresenterHolder";
@@ -55,6 +57,7 @@ public partial class PropertiesExpander : Control
         this.DefaultStyleKey = typeof(PropertiesExpander);
 
         this.Items = [];
+        this.Loaded += this.OnLoaded;
         _ = this.RegisterPropertyChangedCallback(HorizontalContentAlignmentProperty, static (d, _) => ((PropertiesExpander)d).InvalidateMeasure());
     }
 
@@ -91,6 +94,7 @@ public partial class PropertiesExpander : Control
         base.OnApplyTemplate();
         this.IsEnabledChanged -= this.OnIsEnabledChanged;
 
+        this.FollowExpander();
         this.headerContentPresenter = this.GetTemplateChild(ContentPresenterPartName) as ContentPresenter;
         this.headerPanel = this.GetTemplateChild(HeaderPanelPartName) as FrameworkElement;
         this.headerIconHolder = this.GetTemplateChild(HeaderIconPresenterHolderPartName) as FrameworkElement;

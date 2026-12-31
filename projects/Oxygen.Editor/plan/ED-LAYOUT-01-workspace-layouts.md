@@ -5,8 +5,8 @@
   [the layouts of the workspace](../design/application/editor-shell.md#54-layout-and-routing)
   and
   [the kinds of windows](../design/application/editor-shell.md#52-window-kinds).
-- **Status:** Active on the branch `feature/editor-remembers`, cut from
-  `feature/material-emission`, which has the docking it needs. S6 is next.
+- **Status:** Built on the branch `feature/editor-remembers`, cut from
+  `feature/material-emission`, which has the docking it needs. It is not merged.
 - **Reviewed:** Not yet
 
 At the end, an author closes the editor in the evening and finds it in the
@@ -21,7 +21,8 @@ This is [ED-LAYOUT-01](../ROADMAP.md#ed-layout-01) and
 [Not included](#not-included) · [Slices](#slices) ·
 [S1](#s1-one-way-to-keep-state) · [S2](#s2-the-workspace-comes-back-as-it-was) ·
 [S3](#s3-the-layout-follows-the-document) · [S4](#s4-kinds-of-windows) ·
-[S5](#s5-the-documents-come-back) · [S6](#s6-panels-keep-what-is-in-them)
+[S5](#s5-the-documents-come-back) · [S6](#s6-panels-keep-what-is-in-them) ·
+[What was verified](#what-was-verified)
 
 ## What is forgotten today
 
@@ -32,7 +33,7 @@ This is [ED-LAYOUT-01](../ROADMAP.md#ed-layout-01) and
 | The position of the workspace window                                         | One for all projects, because it is kept by its URL | S4    |
 | The open documents, and those in windows of their own                        | The default scene opens alone                       | S5    |
 | Content Explorer: view, order, tile size, details pane, widths, open folders | Only the folder is kept                             | S6    |
-| Scene Explorer: open nodes                                                   | Only folders of a scene are kept, in the scene      | S6    |
+| Scene Explorer: open nodes, the selection                                    | Only folders of a scene are kept, in the scene      | S6    |
 | Open sections of Properties, the Material Editor and the Model Editor        | Always as they are made                             | S6    |
 | Cooking: the width of the list, Show all                                     | Lost                                                | S6    |
 | Problems: whether errors and warnings show                                   | Lost                                                | S6    |
@@ -46,7 +47,7 @@ writes and failures. S1 makes one of them all.
 
 ## Not included
 
-- What the design says ends with the session, such as searches and selections.
+- What the design says ends with the session, such as searches and undo.
 - Layouts that people name, share, export or choose from a list.
 - Panels in a document window: [ED-WINDOW-01](../ROADMAP.md#ed-window-01).
 - One Properties panel for every document:
@@ -69,15 +70,15 @@ One fact can change S3: how long a change of layout takes with two floating
 panels. S3 starts by measuring it. When the author would notice it, `Docker`
 keeps the windows of panels that float in both layouts, and that is part of S3.
 
-| Slice             | Result                                                         | Needs  | Size      | State       | Proof                                                                                                              |
-| ----------------- | -------------------------------------------------------------- | ------ | --------- | ----------- | ------------------------------------------------------------------------------------------------------------------ |
-| S1                | Everything that is kept today is kept in one way               | -      | 1 session | Done        | 2026-12-31: 2,359 tests passed; the maintainer saw all three come back                                             |
-| S2                | A project opens with its panels as they were, and can be reset | S1     | 1 session | Done        | 2026-12-31: 552 tests passed; the maintainer saw the panels come back                                              |
-| S3                | Scenes, materials and models each have their own layout        | S2     | 1 session | Done        | 2026-12-31: 1,353 tests passed, a change takes 141 ms instead of 483; the maintainer saw each kind keep its layout |
-| S4                | Each project has its window where it was                       | S1     | 1 session | Done        | 2026-12-31: 1,066 tests passed; the maintainer saw the windows come back, and torn-out ones close with the project |
-| S5                | A project opens with its documents, also in their windows      | S3, S4 | 1 session | Done        | 2026-12-31: 2,572 tests passed; the maintainer saw the documents come back, also in their own windows              |
-| S6                | The panels are inside as they were left                        | S1     | 1 session | Not started | -                                                                                                                  |
-| Full verification | Once, for the whole feature                                    | S6     | -         | Not started | -                                                                                                                  |
+| Slice             | Result                                                         | Needs  | Size      | State   | Proof                                                                                                              |
+| ----------------- | -------------------------------------------------------------- | ------ | --------- | ------- | ------------------------------------------------------------------------------------------------------------------ |
+| S1                | Everything that is kept today is kept in one way               | -      | 1 session | Done    | 2026-12-31: 2,359 tests passed; the maintainer saw all three come back                                             |
+| S2                | A project opens with its panels as they were, and can be reset | S1     | 1 session | Done    | 2026-12-31: 552 tests passed; the maintainer saw the panels come back                                              |
+| S3                | Scenes, materials and models each have their own layout        | S2     | 1 session | Done    | 2026-12-31: 1,353 tests passed, a change takes 141 ms instead of 483; the maintainer saw each kind keep its layout |
+| S4                | Each project has its window where it was                       | S1     | 1 session | Done    | 2026-12-31: 1,066 tests passed; the maintainer saw the windows come back, and torn-out ones close with the project |
+| S5                | A project opens with its documents, also in their windows      | S3, S4 | 1 session | Done    | 2026-12-31: 2,572 tests passed; the maintainer saw the documents come back, also in their own windows              |
+| S6                | The panels are inside as they were left                        | S1     | 1 session | Done    | 2026-12-31: 2,306 tests passed; the maintainer saw the panels and the selection come back                          |
+| Full verification | Once, for the whole feature                                    | S6     | -         | Reduced | 2026-12-31: see [what was verified](#what-was-verified)                                                            |
 
 ## S1: one way to keep state
 
@@ -308,17 +309,26 @@ each with one `KeptState`.
 
 **Changes:**
 
+- `Controls/DynamicTree`: a tree tells what somebody opened or closed, and not
+  what it opened on its own for a search or a selection.
 - `Oxygen.Editor.ContentExplorer`: `AssetBrowserPresentation` and the widths of
-  the panes for the user; the folder and the open folders for the project.
-- `Oxygen.Editor.Scenes`: `SceneNodeInteraction` also keeps the open nodes.
+  the panes for the user; the folder and the open folders for the project, in
+  `KeptFolders`.
+- `Oxygen.Editor.Scenes`: `SceneNodeInteraction` also keeps the open nodes and
+  the selection. A folder of the Scene Explorer keeps its state in the scene, as
+  before.
 - `Oxygen.Editor.Controls`: `PropertiesExpander` gets the name of its section,
-  and one service keeps which are open. The sections of Properties, the Material
-  Editor and the Model Editor have names.
+  and `OpenSections` keeps which the user opened and closed. The sections of
+  Properties, the Material Editor and the Model Editor have names.
 - `Oxygen.Editor.Cooking`, `Oxygen.Editor.Problems`, `Oxygen.Editor.Console` and
-  `Oxygen.Editor.ProjectExplorer`: what the table above says of them.
+  `Oxygen.Editor.ProjectExplorer`: what the table above says of them. The widths
+  of the list of recent projects are in the same record as its order.
+- `Oxygen.Editor.Data.Testing`: the settings in memory that these tests share.
 
 **Deletes:** `ContentExplorerState` in `ProjectsUsage` with its column and its
-method. The Content Explorer opens once at its first folder after this change.
+method, and the setting `HomeViewColumnWidths`. The Content Explorer opens once
+at its first folder after this change, and the recent projects with their first
+widths.
 
 **Tests**, all unit tests, one per panel: what is changed is there with a new
 view model, and a value that no longer exists, such as a deleted folder, is left
@@ -326,3 +336,17 @@ out. And the test of the migration of the database.
 
 **Done when** those tests pass, `ProjectsUsage` has no state of a panel, and the
 maintainer sees each row of the table above survive a restart.
+
+## What was verified
+
+The maintainer replaced the full verification by a smaller one, because a run of
+everything costs more than it would find.
+
+- The unit tests of the projects that each slice changed, and the UI tests of
+  `Aura` and of `Oxygen.Editor.Controls`.
+- Each slice in the editor, by the maintainer.
+- The C# analyzers on `Docking`, `Oxygen.Editor.Data` and the libraries they
+  use, which give no warnings.
+
+Not run at the end: the other UI and integration tests, and the analyzers on the
+other projects. They may hold tests that this feature broke.

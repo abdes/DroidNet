@@ -18,8 +18,6 @@ namespace Oxygen.Editor.ContentExplorer;
 [ViewModel(typeof(ContentExplorerViewModel))]
 public sealed partial class ContentExplorerView : UserControl
 {
-    private const double DefaultDetailsPaneWidth = 300;
-
     /// <summary>
     /// Initializes a new instance of the <see cref="ContentExplorerView"/> class.
     /// </summary>
@@ -40,10 +38,21 @@ public sealed partial class ContentExplorerView : UserControl
             });
     }
 
+    /// <summary>Gives the sources pane its width.</summary>
+    /// <param name="width">The width the user gave it.</param>
+    /// <returns>The width of its column.</returns>
+    internal static GridLength SourcesPaneWidth(double width) => new(width);
+
     /// <summary>Gives the details pane its width when shown and none when hidden.</summary>
+    /// <param name="width">The width the user gave it.</param>
     /// <param name="isOpen">Whether the details pane is shown.</param>
-    /// <returns>The details column width.</returns>
-    internal static GridLength DetailsPaneWidth(bool isOpen) => new(isOpen ? DefaultDetailsPaneWidth : 0);
+    /// <returns>The width of its column.</returns>
+    internal static GridLength DetailsPaneWidth(double width, bool isOpen) => new(isOpen ? width : 0);
+
+    /// <summary>Gives the details pane its smallest width when shown and none when hidden.</summary>
+    /// <param name="isOpen">Whether the details pane is shown.</param>
+    /// <returns>The smallest width of its column.</returns>
+    internal static double DetailsMinWidth(bool isOpen) => isOpen ? AssetBrowserPresentation.MinDetailsWidth : 0;
 
     private void OnViewModelChanged(object? sender, ViewModelChangedEventArgs<ContentExplorerViewModel> args)
     {
@@ -57,6 +66,18 @@ public sealed partial class ContentExplorerView : UserControl
         if (string.Equals(args.PropertyName, nameof(AssetBrowserPresentation.View), StringComparison.Ordinal))
         {
             this.SyncViewButtons();
+        }
+    }
+
+    // The splitters size the columns of the panes; the widths that the user leaves are kept.
+    private void OnSourcesSizeChanged(object sender, SizeChangedEventArgs args)
+        => this.ViewModel?.Presentation.SourcesWidth = this.SourcesColumn.ActualWidth;
+
+    private void OnDetailsSizeChanged(object sender, SizeChangedEventArgs args)
+    {
+        if (this.ViewModel is { Presentation.IsDetailsPaneOpen: true } model && this.DetailsColumn.ActualWidth > 0)
+        {
+            model.Presentation.DetailsWidth = this.DetailsColumn.ActualWidth;
         }
     }
 

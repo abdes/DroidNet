@@ -32,6 +32,7 @@ public sealed class ContentExplorerPanelModule : IScopeModule<IPanelLayer>
         scope.Register<Authoring.AuthoredAssetCreation>(Reuse.Singleton);
         scope.Register<Packing.IBuildPakWorkflow, Packing.BuildPakWorkflow>(Reuse.Singleton);
 
+        scope.Register<KeptFolders>(Reuse.Singleton);
         scope.Register<ContentFoldersPane>(Reuse.Singleton);
         scope.RegisterMapping<IContentFoldersPane, ContentFoldersPane>();
         scope.Register<ContentFoldersViewModel>(Reuse.Transient, setup: Setup.With(preventDisposal: true));

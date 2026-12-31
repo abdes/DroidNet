@@ -18,6 +18,7 @@
         Header="Fog"
         HeaderIcon="{ui:FontIcon Glyph='&#xE9CA;'}"
         IsExpanded="True"
+        SectionName="Scene.Fog"
         Tag="Environment">
         <editorcontrols:PropertiesExpander.Items>
             <editorcontrols:PropertyCard x:Name="EnabledCard" PropertyName="Enabled">

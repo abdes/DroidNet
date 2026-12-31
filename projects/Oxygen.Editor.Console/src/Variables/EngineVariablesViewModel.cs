@@ -6,6 +6,8 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Oxygen.Editor.Data.Kept;
+using Oxygen.Editor.Data.Settings;
 using Oxygen.Editor.LivePreview.Consoles;
 using Oxygen.Editor.Runtime.RemoteControl;
 
@@ -15,10 +17,17 @@ namespace Oxygen.Editor.Console.Variables;
 /// The variables of the engine that is the target, in a section for each domain: those that match a search, all of them or
 /// only the changed ones.
 /// </summary>
-/// <remarks>What it shows is known already: it asks the engine nothing. It is used on the UI thread.</remarks>
+/// <remarks>
+/// What it shows is known already: it asks the engine nothing. Which sections are open, and whether only the changed variables
+/// show, is the user's, in every project; a search ends with the window. It is used on the UI thread.
+/// </remarks>
 internal sealed partial class EngineVariablesViewModel : ObservableObject, IDisposable
 {
+    /// <summary>The application-wide identity of what the window shows in the editor database.</summary>
+    internal static readonly SettingKey<Preferences> Key = new("Console", "EngineVariables");
+
     private readonly Func<Task> startEngine;
+    private readonly KeptState<Preferences> kept;
     private readonly Dictionary<string, EngineVariableCard> cards = [with(StringComparer.Ordinal)];
 
     // The domains whose sections the author has open while nothing is searched.
@@ -26,19 +35,24 @@ internal sealed partial class EngineVariablesViewModel : ObservableObject, IDisp
     private EngineConsole shown;
     private bool wasFiltering;
     private bool isArranging;
+    private bool isShowingKept;
 
     /// <summary>Initializes a new instance of the <see cref="EngineVariablesViewModel"/> class.</summary>
     /// <param name="consoles">The consoles of the session's engines.</param>
     /// <param name="startEngine">Starts the engine that draws the viewports, when it has stopped.</param>
-    public EngineVariablesViewModel(EngineConsoles consoles, Func<Task> startEngine)
+    /// <param name="states">Keeps how the user left the window from one start to the next.</param>
+    public EngineVariablesViewModel(EngineConsoles consoles, Func<Task> startEngine, KeptStates states)
     {
         ArgumentNullException.ThrowIfNull(consoles);
+        ArgumentNullException.ThrowIfNull(states);
         this.Consoles = consoles;
         this.startEngine = startEngine;
         this.shown = consoles.Current;
         consoles.KnowledgeChanged += this.OnKnowledgeChanged;
         consoles.PropertyChanged += this.OnConsolesPropertyChanged;
         this.Refresh();
+        this.kept = states.ForUser(Key, new KeptStateOptions<Preferences> { IsUsable = static stored => stored.OpenDomains is not null });
+        this.Loading = this.LoadAsync();
     }
 
     /// <summary>Gets the consoles of the session's engines, and which one is the target.</summary>
@@ -89,6 +103,9 @@ internal sealed partial class EngineVariablesViewModel : ObservableObject, IDisp
         }
     }
 
+    /// <summary>Gets the load of the kept state. It never fails.</summary>
+    internal Task Loading { get; }
+
     private bool IsFiltering => this.OnlyChanged || !string.IsNullOrWhiteSpace(this.Search);
 
     /// <summary>Shows only what is changed in the engine that draws the viewports.</summary>
@@ -108,7 +125,11 @@ internal sealed partial class EngineVariablesViewModel : ObservableObject, IDisp
 
     partial void OnSearchChanged(string value) => this.Refresh();
 
-    partial void OnOnlyChangedChanged(bool value) => this.Refresh();
+    partial void OnOnlyChangedChanged(bool value)
+    {
+        this.Refresh();
+        this.Keep();
+    }
 
     [RelayCommand(CanExecute = nameof(HasChanges))]
     private Task ResetAllAsync()
@@ -123,6 +144,37 @@ internal sealed partial class EngineVariablesViewModel : ObservableObject, IDisp
 
     [RelayCommand]
     private Task StartEngineAsync() => this.startEngine();
+
+    private void Keep()
+    {
+        if (!this.isShowingKept)
+        {
+            this.kept.Keep(new Preferences(this.OnlyChanged, [.. this.open]));
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        if (await this.kept.LoadAsync().ConfigureAwait(true) is not { } stored)
+        {
+            return;
+        }
+
+        this.open.Clear();
+        this.open.UnionWith(stored.OpenDomains);
+        this.isShowingKept = true;
+        this.OnlyChanged = stored.OnlyChanged;
+        this.isShowingKept = false;
+
+        // The sections that show already were made before it was known which are open.
+        this.isArranging = true;
+        foreach (var section in this.Sections)
+        {
+            section.IsExpanded = this.IsFiltering || this.open.Contains(section.Domain.Id);
+        }
+
+        this.isArranging = false;
+    }
 
     private void OnKnowledgeChanged(object? sender, EventArgs args) => this.Refresh();
 
@@ -222,6 +274,7 @@ internal sealed partial class EngineVariablesViewModel : ObservableObject, IDisp
         }
 
         _ = section.IsExpanded ? this.open.Add(section.Domain.Id) : this.open.Remove(section.Domain.Id);
+        this.Keep();
     }
 
     private EngineVariablesNotice? NoticeFor(string search)
@@ -240,4 +293,9 @@ internal sealed partial class EngineVariablesViewModel : ObservableObject, IDisp
                 ? new("Every variable has its default.", string.Empty, "Show all", this.ShowAllCommand)
                 : new("No variable matches.", string.Empty, "Clear the filters", this.ShowAllCommand);
     }
+
+    /// <summary>The stored state of the window.</summary>
+    /// <param name="OnlyChanged">Whether only the changed variables show.</param>
+    /// <param name="OpenDomains">The domains whose sections are open while nothing is searched.</param>
+    internal sealed record Preferences(bool OnlyChanged, IReadOnlyList<string> OpenDomains);
 }

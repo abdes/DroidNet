@@ -252,6 +252,7 @@
         Header="{x:Bind ViewModel.Header, Mode=OneWay}"
         HeaderIcon="{ui:FontIcon Glyph='&#xE943;'}"
         IsExpanded="{x:Bind ViewModel.IsExpanded, Mode=TwoWay}"
+        SectionName="Properties.Scripting"
         Tag="Scripting;Scripts;Script slots;Parameters;Execution order">
         <editorcontrols:PropertiesExpander.Items>
             <TextBlock

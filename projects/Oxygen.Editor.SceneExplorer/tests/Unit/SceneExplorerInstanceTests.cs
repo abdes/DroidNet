@@ -55,6 +55,61 @@ public sealed partial class SceneExplorerInstanceTests
         _ = door.Reference.Should().Be(harness.Door);
     }
 
+    /// <summary>What the author opened is open when the scene opens again, also inside an instance; what a selection revealed is not.</summary>
+    [TestMethod]
+    public async Task OpenedRows_AreOpenWhenTheSceneOpensAgain()
+    {
+        using var harness = await InstanceHarness.CreateAsync().ConfigureAwait(false);
+        using (var first = await harness.OpenAsync().ConfigureAwait(false))
+        {
+            _ = await harness.RevealAsync(first, harness.Door).ConfigureAwait(false);
+            _ = harness.Interaction.OpenNodes().Should().BeEmpty("the selection opened the rows, not the author");
+            harness.SelectionService.Publish(harness.Document, SceneSelectionContext.Empty, "Viewport");
+        }
+
+        using (var second = await harness.OpenAsync().ConfigureAwait(false))
+        {
+            await second.ExpandItemAsync(second.RowsOf([NodeReference.To(harness.Root)]).Single()).ConfigureAwait(false);
+            await second.ExpandItemAsync(second.RowsOf([harness.Body]).Single()).ConfigureAwait(false);
+        }
+
+        using var third = await harness.OpenAsync().ConfigureAwait(false);
+
+        _ = third.ShownItems.OfType<NodeRowAdapter>().Select(static row => row.Reference).Should().Equal(NodeReference.To(harness.Root), harness.Body, harness.Door);
+    }
+
+    /// <summary>A scene that opens again, as after a restart, has the node selected that was; a node that is gone is left out.</summary>
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task Selection_IsThereWhenTheSceneOpensAgain(bool isGone)
+    {
+        using var harness = await InstanceHarness.CreateAsync().ConfigureAwait(false);
+        using (var first = await harness.OpenAsync().ConfigureAwait(false))
+        {
+            _ = await harness.RevealAsync(first, harness.Door).ConfigureAwait(false);
+            if (isGone)
+            {
+                harness.SelectionService.Publish(harness.Document, SceneSelectionContext.ForNodes([NodeReference.To(NodeId.New())]), "Viewport");
+            }
+        }
+
+        // The next start knows no selection of this document.
+        harness.SelectionService.Clear(harness.Document);
+        using var next = await harness.OpenAsync().ConfigureAwait(false);
+
+        if (isGone)
+        {
+            _ = next.SelectedItemsCount.Should().Be(0);
+            _ = harness.SelectionService.GetContext(harness.Document).Kind.Should().Be(SceneSelectionKind.Empty);
+        }
+        else
+        {
+            _ = next.SelectedItem.Should().BeOfType<InstancedNodeAdapter>().Which.Reference.Should().Be(harness.Door);
+            _ = harness.SelectionService.GetContext(harness.Document).PrimaryNode.Should().Be(harness.Door);
+        }
+    }
+
     [TestMethod]
     public async Task ClickingAnInstancedRow_SelectsItsNodeByReference()
     {

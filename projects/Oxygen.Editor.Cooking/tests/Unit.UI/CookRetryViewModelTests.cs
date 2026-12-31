@@ -11,6 +11,8 @@ using Oxygen.Editor.ContentPipeline;
 using Oxygen.Editor.ContentPipeline.Cooking;
 using Oxygen.Editor.ContentPipeline.Import;
 using Oxygen.Editor.ContentPipeline.Packing;
+using Oxygen.Editor.Data.Kept;
+using Oxygen.Editor.Data.Testing;
 using Oxygen.Editor.Projects.Testing;
 using Oxygen.Managed.Core;
 using Oxygen.Managed.Core.Diagnostics;
@@ -51,7 +53,7 @@ internal sealed class CookRetryViewModelTests : DroidNet.Tests.VisualUserInterfa
         _ = pipeline.Setup(value => value.ReimportSourceAsync(source, project, It.IsAny<CancellationToken>())).ReturnsAsync(result);
         var dispatcher = DispatcherQueue.GetForCurrentThread();
         var hosting = new HostingContext { Application = Application.Current, Dispatcher = dispatcher, DispatcherScheduler = new System.Reactive.Concurrency.DispatcherQueueScheduler(dispatcher) };
-        using var model = new CookingPanelViewModel(runs.Object, pipeline.Object, session, Mock.Of<ICookRecovery>(), hosting);
+        using var model = new CookingPanelViewModel(runs.Object, pipeline.Object, session, Mock.Of<ICookRecovery>(), hosting, new KeptStates(new InMemoryEditorSettings()));
         _ = model.SelectedRun!.Kind.Should().Be("Source");
         await model.RetryCommand.ExecuteAsync(parameter: null).ConfigureAwait(true);
         _ = model.ActionError.Should().BeEmpty();

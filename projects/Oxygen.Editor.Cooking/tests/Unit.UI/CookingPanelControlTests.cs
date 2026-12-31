@@ -19,6 +19,8 @@ using Microsoft.UI.Xaml.Media;
 using Moq;
 using Oxygen.Editor.ContentPipeline;
 using Oxygen.Editor.ContentPipeline.Cooking;
+using Oxygen.Editor.Data.Kept;
+using Oxygen.Editor.Data.Testing;
 using Oxygen.Editor.Projects.Testing;
 using Oxygen.Managed.Core;
 using Oxygen.Managed.Core.Diagnostics;
@@ -586,6 +588,6 @@ public sealed partial class CookingPanelControlTests : VisualUserInterfaceTests
         _ = runs.SetupGet(service => service.Runs).Returns([run]);
         var dispatcher = DispatcherQueue.GetForCurrentThread();
         var hosting = new HostingContext { Application = Application.Current, Dispatcher = dispatcher, DispatcherScheduler = new System.Reactive.Concurrency.DispatcherQueueScheduler(dispatcher) };
-        return new(runs.Object, Mock.Of<IContentPipelineService>(), session, actions ?? Mock.Of<ICookRecovery>(), hosting);
+        return new(runs.Object, Mock.Of<IContentPipelineService>(), session, actions ?? Mock.Of<ICookRecovery>(), hosting, new KeptStates(new InMemoryEditorSettings()));
     }
 }

@@ -15,14 +15,17 @@ documents cite.
 
 WorldEditor owns the typed `WorldEditor/SceneInteraction` setting through
 `SceneNodeInteraction` and `KeptState`. Use `SettingContext.Project` with the
-canonical project root. The versioned payload contains the project ID and a map
-of scene IDs to explicit hidden-node IDs and locked-node IDs. Identity is the
-stable authored node ID, not its name or row; an instanced node, which has no
-node ID of the scene, is identified by its instance root's ID and its node path
-([scene instances](../scenes/scene-instances.md) section 6.2). One coordinated
-service serializes writes and suppresses stale project/scene restoration. The
-data store is user-local; no interaction state is written to scene documents,
-authoring mounts, cooked output or validation requests.
+canonical project root. The payload contains the project ID and a map of scene
+IDs to explicit hidden-node IDs, locked-node IDs, the Explorer's category
+filter, the nodes whose rows the author left open, and the selection. A row that
+a search or a selection opened is not the author's choice and is not kept. A
+scene opens with the selection it had, without the nodes that are gone. Identity
+is the stable authored node ID, not its name or row; an instanced node, which
+has no node ID of the scene, is identified by its instance root's ID and its
+node path ([scene instances](../scenes/scene-instances.md) section 6.2). One
+coordinated service serializes writes and suppresses stale project/scene
+restoration. The data store is user-local; no interaction state is written to
+scene documents, authoring mounts, cooked output or validation requests.
 
 Lock is editor editability state, independent of Hide and authored visibility;
 it is not undoable. Viewport picking has no category filter; the Explorer's

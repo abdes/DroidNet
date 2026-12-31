@@ -45,14 +45,13 @@ with multi-level caching for performance.
 ✅ **Recent Projects Management** — Track and display recently used projects
 with usage statistics ✅ **Template History** — Remember frequently used project
 templates ✅ **Flexible Settings System** — Store arbitrary module configuration
-as JSON with type-safe base classes ✅ **Session Restoration** — Save and
-restore last opened scene and content explorer state per project ✅
-**Multi-Level Caching** — In-memory caching for high-performance reads ✅
-**Change Notifications** — Subscribe to setting changes for reactive UI updates
-✅ **EF Core Migrations** — Schema versioning and evolution support ✅
-**Design-Time Factory** — Simplified migration workflow with in-memory database
-support ✅ **Testable Design** — Uses `Testably.Abstractions.IFileSystem` for
-filesystem operations
+as JSON with type-safe base classes ✅ **Kept State** — `KeptState` brings a
+panel, a window or a project back as the user left it ✅ **Multi-Level Caching**
+— In-memory caching for high-performance reads ✅ **Change Notifications** —
+Subscribe to setting changes for reactive UI updates ✅ **EF Core Migrations** —
+Schema versioning and evolution support ✅ **Design-Time Factory** — Simplified
+migration workflow with in-memory database support ✅ **Testable Design** — Uses
+`Testably.Abstractions.IFileSystem` for filesystem operations
 
 ## Technology Stack
 
@@ -275,12 +274,6 @@ foreach (var project in recent)
     Console.WriteLine($"{project.Name} - Opened {project.TimesOpened} times");
 }
 
-// Update content explorer state
-await projectUsageService.UpdateContentExplorerStateAsync(
-    "MyProject",
-    @"C:\Dev\MyProject",
-    JsonSerializer.Serialize(new { path = "/Assets", filter = "textures" }));
-
 // Rename or move project
 await projectUsageService.UpdateProjectNameAndLocationAsync(
     "OldName",
@@ -486,7 +479,6 @@ Task<bool> HasRecentlyUsedProjectsAsync();
 Task<IList<ProjectUsage>> GetMostRecentlyUsedProjectsAsync(uint sizeLimit = 10);
 Task<ProjectUsage?> GetProjectUsageAsync(string name, string location);
 Task UpdateProjectUsageAsync(string name, string location);
-Task UpdateContentExplorerStateAsync(string name, string location, string contentExplorerState);
 Task UpdateProjectNameAndLocationAsync(string oldName, string oldLocation, string newName, string? newLocation = null);
 Task DeleteProjectUsageAsync(string name, string location);
 ```
