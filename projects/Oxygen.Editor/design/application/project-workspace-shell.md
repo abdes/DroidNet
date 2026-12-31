@@ -56,9 +56,8 @@ scene documents, or content pipeline execution.
   (`ISessionWindows.OpenWindow`), applies the initial dock route, starts the
   preview, which starts the engine and mounts the project's content, and opens
   the project's initial scene.
-- `WindowPlacementService` restores the placement of the Start and workspace
-  windows, keyed by the URL of the window's navigation, and saves it when the
-  window closes.
+- `WindowPlacementService` opens the workspace window where that of the same
+  project was closed, and the Start window where the user left it.
 - Project Explorer view models still return `bool` to their views after
   presenting the operation result.
 - Workspace restoration is the initial dock route, the window's placement and

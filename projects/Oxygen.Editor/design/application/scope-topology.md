@@ -44,9 +44,7 @@ Shell's ([Shell README](../../../Oxygen.Editor.Shell/README.md),
 ## 4. Current Baseline
 
 The editor is composed this way. `Oxygen.Editor.Composition` is the composition
-root; its tests check the topology (section 14). Not built yet: window kinds
-(the three windows are keyed `Window` registrations, `wnd-pe`, `wnd-we` and
-`wnd-doc`; [#89](https://github.com/abdes/DroidNet/issues/89)), placement beyond
+root; its tests check the topology (section 14). Not built yet: placement beyond
 the part's own window ([#90](https://github.com/abdes/DroidNet/issues/90)), and
 panels across windows with their panel scopes
 ([#88](https://github.com/abdes/DroidNet/issues/88)). The Scene Explorer falls
@@ -349,10 +347,10 @@ Rules:
   and the close of the open session's documents happen before any session
   changes. Only one activation runs at a time.
 - The router reports a failed navigation as a `NavigationError` event, not as an
-  exception. `EditorWindows.NavigateAsync` watches the events of its own
-  navigation and returns whether it succeeded. Only the startup navigation to
-  the Project Explorer stops the application; a failed workspace navigation
-  closes the session it opened, never one another activation opened since.
+  exception. `EditorWindows.OpenAsync` watches the events of its own navigation
+  and returns whether it succeeded. Only the startup navigation to the Project
+  Explorer stops the application; a failed workspace navigation closes the
+  session it opened, never one another activation opened since.
 - The Start window stays open until the workspace window replaces it, so the
   editor never has zero windows during a replacement.
 - `IProjectSession.Lifetime` is cancelled when the session starts to close,

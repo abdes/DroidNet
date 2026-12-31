@@ -104,11 +104,7 @@ internal sealed partial class SessionWindowClose : IWindowCloseParticipant
     private async Task<bool> OpenStartWindowAsync(WindowId window)
     {
         this.LogReturningToStart(window);
-        var opened = await EditorWindows.NavigateAsync(
-                this.router,
-                EditorWindows.StartPage,
-                new FullNavigation { Target = new Target { Name = EditorWindows.StartTarget } })
-            .ConfigureAwait(true);
+        var opened = await EditorWindows.OpenAsync(this.router, EditorWindows.Start, EditorWindows.Start.CreateNavigation()).ConfigureAwait(true);
         if (!opened)
         {
             this.LogStartWindowFailed(window);
@@ -116,7 +112,7 @@ internal sealed partial class SessionWindowClose : IWindowCloseParticipant
             return false;
         }
 
-        var start = this.windows.OpenWindows.Where(static managed => managed.Category == EditorWindows.StartCategory).Select(static managed => managed.Id.Value).ToList();
+        var start = this.windows.OpenWindows.Where(static managed => managed.Category == EditorWindows.Start.Category).Select(static managed => managed.Id.Value).ToList();
         this.LogStartWindowOpened(window, string.Join(", ", start));
         return true;
     }

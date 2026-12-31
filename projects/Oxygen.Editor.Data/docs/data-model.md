@@ -233,10 +233,10 @@ LIMIT 1
 
 ### Migration History
 
-| Migration                         | Date       | Description                                                 |
-| --------------------------------- | ---------- | ----------------------------------------------------------- |
-| `20241124075532_InitialCreate`    | 2024-11-24 | Initial schema with ProjectsUsage and TemplatesUsageRecords |
-| `20241126135247_AddModuleSetting` | 2024-11-26 | Added Settings table for module configuration               |
+| Migration                             | Date       | Description                                                                         |
+| ------------------------------------- | ---------- | ----------------------------------------------------------------------------------- |
+| `20241124075532_InitialCreate`        | 2024-11-24 | Initial schema: ProjectsUsage, TemplatesUsageRecords, Settings and WindowPlacements |
+| `20261231120000_DropWindowPlacements` | 2026-12-31 | Dropped the positions of windows by their URL; they are settings now                |
 
 ### Migration Strategy
 

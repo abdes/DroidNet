@@ -59,13 +59,8 @@ desktop integration.
 
 Not built yet:
 
-- Window kinds are keyed `Window` registrations (`wnd-pe`, `wnd-we`, `wnd-doc`)
-  created through Aura's `IWindowFactory`; there are no `WindowKind`
-  descriptors, workspace presets, named layouts or layout store: the workspace's
-  first URL is fixed in `WorkspaceViewModel`, with the first place of each panel
-  in its route. There is no memory of what the user changes, and window
-  placement is keyed by the URL of the window's navigation
-  ([#89](https://github.com/abdes/DroidNet/issues/89)).
+- The open documents do not come back with a project, and the panels forget what
+  is in them ([#89](https://github.com/abdes/DroidNet/issues/89)).
 - `WindowPlacement` has only `Current`
   ([#90](https://github.com/abdes/DroidNet/issues/90)).
 - The activity service, the clipboard and drag service, context-menu
@@ -121,11 +116,14 @@ Not built yet:
 
 ### 5.2 Window kinds
 
-A window kind is a descriptor: its frame, its areas, its Aura window category,
-its decoration and its menu provider. The Shell creates every window through one
-factory from its kind, so a second window of a kind (two workspaces of a
-session, several document windows) needs no new registration, and the router
-opens windows for dynamic targets created by that factory.
+A window kind is a descriptor, `WindowKind`: the name of its target, the page a
+new window shows, its Aura window category, its style with its menu, and for
+whom its position is kept. All of them have one frame, Aura's `RoutedWindow`,
+whose page has the areas. The Shell's `WindowKindFactory` creates every window
+from its kind. It is what gives the router the window of a target
+(`IWindowSource`), and each navigation to a kind opens a new window. So a second
+window of a kind (two workspaces of a session, several document windows) needs
+no new registration.
 
 | Kind            | Scope                            | Areas                                                | Contributed by                                              |
 | --------------- | -------------------------------- | ---------------------------------------------------- | ----------------------------------------------------------- |
@@ -133,6 +131,11 @@ opens windows for dynamic targets created by that factory.
 | Workspace       | A window of the session          | Dock layout and a document area; a preset fills them | Shell (kind), composition root (the scene workspace preset) |
 | Document window | A window of the session          | One document area: torn-out tabs, a material window  | Shell                                                       |
 | Panel window    | A window of the workspace window | One floating dock (section 5.9)                      | Docking, through its host for Aura windows                  |
+
+The composition root has the kinds in `EditorWindows`. Its
+`WindowPlacementService` opens a window where the last one of its kind was
+closed: a workspace window where that of its project was, the Start window where
+the user left it. A document window opens where its tab was dropped.
 
 A window of a session carries the session in Aura's window metadata, and its
 kind is its Aura category ([scope-topology.md](scope-topology.md) decision 10).
@@ -237,9 +240,9 @@ layout.
 The layout store is on top of the editor's settings manager, as the other things
 the editor remembers: in its database, as JSON, for each project and window
 kind, under the name of the layout. Nothing of it goes into the project's files.
-A layout that cannot be read is reported, and the preset is used. Window
-placement (position, size, state) is keyed by window kind and instance, never by
-URL.
+A layout that cannot be read is reported, and the preset is used. The place of a
+window (position, size, state) is kept in the same way, under its kind, never
+under a URL.
 
 ### 5.5 Contributions
 
@@ -254,7 +257,7 @@ fails.
 | `CommandDescriptor`       | `Id` (such as `Edit.Undo`), `Label`, `Category` (default `General`), `KeyGestures`, icon                            | The feature's `IFeatureModule.Commands`, or the Shell |
 | `IDocumentEditorProvider` | A `DocumentEditorDescriptor`: the document kind, the editor factory, closable, pinned, pin lock, icon, one per area | The feature's session module                          |
 | `IDocumentViewModule`     | The views of a feature's document editors, in every window that shows its documents                                 | The feature, listed in the editor scope               |
-| `WindowKind`              | Frame, areas, Aura category, decoration, menu provider (section 5.2)                                                | The Shell, or the module that owns the window's page  |
+| `WindowKind`              | The name of its target, its page, Aura category, style with its menu, and whose position is kept (section 5.2)      | The composition root, in `EditorWindows`              |
 | `WorkspacePreset`         | The name of a layout, and the panels and positions it has at first (section 5.4)                                    | The composition root, in `FirstLayouts`               |
 | `ContextMenuContribution` | A context (`scene-node`, `asset`, `folder`), a group, an order and a command id                                     | The feature that runs the command                     |
 

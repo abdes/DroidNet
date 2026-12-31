@@ -33,14 +33,13 @@ internal sealed partial class DocumentWindowFactory(IRouter router, IWindowManag
     {
         ArgumentNullException.ThrowIfNull(document);
 
-        // The router creates a new window for each navigation to the document target.
-        var navigation = new FullNavigation { Target = new Target { Name = EditorWindows.DocumentTarget } };
+        var navigation = EditorWindows.Document.CreateNavigation();
         Window? opened = null;
         using (router.Events.OfType<ActivationComplete>()
             .Where(activation => ReferenceEquals(activation.Options, navigation))
             .Subscribe(activation => opened = activation.Context.NavigationTarget as Window))
         {
-            if (!await EditorWindows.NavigateAsync(router, EditorWindows.DocumentPage, navigation).ConfigureAwait(true) || opened is null)
+            if (!await EditorWindows.OpenAsync(router, EditorWindows.Document, navigation).ConfigureAwait(true) || opened is null)
             {
                 this.LogNotOpened(document.Title);
                 return null;

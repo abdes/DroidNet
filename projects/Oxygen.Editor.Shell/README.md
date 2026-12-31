@@ -167,6 +167,18 @@ palette.
 An entry with `Open` completes nothing: taking it lets the palette go and opens
 something in the palette's window.
 
+## Window kinds
+
+A `WindowKind` says what tells a kind of window from the others: the target that
+opens it, its page, its Aura category, its style with its menu, and for whom its
+position is kept. `WindowKindFactory` makes every window that the router opens
+from its kind. The composition root registers the kinds:
+
+```csharp
+var kind = new WindowKind("wnd-pe", new WindowCategory("wnd-pe"), "/pe/home") { Position = WindowPositionOwner.User };
+await router.NavigateAsync(kind.Page, kind.CreateNavigation());
+```
+
 ## Tool windows
 
 `IToolWindows` shows a tool beside a window of the session. The feature gives a

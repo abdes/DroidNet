@@ -272,7 +272,9 @@ public partial class DocumentTabs(DocumentCloseCoordinator coordinator, ILoggerF
     {
         if (!this.closingWindows.Add(windowId))
         {
-            return null;
+            // Another close of the window is not finished. When it has closed the documents, this one has nothing to ask: a
+            // project closes the documents of its windows first, and then the windows.
+            return documents.Count == 0 ? DocumentCloseTransaction.CreateEmpty() : null;
         }
 
         var retained = false;

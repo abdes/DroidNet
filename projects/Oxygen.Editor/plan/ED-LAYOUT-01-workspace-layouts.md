@@ -74,7 +74,7 @@ keeps the windows of panels that float in both layouts, and that is part of S3.
 | S1                | Everything that is kept today is kept in one way               | -      | 1 session | Done        | 2026-12-31: 2,359 tests passed; the maintainer saw all three come back                                             |
 | S2                | A project opens with its panels as they were, and can be reset | S1     | 1 session | Done        | 2026-12-31: 552 tests passed; the maintainer saw the panels come back                                              |
 | S3                | Scenes, materials and models each have their own layout        | S2     | 1 session | Done        | 2026-12-31: 1,353 tests passed, a change takes 141 ms instead of 483; the maintainer saw each kind keep its layout |
-| S4                | Each project has its window where it was                       | S1     | 1 session | Not started | -                                                                                                                  |
+| S4                | Each project has its window where it was                       | S1     | 1 session | Done        | 2026-12-31: 1,066 tests passed; the maintainer saw the windows come back, and torn-out ones close with the project |
 | S5                | A project opens with its documents, also in their windows      | S3, S4 | 1 session | Not started | -                                                                                                                  |
 | S6                | The panels are inside as they were left                        | S1     | 1 session | Not started | -                                                                                                                  |
 | Full verification | Once, for the whole feature                                    | S6     | -         | Not started | -                                                                                                                  |
@@ -235,14 +235,22 @@ Builds
 [the kinds of windows](../design/application/editor-shell.md#52-window-kinds)
 and the position of each window.
 
-**Changes in `Oxygen.Editor.Shell`, `Windows/`:** `WindowKind` (its frame, its
-Aura category, its style and its menu) and the factory that creates every window
-of the editor from its kind.
+**Change in `Routing.WinUI`:** the router asks an `IWindowSource` for the window
+of a target. The default one takes it from the container by its key, as before.
+
+**Change in `Aura`:** a new window's first place is noted before anybody is told
+of it, so that it can be put in its place before it shows.
+
+**Changes in `Oxygen.Editor.Shell`, `Windows/`:** `WindowKind` (its target, its
+page, its Aura category, its style with the menu, and whose position is kept)
+and `WindowKindFactory`, which is the router's window source and creates every
+window that it opens. All of them have the same frame, `RoutedWindow`.
 
 **Changes in `Oxygen.Editor.Composition`:** the kinds Start, Workspace and
 Document replace the constants of `EditorWindows`. `WindowPlacementService`
 keeps a position with `KeptState`: that of the workspace for its project, and
-that of the Start window for the user.
+that of the Start window for the user. It follows Aura's new windows, and no
+longer the router.
 
 **Deletes:** the three keyed `Window` registrations of `ApplicationModule`, and
 the table `WindowPlacements` with its positions by URL. Each window opens once
@@ -250,8 +258,9 @@ at its default position after this change.
 
 **Tests**, all unit tests: `WindowKindFactoryTests` (each kind has its category,
 style and menu, an unknown kind is refused), `WindowPlacementServiceTests` (two
-projects, the Start window), `TopologyTests` without the three registrations,
-and the test of the migration of the database.
+projects, the Start window), `TopologyTests` without the three registrations and
+with the router over the real window manager, and the test of the migration of
+the database.
 
 **Done when** those tests pass, no keyed `Window` registration is left, and the
 maintainer sees that two projects open their windows in different places, and

@@ -123,8 +123,7 @@ public partial class App
 
                         // The editor cannot start without its Project Explorer. A later navigation that fails is its
                         // caller's to report: a project's activation closes the session it opened.
-                        var startup = new FullNavigation() { Target = new Target { Name = EditorWindows.StartTarget } };
-                        if (!await EditorWindows.NavigateAsync(this.router, EditorWindows.StartPage, startup).ConfigureAwait(true))
+                        if (!await EditorWindows.OpenAsync(this.router, EditorWindows.Start, EditorWindows.Start.CreateNavigation()).ConfigureAwait(true))
                         {
                             this.LogStartupNavigationFailed();
                             this.lifetime.StopApplication();

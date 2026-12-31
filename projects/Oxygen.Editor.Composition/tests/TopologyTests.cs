@@ -20,7 +20,6 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.UI;
-using Microsoft.UI.Xaml;
 using Oxygen.Editor.Composition.UI.Tests.TestSupport;
 using Oxygen.Editor.ContentExplorer;
 using Oxygen.Editor.ContentPipeline;
@@ -69,7 +68,6 @@ public sealed class TopologyTests
     [
         nameof(DefaultViewLocator),
         nameof(Router),
-        "WindowContextProvider",
         nameof(DefaultWindowFactory),
         nameof(SettingsManager),
         nameof(UserInterfaceThread),
@@ -103,9 +101,6 @@ public sealed class TopologyTests
         (nameof(IAtomicFileStore), null),
         (nameof(IOperationResultStore), null),
         (nameof(IOperationResultPublisher), null),
-        (nameof(Window), new DroidNet.Routing.Target { Name = "wnd-we" }),
-        (nameof(Window), new DroidNet.Routing.Target { Name = "wnd-pe" }),
-        (nameof(Window), new DroidNet.Routing.Target { Name = "wnd-doc" }),
         (nameof(IEngineContentPak), null),
         (nameof(INativeCompatibilityService), EditorNativeCompatibilityService.CookingServiceKey),
         (nameof(ImportToolContentPipelineApi), null),
@@ -196,6 +191,22 @@ public sealed class TopologyTests
 
         // Assert
         _ = missing.Should().BeEmpty();
+    }
+
+    /// <summary>The application needs the router to start, and the router the windows it opens, which need the router again.</summary>
+    [TestMethod]
+    public async Task Validate_TheRouterWithTheRealWindowManager_CanBeCreated()
+    {
+        // Arrange: the other tests have a fake window manager, which needs nothing.
+        var scopes = await EditorScopes.CreateAsync().ConfigureAwait(false);
+        await using var scopesLifetime = scopes.ConfigureAwait(false);
+        scopes.Host.Register<IWindowManagerService, WindowManagerService>(Reuse.Singleton, ifAlreadyRegistered: IfAlreadyRegistered.Replace);
+
+        // Act: this creates no service.
+        var errors = scopes.Host.Validate(typeof(IRouter));
+
+        // Assert
+        _ = errors.Select(static error => error.Value.Message).Should().BeEmpty();
     }
 
     [TestMethod]

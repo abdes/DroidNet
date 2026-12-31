@@ -284,14 +284,7 @@ internal sealed partial class ProjectActivationCoordinator(
 
     // The workspace window replaces the Project Explorer's.
     private Task<bool> NavigateToWorkspaceAsync()
-        => EditorWindows.NavigateAsync(
-            router,
-            EditorWindows.WorkspacePage,
-            new FullNavigation
-            {
-                Target = new Target { Name = EditorWindows.WorkspaceTarget },
-                ReplaceTarget = true,
-            });
+        => EditorWindows.OpenAsync(router, EditorWindows.Workspace, EditorWindows.Workspace.CreateNavigation(replaces: true));
 
     // Closes the session this activation opened, never one another activation opened since.
     private async Task CloseIfCurrentAsync(IProjectSession? opened)
