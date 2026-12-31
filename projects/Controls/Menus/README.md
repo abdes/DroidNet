@@ -1349,10 +1349,10 @@ dependencies.
 - Focus management and restoration
 - Accessibility compliance
 
-Run tests:
+Run tests, in the prompt of [dn](../../../tooling/dn/README.md):
 
-```bash
-traverse Invoke-Tests --start projects/Controls/Menus/tests
+```text
+> test controls.menus.ui.tests --build
 ```
 
 ## 🎨 Customization

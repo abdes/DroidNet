@@ -387,8 +387,10 @@ tests in the concrete implementations (`Routing.Router.Tests`,
 
 ### Running Tests
 
-```powershell
-traverse Invoke-Tests --start projects/Routing
+In the prompt of [dn](../../../tooling/dn/README.md):
+
+```text
+> test routing.router.tests routing.winui.ui.tests --build
 ```
 
 For coverage, see [coverage](../../../tooling/doc/build.md#coverage).

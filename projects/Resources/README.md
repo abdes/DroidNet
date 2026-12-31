@@ -283,10 +283,10 @@ produce the helper during compilation; no changes are needed in code files.
 ## Testing
 
 Unit tests for the runtime library are located under `projects/Resources/tests`.
-Run them with:
+Run them with, in the prompt of [dn](../../tooling/dn/README.md):
 
-```pwsh
-traverse Invoke-Tests --start projects/Resources/tests
+```text
+> test resources.tests --build
 ```
 
 ---

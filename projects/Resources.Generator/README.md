@@ -222,21 +222,20 @@ diagnosed without corrupting the build process.
 This repo includes a minimal sample app under `samples/` that demonstrates using
 the generator.
 
-```pwsh
-# Build the sample
-./tooling/Build.ps1 -Solution projects/Resources.Generator/samples/app/src/Resources.Generator.Sample.csproj
-# Run the sample
-dotnet run --no-build --project projects/Resources.Generator/samples/app/src/Resources.Generator.Sample.csproj
+In the prompt of [dn](../../tooling/dn/README.md):
+
+```text
+> run resources.generator.sample --build
 ```
 
 ---
 
 ## Tests
 
-Unit tests are in `tests/`. Build them, then run:
+Unit tests are in `tests/`. Build and run them:
 
-```pwsh
-traverse Invoke-Tests --start projects/Resources.Generator/tests
+```text
+> test resources.generator.tests --build
 ```
 
 ---

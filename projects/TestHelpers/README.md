@@ -238,18 +238,19 @@ public void EventSubscription_RegistersAndUnregisters()
 
 ### Building TestHelpers
 
-Build just the TestHelpers project:
+Build just the TestHelpers project, in the prompt of
+[dn](../../tooling/dn/README.md):
 
-```powershell
-./tooling/Build.ps1 -Solution projects/TestHelpers/src/TestHelpers.csproj
+```text
+> build testhelpers
 ```
 
 ### Running Tests
 
 Execute the TestHelpers test suite:
 
-```powershell
-traverse Invoke-Tests --start projects/TestHelpers/tests
+```text
+> test testhelpers.tests --build
 ```
 
 For coverage, see [coverage](../../tooling/doc/build.md#coverage).

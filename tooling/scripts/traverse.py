@@ -19,21 +19,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 Examples:
   traverse Select-Path --start projects/Storage
-  traverse Invoke-Tests --start projects/Storage/tests --configuration Release
-  traverse Invoke-Tests --start projects/Oxygen.Editor.Scenes/tests --timeout 600
-  traverse Invoke-Tests --start projects/Aura/tests -- --filter Name~Example
   traverse New-Package --start projects/Oxygen.Editor `
     --PackageCertificateKeyFile C:/certs/test.pfx
-
-Invoke-Tests runs existing outputs; build first using Visual Studio or MSBuild.exe.
-All C# tests, including WinUI, use MSTest's executable runner; native C++ tests use
-VSTest. All declared frameworks are tested unless --framework/-f is supplied.
-Supported task options:
-  --configuration/-c NAME   Configuration of existing outputs (default: Debug).
-  --framework/-f TFM        Select one target framework.
-  --timeout SECONDS        Per-process timeout (default: 300).
-Pass runner-specific arguments after --, using the selected runner's syntax.
-Failures and timeouts produce a nonzero final exit code.
 
 New-Package creates MSIX packages of Release builds using Visual Studio MSBuild
 with references; it opts the build into packaging (DroidNetMsixPackaging=true).

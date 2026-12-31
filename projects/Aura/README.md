@@ -209,27 +209,24 @@ Add the NuGet package reference to your project:
 
 #### Using Command Line
 
-Generate the solution file first, then build:
+Build it with its tests, in the prompt of [dn](../../tooling/dn/README.md):
 
-```powershell
-# Generate the solution, then build it
-./tooling/GenerateSolution.ps1 -Scope projects/Aura -NoLaunch
-./tooling/Build.ps1 -Solution projects/Aura/Aura.sln
+```text
+> build aura --tests
 ```
 
 Or build only the library:
 
-```powershell
-./tooling/Build.ps1 -Solution projects/Aura/src/Aura.csproj
+```text
+> build aura
 ```
 
 ### Running the Sample Application
 
 The SingleWindow sample demonstrates Aura in action:
 
-```powershell
-./tooling/Build.ps1 -Solution projects/Aura/samples/SingleWindow/Aura.SingleWindow.App.csproj
-dotnet run --no-build --project projects/Aura/samples/SingleWindow/Aura.SingleWindow.App.csproj
+```text
+> run aura.singlewindow --build
 ```
 
 Or set `Aura.SingleWindow.App` as the startup project in Visual Studio and press
@@ -407,27 +404,16 @@ ensures the solution always reflects the current project structure.
 
 ### Building
 
-```powershell
-# Build the library
-./tooling/Build.ps1 -Solution projects/Aura/src/Aura.csproj
-
-# Build it with its tests and samples
-./tooling/GenerateSolution.ps1 -Scope projects/Aura -NoLaunch
-./tooling/Build.ps1 -Solution projects/Aura/Aura.sln
-
-# Build for release
-./tooling/Build.ps1 -Solution projects/Aura/src/Aura.csproj -Configuration Release
+```text
+> build aura
+> build aura --tests
+> build aura release
 ```
 
 ### Running
 
-```powershell
-# Build and run the sample application
-./tooling/Build.ps1 -Solution projects/Aura/samples/SingleWindow/Aura.SingleWindow.App.csproj
-dotnet run --no-build --project projects/Aura/samples/SingleWindow/Aura.SingleWindow.App.csproj
-
-# Or use Visual Studio
-# Set startup project and press F5
+```text
+> run aura.singlewindow --build
 ```
 
 ### Creating a New Shell

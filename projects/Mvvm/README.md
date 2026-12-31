@@ -154,14 +154,11 @@ Refer to the `tests/` folder for example usages and registration patterns.
 
 ## 7. Development Workflow and Conventions
 
-- Build and test with the repository workflows in
-  [tooling/doc/build.md](../../tooling/doc/build.md): generate the solution with
-  `open.cmd -NoLaunch`, build it with `tooling/Build.ps1`, then run the built
-  tests:
+- Build and test in the prompt of [dn](../../tooling/dn/README.md):
 
-```pwsh
-traverse Invoke-Tests --start projects/Mvvm/tests --configuration Debug
-```
+  ```text
+  > test mvvm.ui.tests --build
+  ```
 
 - Follow MVVM patterns: prefer `IViewFor<T>` on Views, keep ViewModel logic free
   of UI concerns, use converters and view locators for glue code.

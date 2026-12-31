@@ -20,22 +20,17 @@ From the repository root:
 ./projects/Oxygen.Editor/open.cmd -TestScope Integration
 ```
 
-Build the selected solution before running tests. For a focused command-line
-run:
+In the prompt of [dn](../../../tooling/dn/README.md):
 
-```powershell
-traverse Invoke-Tests --start projects/Oxygen.Editor/tests/Integration.UI -- --filter FullyQualifiedName~DocumentViewportLifetimeTests
+```text
+> test editor.integration.ui.tests --build --only DocumentViewportLifetimeTests
 ```
-
-`traverse` follows the supplied path: selecting the entire `tests` directory is
-an explicit request to include every program beneath it.
 
 ## Ownership
 
 A test belongs here only when it needs several modules and the engine together:
-the scene editor's viewports, the scene documents, the live preview, the
-content pipeline and the cook. A module's own behavior is tested by that
-module.
+the scene editor's viewports, the scene documents, the live preview, the content
+pipeline and the cook. A module's own behavior is tested by that module.
 
 Native tests check what reaches the engine. They edit through the scene's
 authoring, its history and its document, never through a panel's view model or

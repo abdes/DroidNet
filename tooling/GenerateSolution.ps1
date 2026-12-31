@@ -10,6 +10,8 @@
 .PARAMETER SolutionPath
     Output solution path. Defaults to Scope/ScopeName.sln, or AllProjects.sln
     at the repository root. For a project file, defaults beside that project.
+.PARAMETER VisualStudio
+    Folder of the Visual Studio to use. Defaults to the latest installed.
 .PARAMETER Launch
     Open the generated solution in Visual Studio. Off by default.
 .PARAMETER NoLaunch
@@ -45,6 +47,7 @@
 param(
     [string] $Scope,
     [string] $SolutionPath,
+    [string] $VisualStudio,
     [switch] $Launch,
     [switch] $NoLaunch,
     [switch] $UseDiagnostics,
@@ -98,9 +101,11 @@ try {
         $arguments += "-bl:$logs/slngen.binlog"
     }
     $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
-    $msbuild = @(& $vswhere -latest -prerelease -products '*' -requires Microsoft.Component.MSBuild -find 'MSBuild/**/Bin/amd64/MSBuild.exe') | Select-Object -First 1
-    if (!$msbuild) { throw 'Install Visual Studio MSBuild before generating solutions.' }
-    $installation = @(& $vswhere -latest -prerelease -products '*' -requires Microsoft.Component.MSBuild -property installationPath) | Select-Object -First 1
+    $installation = if ($VisualStudio) { $VisualStudio } else {
+        @(& $vswhere -latest -prerelease -products '*' -requires Microsoft.Component.MSBuild -property installationPath) | Select-Object -First 1
+    }
+    $msbuild = if ($installation) { Join-Path $installation 'MSBuild/Current/Bin/amd64/MSBuild.exe' }
+    if (!$msbuild -or !(Test-Path -LiteralPath $msbuild)) { throw 'Install Visual Studio MSBuild before generating solutions.' }
     $devenv = Join-Path $installation 'Common7/IDE/devenv.exe'
     if ($Launch -and !$NoLaunch) {
         if (!(Test-Path -LiteralPath $devenv)) { throw 'This installation provides Build Tools only; use -NoLaunch or install the Visual Studio IDE.' }

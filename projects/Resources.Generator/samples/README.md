@@ -8,9 +8,9 @@ generator. It shows how to:
   `ResourceExtensions`
 - Use the generated `L()` extension method from the generated namespace
 
-To build and run the sample:
+To build and run the sample, in the prompt of
+[dn](../../../tooling/dn/README.md):
 
-```pwsh
-./tooling/Build.ps1 -Solution projects/Resources.Generator/samples/app/src/Resources.Generator.Sample.csproj
-dotnet run --no-build --project projects/Resources.Generator/samples/app/src/Resources.Generator.Sample.csproj
+```text
+> run resources.generator.sample --build
 ```

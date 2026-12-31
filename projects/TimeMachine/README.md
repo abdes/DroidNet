@@ -436,16 +436,16 @@ public sealed class CustomAsyncChange : Change
 
 ## Testing
 
-Run tests:
+Run tests, in the prompt of [dn](../../tooling/dn/README.md):
 
-```bash
-traverse Invoke-Tests --start projects/TimeMachine/tests --configuration Release
+```text
+> test timemachine.tests release --build
 ```
 
 ## Build
 
-```bash
-./tooling/Build.ps1 -Solution projects/TimeMachine/src/TimeMachine.csproj -Configuration Release
+```text
+> build timemachine release
 ```
 
 ## License

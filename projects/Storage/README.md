@@ -169,18 +169,18 @@ tests/
 
 ### Building
 
-Build the project using the solution or directly via project file:
+Build the project, in the prompt of [dn](../../tooling/dn/README.md):
 
-```powershell
-./tooling/Build.ps1 -Solution projects/Storage/src/Storage.csproj
+```text
+> build storage
 ```
 
 ### Running Tests
 
 Execute the test suite:
 
-```powershell
-traverse Invoke-Tests --start projects/Storage/tests
+```text
+> test storage.tests --build
 ```
 
 ### Code Standards

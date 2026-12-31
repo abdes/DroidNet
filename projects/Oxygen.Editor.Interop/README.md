@@ -139,12 +139,11 @@ Project entry points:
 - [Managed interop tests](test/Oxygen.Editor.Interop.Tests.csproj).
 - [Native command/input tests](test/native/Oxygen.Editor.Interop.NativeTests.vcxproj).
 
-Run the built test outputs using
-`traverse Invoke-Tests --start projects/Oxygen.Editor.Interop --configuration Debug`.
-[NativeDllSearchPath](testing/NativeDllSearchPath.cs), in the
-[test kit](testing/README.md), registers the configuration's engine install
-`bin` directory; each test project that loads the mixed-mode assembly calls it
-from its own module initializer.
+Build and run them in the prompt of [dn](../../tooling/dn/README.md), with
+`test interop --build`. [NativeDllSearchPath](testing/NativeDllSearchPath.cs),
+in the [test kit](testing/README.md), registers the configuration's engine
+install `bin` directory; each test project that loads the mixed-mode assembly
+calls it from its own module initializer.
 
 [EngineTests](test/EngineTests.cs) covers the runner and surface boundary;
 [ConfigureLoggingTests](test/ConfigureLoggingTests.cs) covers log forwarding.

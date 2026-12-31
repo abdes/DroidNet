@@ -70,15 +70,16 @@ Notes:
 
 ### Build
 
-```powershell
-# Build the generator project
-./tooling/Build.ps1 -Solution projects/Oxygen.Editor.Data/Generators/src/Oxygen.Editor.Data.Generators.csproj
+In the prompt of [dn](../../../tooling/dn/README.md):
+
+```text
+> build editor.data.generators
 ```
 
 ### Run the Generator Tests
 
-```powershell
-traverse Invoke-Tests --start projects/Oxygen.Editor.Data/Generators/tests
+```text
+> test editor.data.generators.tests --build
 ```
 
 ### Local usage (as project reference)
@@ -114,9 +115,8 @@ Notes:
   `obj/<Configuration>/<TargetFramework>/generated` (or use IDE 'Generated
   Files' view).
 - For test verification, the `Generators/tests` project uses snapshot tests to
-  assert generated output; use
-  `traverse Invoke-Tests --start projects/Oxygen.Editor.Data/Generators/tests`
-  to run them.
+  assert generated output; use `test editor.data.generators.tests --build` to
+  run them.
 
 ### Consumption via NuGet (recommended for projects/CI)
 
@@ -258,8 +258,8 @@ Unit and integration tests exist under
 
 Run the tests:
 
-```powershell
-traverse Invoke-Tests --start projects/Oxygen.Editor.Data/Generators/tests
+```text
+> test editor.data.generators.tests --build
 ```
 
 TIP: Snapshot test failures indicate the generator output has changed; update
@@ -273,7 +273,7 @@ intentionally changed.
 1. Create a feature branch `feature/<your-branch>`.
 2. Add tests for any new behavior (unit snapshot + diagnostics).
 3. Run the generator tests locally
-   (`traverse Invoke-Tests --start projects/Oxygen.Editor.Data/Generators/tests`).
+   (`test editor.data.generators.tests --build`).
 4. Keep code changes small and scoped; do not change code-generation behavior
    without updating tests.
 5. Open a PR with a short description and include snapshot diffs if expected.
@@ -297,8 +297,7 @@ Contributions are welcome! When contributing to the generator:
 - Ensure `Handlebars` templates remain consistent and documented.
 - Keep generated output deterministic to avoid noisy snapshot diffs.
 - Follow PR guidelines: one feature/bug per PR, include tests, and run
-  `./tooling/Build.ps1 -Solution projects/Oxygen.Editor.Data/Generators/src/Oxygen.Editor.Data.Generators.csproj`
-  and generator tests.
+  `build editor.data.generators` and generator tests.
 
 ---
 

@@ -42,7 +42,7 @@ installation, permanent PATH change or shell-profile edit is required.
 ```powershell
 ./init.ps1
 get-artifacts -p Oxygen.Editor -c Release
-traverse Invoke-Tests --start projects/Storage/tests
+dn
 ```
 
 Use `-NoPythonRestore` to reuse an already-provisioned environment. In a fresh

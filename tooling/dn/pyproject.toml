@@ -1,0 +1,16 @@
+[project]
+name = "droidnet-dn"
+version = "0.1.0"
+description = "Build, test and start the .NET projects of DroidNet from one prompt"
+requires-python = ">=3.11"
+dependencies = ["prompt-toolkit>=3.0.52,<4"]
+
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[project.scripts]
+dn = "dn.__main__:main"

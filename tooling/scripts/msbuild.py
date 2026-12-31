@@ -14,8 +14,6 @@ from pathlib import Path
 def visual_studio_tool(name: str) -> Path:
     patterns = {
         "msbuild": r"MSBuild\**\Bin\amd64\MSBuild.exe",
-        "vstest": r"Common7\IDE\CommonExtensions\Microsoft\TestWindow"
-        r"\vstest.console.exe",
     }
     installer = Path(os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)"))
     vswhere = installer / "Microsoft Visual Studio/Installer/vswhere.exe"

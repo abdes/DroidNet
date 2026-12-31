@@ -219,30 +219,23 @@ projects/Mvvm.Generators/
 
 ### Building
 
-Build the generator and tests locally:
+Build the generator and tests locally, in the prompt of
+[dn](../../tooling/dn/README.md):
 
-```powershell
-# Build generator and attributes
-./tooling/Build.ps1 -Solution projects/Mvvm.Generators/src/Mvvm.Generators.csproj
-./tooling/Build.ps1 -Solution projects/Mvvm.Generators.Attributes/src/Mvvm.Generators.Attributes.csproj
-
-# Build unit tests
-./tooling/Build.ps1 -Solution projects/Mvvm.Generators/tests/Unit/Mvvm.Generators.Tests.csproj
-
-# Build integration tests (WinUI app-level)
-./tooling/Build.ps1 -Solution projects/Mvvm.Generators/tests/Integration/Mvvm.Generators.Integration.UI.Tests.csproj
+```text
+> build mvvm.generators
+> build mvvm.generators.attributes
+> build mvvm.generators.tests
+> build mvvm.generators.integration.ui.tests
 ```
 
 ### Testing
 
 The project uses **MSTest** with snapshot testing:
 
-```powershell
-# Run unit tests with snapshot verification
-traverse Invoke-Tests --start projects/Mvvm.Generators/tests/Unit
-
-# Run integration tests
-traverse Invoke-Tests --start projects/Mvvm.Generators/tests/Integration
+```text
+> test mvvm.generators.tests --build
+> test mvvm.generators.integration.ui.tests --build
 ```
 
 For coverage, see [coverage](../../tooling/doc/build.md#coverage).

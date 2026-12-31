@@ -5,6 +5,7 @@ description = "Shared Python tooling for the DroidNet repository"
 requires-python = ">=3.11"
 dependencies = [
     "droidnet-tooling-scripts",
+    "droidnet-dn",
     "bindless-codegen",
     "unicode-codegen",
     "scene-schema-codegen",
@@ -26,6 +27,7 @@ default-groups = ["dev", "build-tools", "graphics"]
 [tool.uv.workspace]
 members = [
     "tooling/scripts",
+    "tooling/dn",
     "projects/Oxygen.Engine",
     "projects/Oxygen.Engine/tools/oxytools",
     "projects/Oxygen.Engine/tools/atmosphere",
@@ -38,6 +40,7 @@ members = [
 
 [tool.uv.sources]
 droidnet-tooling-scripts = { workspace = true }
+droidnet-dn = { workspace = true }
 bindless-codegen = { workspace = true }
 unicode-codegen = { workspace = true }
 scene-schema-codegen = { workspace = true }
@@ -51,6 +54,7 @@ oxygen-vortex-tools = { workspace = true }
 # versions from the build-tools group rather than a second floating resolution.
 [tool.uv.extra-build-dependencies]
 droidnet-tooling-scripts = [{ requirement = "setuptools", match-runtime = true }, { requirement = "wheel", match-runtime = true }]
+droidnet-dn = [{ requirement = "setuptools", match-runtime = true }, { requirement = "wheel", match-runtime = true }]
 bindless-codegen = [{ requirement = "setuptools", match-runtime = true }, { requirement = "wheel", match-runtime = true }]
 unicode-codegen = [{ requirement = "setuptools", match-runtime = true }, { requirement = "wheel", match-runtime = true }]
 scene-schema-codegen = [{ requirement = "setuptools", match-runtime = true }, { requirement = "wheel", match-runtime = true }]

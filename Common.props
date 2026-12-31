@@ -124,7 +124,7 @@
         <!--
             The Windows Runtime generator prepares code for trimming and ahead-of-time compilation, which nothing here
             uses. It names its classes in another order in each run, so a changed comment changed what a library exposes,
-            and every project that uses it was compiled again. Build.ps1 -Aot turns it on.
+            and every project that uses it was compiled again. The aot option of dn turns it on.
         -->
         <CsWinRTAotOptimizerEnabled Condition="'$(CsWinRTAotOptimizerEnabled)' == ''">false</CsWinRTAotOptimizerEnabled>
 

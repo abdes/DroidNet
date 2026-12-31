@@ -28,10 +28,11 @@ and the .NET SDK that [global.json](../../global.json) selects.
    cmake --build --preset oxygen-ninja-debug --target install-sdk
    ```
 
-3. From the repository root, build the editor:
+3. Build the editor and start it, in the prompt of
+   [dn](../../tooling/dn/README.md):
 
-   ```powershell
-   .\tooling\Build.ps1 -Solution projects\Oxygen.Editor\src\Oxygen.Editor.App.csproj -Configuration Debug
+   ```text
+   > run editor --build
    ```
 
    Or generate the solution and work in Visual Studio, with `Oxygen.Editor.App`

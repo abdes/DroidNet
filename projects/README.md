@@ -18,9 +18,11 @@ sample code under `samples`.
 
 ## Running tests
 
-```powershell
-traverse Invoke-Tests --start projects/Collections/tests
+In the prompt of [dn](../tooling/dn/README.md):
+
+```text
+> test collections.tests --build
 ```
 
-[Build, analyze and package](../tooling/doc/build.md#tests) has the other
-options, and says how to measure [coverage](../tooling/doc/build.md#coverage).
+[Build, analyze and package](../tooling/doc/build.md) has the other options, and
+says how to measure [coverage](../tooling/doc/build.md#coverage).
