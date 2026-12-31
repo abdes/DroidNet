@@ -60,6 +60,12 @@ public abstract partial class DynamicTreeViewModel
     public event EventHandler<DynamicTreeEventArgs>? ItemInvoked;
 
     /// <summary>
+    ///     Fires after somebody expanded or collapsed an item, with <see cref="ExpandItemAsync"/> or
+    ///     <see cref="CollapseItemAsync"/>. It does not fire for <see cref="SetExpandedAsync"/>.
+    /// </summary>
+    public event EventHandler<DynamicTreeEventArgs>? ItemExpansionChanged;
+
+    /// <summary>
     ///     Fires when a shown item asks to be scrolled into view without taking focus.
     /// </summary>
     public event EventHandler<DynamicTreeEventArgs>? BringIntoViewRequested;

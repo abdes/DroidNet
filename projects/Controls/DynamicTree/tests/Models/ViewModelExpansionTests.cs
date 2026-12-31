@@ -318,6 +318,42 @@ public sealed partial class ViewModelExpansionTests : ViewModelTestBase, IDispos
         _ = rootItem.IsExpanded.Should().Be(expectedExpanded);
     }
 
+    /// <summary>Only what somebody expands or collapses is told, not what the view model does on its own.</summary>
+    [TestMethod]
+    public async Task ItemExpansionChanged_IsRaisedForWhatSomebodyChose()
+    {
+        var (root, branch, child, leaf) = CreateBranchAndLeaf(expandBranch: false);
+        await this.viewModel.InitializeRootAsyncPublic(root).ConfigureAwait(false);
+        var told = new List<(string Label, bool IsExpanded)>();
+        this.viewModel.ItemExpansionChanged += (_, args) => told.Add((args.TreeItem.Label, args.TreeItem.IsExpanded));
+
+        await this.viewModel.SetExpandedAsyncPublic(branch, isExpanded: true).ConfigureAwait(false);
+        _ = this.viewModel.ShownItems.Should().Equal(root, branch, child, leaf);
+        await this.viewModel.CollapseItemAsync(branch).ConfigureAwait(false);
+        await this.viewModel.ExpandItemAsync(branch).ConfigureAwait(false);
+        await this.viewModel.SetExpandedAsyncPublic(branch, isExpanded: false).ConfigureAwait(false);
+
+        _ = this.viewModel.ShownItems.Should().Equal(root, branch, leaf);
+        _ = told.Should().Equal(("Branch", false), ("Branch", true));
+    }
+
+    /// <summary>An item below a collapsed one can be expanded, and shows its children when the branch above it opens.</summary>
+    [TestMethod]
+    public async Task SetExpandedAsync_BelowACollapsedItem_ShowsWhenTheBranchExpands()
+    {
+        var leaf = new TestTreeItemAdapter { Label = "Leaf" };
+        var inner = new TestTreeItemAdapter([leaf]) { Label = "Inner" };
+        var outer = new TestTreeItemAdapter([inner]) { Label = "Outer" };
+        var root = new TestTreeItemAdapter([outer], isRoot: true) { Label = "Root", IsExpanded = true };
+        await this.viewModel.InitializeRootAsyncPublic(root).ConfigureAwait(false);
+
+        await this.viewModel.SetExpandedAsyncPublic(inner, isExpanded: true).ConfigureAwait(false);
+        _ = this.viewModel.ShownItems.Should().Equal(root, outer);
+        await this.viewModel.ExpandItemAsync(outer).ConfigureAwait(false);
+
+        _ = this.viewModel.ShownItems.Should().Equal(root, outer, inner, leaf);
+    }
+
     private static (TestTreeItemAdapter Root, TestTreeItemAdapter Branch, TestTreeItemAdapter Child, TestTreeItemAdapter Leaf) CreateBranchAndLeaf(bool expandBranch)
     {
         var child = new TestTreeItemAdapter { Label = "Child" };

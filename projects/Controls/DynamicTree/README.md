@@ -3,8 +3,8 @@
 `DynamicTree` is a WinUI 3 tree control for large, lazily loaded hierarchies.
 The control renders a flat list of rows; an application-derived
 `DynamicTreeViewModel` owns which items are shown, selection, focus, the
-clipboard and every mutation, and raises events so the application keeps its
-own model in step.
+clipboard and every mutation, and raises events so the application keeps its own
+model in step.
 
 ## At a glance
 
@@ -91,8 +91,8 @@ public sealed class FolderAdapter(Folder folder) : TreeItemAdapter, ICanBeCloned
 }
 ```
 
-The [demo app](../DemoApp/Tree) shows a complete scene tree with filtering,
-row actions, thumbnails, undo and the clipboard.
+The [demo app](../DemoApp/Tree) shows a complete scene tree with filtering, row
+actions, thumbnails, undo and the clipboard.
 
 ## Items
 
@@ -108,8 +108,10 @@ collapsed items are not loaded, so a large tree costs only what is shown.
 
 ## Expansion
 
-`ExpandItemAsync` and `CollapseItemAsync` change expansion; the rows forward
-the expander, Left and Right to them. Collapsing a parent keeps its
+`ExpandItemAsync` and `CollapseItemAsync` change expansion; the rows forward the
+expander, Left and Right to them. `ItemExpansionChanged` tells what they
+changed. A view model that opens an item on its own, such as to reveal a row,
+uses `SetExpandedAsync`, which tells nothing. Collapsing a parent keeps its
 descendants' expansion, so expanding it again restores the branch as it was.
 
 ## Selection and focus
@@ -160,9 +162,9 @@ See [filtering](design/filtering.md).
 
 ## Mutations
 
-Every mutation goes through the view model, which raises a vetoable event
-before and a notification after. Set `Proceed = false` on the `Being…` event
-args to refuse.
+Every mutation goes through the view model, which raises a vetoable event before
+and a notification after. Set `Proceed = false` on the `Being…` event args to
+refuse.
 
 | Operation                                | Events                            |
 | ---------------------------------------- | --------------------------------- |
@@ -186,8 +188,8 @@ See [tree mutation](design/tree-mutation-ui.md) and
 
 ## Clipboard
 
-The clipboard belongs to the view model: it survives `ClearRoot` and the
-control unloading, and is shared by every command that uses it.
+The clipboard belongs to the view model: it survives `ClearRoot` and the control
+unloading, and is shared by every command that uses it.
 
 | Operation             | Effect                                                                                                 |
 | --------------------- | ------------------------------------------------------------------------------------------------------ |
@@ -210,15 +212,15 @@ stateDiagram-v2
     Cut --> Empty: ClearClipboardAsync
 ```
 
-- A copy can be pasted again. A pasted cut is consumed: the items moved, so
-  the clipboard empties and the cut marks go.
+- A copy can be pasted again. A pasted cut is consumed: the items moved, so the
+  clipboard empties and the cut marks go.
 - A copy paste is one transaction: the owner approves every pasted root first,
   and a refusal rolls back the clones already inserted. A refused paste leaves
   the clipboard unchanged.
-- Removing or moving a staged item, or one of its ancestors, makes the
-  clipboard invalid (`IsClipboardValid`); pasting it then throws.
-- `CurrentClipboardState`, `ClipboardItems` and `ClipboardContentChanged`
-  report the clipboard for command state.
+- Removing or moving a staged item, or one of its ancestors, makes the clipboard
+  invalid (`IsClipboardValid`); pasting it then throws.
+- `CurrentClipboardState`, `ClipboardItems` and `ClipboardContentChanged` report
+  the clipboard for command state.
 
 An application whose payload lives on its own clipboard (the Scene Explorer
 keeps scene node identities) overrides `CopyItemsAsync`, `CutItemsAsync` and
@@ -233,38 +235,38 @@ keeps scene node identities) overrides `CopyItemsAsync`, `CutItemsAsync` and
 
 ## Drag and drop
 
-Rows can be dragged within the tree. The drop position is `Before`, `Inside`
-or `After` the target row, shown by a drop cue; hovering over a collapsed
-parent expands it after a short delay. Holding Ctrl copies instead of moving,
-when every dragged item is `ICanBeCloned`.
+Rows can be dragged within the tree. The drop position is `Before`, `Inside` or
+`After` the target row, shown by a drop cue; hovering over a collapsed parent
+expands it after a short delay. Holding Ctrl copies instead of moving, when
+every dragged item is `ICanBeCloned`.
 
 The drop calls `CommitDropAsync(TreeDropRequest)`. The default moves the items,
 or duplicates them for a copy, without changing the clipboard. Override it to
 commit a domain transaction and return `TreeDropResult.Committed(items)` or
-`TreeDropResult.Rejected`. `DynamicTree.ItemsDragStarting` lets the
-application add its own formats to the drag's `DataPackage`. See
+`TreeDropResult.Rejected`. `DynamicTree.ItemsDragStarting` lets the application
+add its own formats to the drag's `DataPackage`. See
 [drag and drop](design/tree-mutation-ui.md#3-drag-drop-implementation).
 
 ## Rename
 
 `DynamicTree.BeginRenameAsync(item)` scrolls the row into view and opens the
 in-place editor; double-tapping the label does the same unless
-`RenameOnDoubleTap` is off. The editor opens over the label with its text in
-the label's place and font, and has no clear button: Enter commits, Escape
-cancels, and losing focus commits a valid name.
+`RenameOnDoubleTap` is off. The editor opens over the label with its text in the
+label's place and font, and has no clear button: Enter commits, Escape cancels,
+and losing focus commits a valid name.
 
 The commit calls `CommitRenameAsync(item, newName)`. The default validates the
 name and sets `Label`. Override it to rename through a document or service:
-return `TreeItemRenameResult.Success`, or `TreeItemRenameResult.Rejected(message)`
-to keep the editor open with the message as its error. Before a command
-changes the selection, `SettleRenameAsync` commits any open rename and reports
-whether it succeeded.
+return `TreeItemRenameResult.Success`, or
+`TreeItemRenameResult.Rejected(message)` to keep the editor open with the
+message as its error. Before a command changes the selection,
+`SettleRenameAsync` commits any open rename and reports whether it succeeded.
 
 ## Context requests
 
-`ItemContextRequested` reports the item, the realized row to anchor a flyout
-to, and the pointer position when the request came from a pointer. The control
-shows no menu; the application decides what to offer.
+`ItemContextRequested` reports the item, the realized row to anchor a flyout to,
+and the pointer position when the request came from a pointer. The control shows
+no menu; the application decides what to offer.
 
 ## Presentation
 
@@ -292,9 +294,9 @@ profiles while keeping its own icon size and indentation.
 `TrailingContentTemplate` takes precedence over the selector; both bind to the
 row's `ITreeItem`. A positive `TrailingContentWidth` reserves the same width on
 every row, so actions stay aligned across depths. At width zero, empty slots
-collapse and populated ones size to their content. Interactive trailing
-controls do not select or drag the row, and the tree's keyboard handling leaves
-their keys alone.
+collapse and populated ones size to their content. Interactive trailing controls
+do not select or drag the row, and the tree's keyboard handling leaves their
+keys alone.
 
 A single action needs no selector:
 
@@ -325,9 +327,9 @@ columns, so nothing moves when an action appears:
 </Grid>
 ```
 
-Commands, state, hover behavior and accessible names belong to the
-application. The demo's `EntityRowActions` shows hover-only lock and
-visibility buttons beside a document icon in three aligned cells.
+Commands, state, hover behavior and accessible names belong to the application.
+The demo's `EntityRowActions` shows hover-only lock and visibility buttons
+beside a document icon in three aligned cells.
 
 ### Templates
 
@@ -370,8 +372,8 @@ build a second tree by accident.
 ## XAML optimizations
 
 `DynamicTreeXamlSettings.EnableOptimizations()`, called before
-`Application.Start`, enables `IconNoGridOptimization`, `OptimizeApplyStyles`
-and `DeferContextFlyoutInit`. The settings are process-wide and leave default
+`Application.Start`, enables `IconNoGridOptimization`, `OptimizeApplyStyles` and
+`DeferContextFlyoutInit`. The settings are process-wide and leave default
 templates unchanged; calling it after WinUI starts throws. Oxygen and the
 controls demo enable it at startup.
 

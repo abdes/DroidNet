@@ -225,22 +225,8 @@ public abstract partial class DynamicTreeViewModel(ILoggerFactory? loggerFactory
             throw new InvalidOperationException("cannot expand item; its parent is not expanded");
         }
 
-        if (this.expansionsInFlight.TryGetValue(itemAdapter, out var pending))
-        {
-            await pending.ConfigureAwait(true);
-            return;
-        }
-
-        var expansion = this.ExpandShownItemAsync(itemAdapter);
-        this.expansionsInFlight[itemAdapter] = expansion;
-        try
-        {
-            await expansion.ConfigureAwait(true);
-        }
-        finally
-        {
-            _ = this.expansionsInFlight.Remove(itemAdapter);
-        }
+        await this.ExpandOnceAsync(itemAdapter).ConfigureAwait(true);
+        this.ItemExpansionChanged?.Invoke(this, new DynamicTreeEventArgs { TreeItem = itemAdapter });
     }
 
     /// <summary>
@@ -261,7 +247,40 @@ public abstract partial class DynamicTreeViewModel(ILoggerFactory? loggerFactory
 
         this.HideChildren(itemAdapter);
         itemAdapter.IsExpanded = false;
+        this.ItemExpansionChanged?.Invoke(this, new DynamicTreeEventArgs { TreeItem = itemAdapter });
         return Task.CompletedTask;
+    }
+
+    /// <summary>
+    ///     Expands or collapses an item for the view model itself, such as to reveal a row or to show an item as it was.
+    /// </summary>
+    /// <param name="itemAdapter">The tree item.</param>
+    /// <param name="isExpanded">Whether the item is expanded from now on.</param>
+    /// <returns>A task representing the asynchronous operation.</returns>
+    /// <remarks>
+    ///     <see cref="ItemExpansionChanged"/> does not fire, because nobody chose it. An item below a collapsed one only
+    ///     records its state, and shows its children when the branch above it expands.
+    /// </remarks>
+    protected async Task SetExpandedAsync(ITreeItem itemAdapter, bool isExpanded)
+    {
+        if (itemAdapter.IsExpanded == isExpanded)
+        {
+            return;
+        }
+
+        if (!isExpanded)
+        {
+            this.HideChildren(itemAdapter);
+            itemAdapter.IsExpanded = false;
+        }
+        else if (itemAdapter.IsRoot || itemAdapter.Parent?.IsExpanded == true)
+        {
+            await this.ExpandOnceAsync(itemAdapter).ConfigureAwait(true);
+        }
+        else
+        {
+            itemAdapter.IsExpanded = true;
+        }
     }
 
     /// <summary>
@@ -1061,6 +1080,27 @@ public abstract partial class DynamicTreeViewModel(ILoggerFactory? loggerFactory
         else
         {
             await this.ExpandItemAsync(itemAdapter).ConfigureAwait(true);
+        }
+    }
+
+    // Joins the expansion in progress, if any, so that the children are shown once.
+    private async Task ExpandOnceAsync(ITreeItem item)
+    {
+        if (this.expansionsInFlight.TryGetValue(item, out var pending))
+        {
+            await pending.ConfigureAwait(true);
+            return;
+        }
+
+        var expansion = this.ExpandShownItemAsync(item);
+        this.expansionsInFlight[item] = expansion;
+        try
+        {
+            await expansion.ConfigureAwait(true);
+        }
+        finally
+        {
+            _ = this.expansionsInFlight.Remove(item);
         }
     }
 

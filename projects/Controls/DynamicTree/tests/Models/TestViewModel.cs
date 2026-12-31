@@ -90,6 +90,9 @@ internal sealed partial class TestViewModel(bool skipRoot, ILoggerFactory? logge
     /// <inheritdoc cref="DynamicTreeViewModel.RemoveSelectedItems"/>
     public async Task RemoveSelectedItemsAsyncPublic() => await this.RemoveSelectedItems().ConfigureAwait(false);
 
+    /// <inheritdoc cref="DynamicTreeViewModel.SetExpandedAsync"/>
+    public Task SetExpandedAsyncPublic(ITreeItem item, bool isExpanded) => this.SetExpandedAsync(item, isExpanded);
+
     /// <inheritdoc cref="DynamicTreeViewModel.StageClipboard"/>
     public void StageClipboardPublic(IReadOnlyList<ITreeItem> items, bool cut) => this.StageClipboard(items, cut);
 
