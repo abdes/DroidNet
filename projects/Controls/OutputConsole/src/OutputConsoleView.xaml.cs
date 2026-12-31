@@ -48,8 +48,8 @@ public sealed partial class OutputConsoleView
         this.projection = new OutputLogProjection(this.CurrentFilter());
         this.contentChangingHandler = this.OnContainerContentChanging;
         this.requestDetails = this.ShowDetails;
-        this.pauseTimer = this.CreateTimer(TimeSpan.FromMilliseconds(500), repeating: true, this.UpdatePauseLabel);
-        this.searchTimer = this.CreateTimer(TimeSpan.FromMilliseconds(150), repeating: false, this.ApplySearch);
+        this.pauseTimer = this.CreateTimer(TimeSpan.FromMilliseconds(500), repeating: true);
+        this.searchTimer = this.CreateTimer(TimeSpan.FromMilliseconds(150), repeating: false);
 
         this.WhileLoaded(this.OnEntered, this.OnLeft);
         this.ActualThemeChanged += this.OnActualThemeChanged;
@@ -58,12 +58,11 @@ public sealed partial class OutputConsoleView
         this.WireDetailsPane();
     }
 
-    private DispatcherQueueTimer CreateTimer(TimeSpan interval, bool repeating, Action tick)
+    private DispatcherQueueTimer CreateTimer(TimeSpan interval, bool repeating)
     {
         var timer = this.DispatcherQueue.CreateTimer();
         timer.Interval = interval;
         timer.IsRepeating = repeating;
-        timer.Tick += (_, _) => tick();
         return timer;
     }
 
@@ -77,9 +76,17 @@ public sealed partial class OutputConsoleView
         this.WireRowMenu();
     }
 
+    private void OnPauseTick(DispatcherQueueTimer sender, object args) => this.UpdatePauseLabel();
+
+    private void OnSearchTick(DispatcherQueueTimer sender, object args) => this.ApplySearch();
+
     private void OnEntered()
     {
         this.isLoaded = true;
+
+        // WinUI holds what a timer calls, so a view that is gone would never be released.
+        this.pauseTimer.Tick += this.OnPauseTick;
+        this.searchTimer.Tick += this.OnSearchTick;
         this.brushes = ConsoleBrushes.Resolve(this.Foreground ?? new SolidColorBrush(Colors.Gray));
         this.columns = this.columns with { CharWidth = this.MeasureCharWidth() };
 
@@ -116,7 +123,9 @@ public sealed partial class OutputConsoleView
     {
         this.isLoaded = false;
         this.pauseTimer.Stop();
+        this.pauseTimer.Tick -= this.OnPauseTick;
         this.searchTimer.Stop();
+        this.searchTimer.Tick -= this.OnSearchTick;
         this.DetachSource(this.ItemsSource);
     }
 

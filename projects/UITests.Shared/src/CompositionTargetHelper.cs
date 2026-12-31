@@ -49,6 +49,9 @@ internal static class CompositionTargetHelper
                 CompositionTarget.Rendering -= Callback;
                 timer.Stop();
 
+                // The timer and what it calls hold each other, and nothing collects that.
+                timer.Tick -= OnTimeout;
+
                 try
                 {
                     action();
@@ -65,6 +68,7 @@ internal static class CompositionTargetHelper
                 _ = args; // Unused
 
                 sender.Stop();
+                timer.Tick -= OnTimeout;
                 CompositionTarget.Rendering -= Callback;
                 _ = taskCompletionSource.TrySetException(new TimeoutException(
                     string.Create(CultureInfo.InvariantCulture, $"No frame was rendered within {FrameTimeout.TotalSeconds:0} s; the test window is not rendering (minimized or occluded). Wait on layout or the dispatcher instead of a frame.")));

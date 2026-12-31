@@ -539,7 +539,13 @@ public sealed partial class Viewport : UserControl, IAsyncDisposable // TODO: xa
         this.statisticsTimer.Start();
     }
 
-    private void StopStatisticsTimer() => this.statisticsTimer?.Stop();
+    // WinUI holds what a timer calls, so a viewport that is gone would never be released with its timer.
+    private void StopStatisticsTimer()
+    {
+        this.statisticsTimer?.Stop();
+        this.statisticsTimer?.Tick -= this.OnStatisticsTick;
+        this.statisticsTimer = null;
+    }
 
     private void OnStatisticsTick(DispatcherQueueTimer sender, object args)
     {

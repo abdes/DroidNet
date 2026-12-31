@@ -9,6 +9,7 @@ using DroidNet.Docking;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.UI;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -39,6 +40,7 @@ public sealed partial class AuraDockingHost : IDockingHost
     // Only a floating host has a window of its own.
     private readonly ToolWindow? window;
     private readonly WindowId windowId;
+    private readonly DispatcherQueueTimer? rest;
     private string? lastPlacement;
     private readonly bool activates = true;
     private bool isShown;
@@ -66,22 +68,16 @@ public sealed partial class AuraDockingHost : IDockingHost
         this.group.Windows.WindowClosing += this.OnWindowClosingAsync;
         this.group.Windows.WindowClosed += this.OnWindowClosedAsync;
 
-        var rest = window.DispatcherQueue.CreateTimer();
-        rest.Interval = RestTime;
-        rest.IsRepeating = false;
-        rest.Tick += (_, _) =>
-        {
-            if (!this.isClosing)
-            {
-                this.PlacementChanged?.Invoke(this, EventArgs.Empty);
-            }
-        };
+        this.rest = window.DispatcherQueue.CreateTimer();
+        this.rest.Interval = RestTime;
+        this.rest.IsRepeating = false;
+        this.rest.Tick += this.OnRest;
         window.AppWindow.Changed += (_, args) =>
         {
             if ((args.DidPositionChange || args.DidSizeChange) && !this.isClosing)
             {
                 // It starts anew with each step.
-                rest.Start();
+                this.rest.Start();
             }
         };
     }
@@ -290,6 +286,14 @@ public sealed partial class AuraDockingHost : IDockingHost
         }
     }
 
+    private void OnRest(DispatcherQueueTimer sender, object args)
+    {
+        if (!this.isClosing)
+        {
+            this.PlacementChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
     private void ReportWindowFailed(Exception exception) => this.WindowFailed?.Invoke(this, new WindowFailedEventArgs(exception));
 
     private Task OnWindowClosingAsync(object? sender, WindowClosingEventArgs args)
@@ -320,6 +324,10 @@ public sealed partial class AuraDockingHost : IDockingHost
 
         this.group.Windows.WindowClosing -= this.OnWindowClosingAsync;
         this.group.Windows.WindowClosed -= this.OnWindowClosedAsync;
+
+        // WinUI holds what a timer calls, so the host would never be released.
+        this.rest?.Stop();
+        this.rest?.Tick -= this.OnRest;
         if (!this.isClosing)
         {
             this.isClosing = true;

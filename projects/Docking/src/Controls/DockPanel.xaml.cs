@@ -108,7 +108,6 @@ public sealed partial class DockPanel
         this.rest = this.DispatcherQueue.CreateTimer();
         this.rest.Interval = RestTime;
         this.rest.IsRepeating = false;
-        this.rest.Tick += (_, _) => this.TellSize();
         this.SizeChanged += (_, _) =>
         {
             if (this.IsLoaded)
@@ -304,6 +303,9 @@ public sealed partial class DockPanel
     private void OnEntered()
     {
         _ = this.ViewModel?.IsActive = true;
+
+        // WinUI holds what a timer calls, so a panel that is gone would never be released.
+        this.rest.Tick += this.OnRest;
         this.ShowActiveDockable();
 
         // Nobody tells that the mouse left a dock that was taken from under it.
@@ -316,8 +318,11 @@ public sealed partial class DockPanel
     {
         _ = this.ViewModel?.IsActive = false;
         this.rest.Stop();
+        this.rest.Tick -= this.OnRest;
         this.ObserveScale(root: null);
     }
+
+    private void OnRest(DispatcherQueueTimer sender, object args) => this.TellSize();
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs args)
     {
