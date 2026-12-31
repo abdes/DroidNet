@@ -245,16 +245,15 @@ Inject dependencies into `ViewModels`, `Services`, or `Views` where needed.
 
 - Run `init.ps1` once after cloning to set up SDKs and tools.
 - Prefer building and testing individual projects during development to speed
-  iteration:
+  iteration, in the prompt of [dn](../../tooling/dn/README.md):
 
-```pwsh
-./tooling/Build.ps1 -Solution projects/Hosting/src/Hosting.csproj
-traverse Invoke-Tests --start projects/Hosting/tests
+```text
+> build hosting
+> test hosting.ui.tests --build
 ```
 
 - Regenerate and open the solution when project files change with
   `projects\\open.cmd`.
-- Clean build artifacts with `./clean.ps1`.
 - Use feature branches and open a PR for changes. Include tests and follow the
   repository's PR template and guidelines.
 
@@ -276,8 +275,8 @@ traverse Invoke-Tests --start projects/Hosting/tests
   `MethodName_Scenario_ExpectedBehavior`.
 - Run tests locally (project level):
 
-```pwsh
-traverse Invoke-Tests --start projects/Hosting/tests
+```text
+> test hosting.ui.tests --build
 ```
 
 - Test helpers are in `projects/TestHelpers/`.

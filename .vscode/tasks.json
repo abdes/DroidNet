@@ -2,120 +2,18 @@
   "version": "2.0.0",
   "tasks": [
     {
-        "label": "MSBuild: Build Solution (Oxygen.Editor.sln)",
-        "type": "shell",
-        "command": "pwsh",
-        "args": [
-            "-NoProfile",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-File",
-            "${workspaceFolder}\\tooling\\Build.ps1",
-            "-Solution",
-            "${workspaceFolder}\\projects\\Oxygen.Editor\\Oxygen.Editor.sln",
-            "-Verbosity",
-            "${input:verbosity}",
-            "-Configuration",
-            "${input:configuration}"
-        ],
-        "presentation": {
-            "echo": true,
-            "reveal": "always",
-            "panel": "shared"
-        },
-        "group": {
-            "kind": "build",
-            "isDefault": true
-        },
-        "problemMatcher": [
-            "$msCompile"
-        ]
-    },
-    {
-        "label": "MSBuild: Build Solution (AllProjects.sln)",
-        "type": "shell",
-        "command": "pwsh",
-        "args": [
-            "-NoProfile",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-File",
-            "${workspaceFolder}\\tooling\\Build.ps1",
-            "-Solution",
-            "${workspaceFolder}\\AllProjects.sln",
-            "-Verbosity",
-            "${input:verbosity}",
-            "-Configuration",
-            "${input:configuration}"
-        ],
-        "presentation": {
-            "echo": true,
-            "reveal": "always",
-            "panel": "shared"
-        },
-        "group": {
-            "kind": "build",
-            "isDefault": true
-        },
-        "problemMatcher": [
-            "$msCompile"
-        ]
-    },
-    {
-        "label": "MSBuild: Build Projects.sln (projects/Projects.sln)",
-        "type": "shell",
-        "command": "pwsh",
-        "args": [
-            "-NoProfile",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-File",
-            "${workspaceFolder}\\tooling\\Build.ps1",
-            "-Solution",
-            "${workspaceFolder}\\projects\\Projects.sln",
-            "-Verbosity",
-            "${input:verbosity}",
-            "-Configuration",
-            "${input:configuration}"
-        ],
-        "presentation": {
-            "echo": true,
-            "reveal": "always",
-            "panel": "shared"
-        },
-        "group": {
-            "kind": "build",
-            "isDefault": false
-        },
-        "problemMatcher": [
-            "$msCompile"
-        ]
+      "label": "dn: build, test and start",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/Scripts/dn.exe",
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "presentation": {
+        "focus": true,
+        "panel": "dedicated"
+      },
+      "problemMatcher": []
     }
-],
-  "inputs": [
-    {
-      "id": "configuration",
-      "type": "pickString",
-      "description": "Choose MSBuild configuration",
-      "options": [
-        "Debug",
-        "Release"
-      ],
-      "default": "Debug"
-    }
-        ,
-        {
-            "id": "verbosity",
-            "type": "pickString",
-            "description": "MSBuild verbosity level (controls output noise)",
-            "options": [
-                "quiet",
-                "minimal",
-                "normal",
-                "detailed",
-                "diagnostic"
-            ],
-            "default": "minimal"
-        }
   ]
 }

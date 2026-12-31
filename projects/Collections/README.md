@@ -254,25 +254,24 @@ collOnly.Dispose();
 
 ### Building the Project
 
-Build the entire project:
+Build the entire project, in the prompt of [dn](../../tooling/dn/README.md):
 
-```powershell
-./tooling/GenerateSolution.ps1 -Scope projects/Collections -NoLaunch
-./tooling/Build.ps1 -Solution projects/Collections/Collections.sln
+```text
+> build collections --tests
 ```
 
 Or build just the source:
 
-```powershell
-./tooling/Build.ps1 -Solution projects/Collections/src/Collections.csproj
+```text
+> build collections
 ```
 
 ### Running Tests
 
 Run all tests in the project:
 
-```powershell
-traverse Invoke-Tests --start projects/Collections/tests
+```text
+> test collections.tests --build
 ```
 
 For coverage, see [coverage](../../tooling/doc/build.md#coverage).

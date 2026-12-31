@@ -126,10 +126,10 @@ DataContext binding boilerplate.
    pwsh ./init.ps1  # Run once to set up .NET SDK and tools
    ```
 
-2. **Build the project**:
+2. **Build the project**, in the prompt of [dn](../../../tooling/dn/README.md):
 
-   ```powershell
-   ./tooling/Build.ps1 -Solution projects/Routing/Routing.Debugger.UI/src/Routing.Debugger.UI.csproj
+   ```text
+   > build routing.debugger.ui
    ```
 
 3. **Open in Visual Studio**:
@@ -224,15 +224,8 @@ src/
 
 Build only this project for faster iteration:
 
-```powershell
-./tooling/Build.ps1 -Solution projects/Routing/Routing.Debugger.UI/src/Routing.Debugger.UI.csproj
-```
-
-Or build the entire Routing module:
-
-```powershell
-./tooling/GenerateSolution.ps1 -Scope projects/Routing -NoLaunch
-./tooling/Build.ps1 -Solution projects/Routing/Routing.sln
+```text
+> build routing.debugger.ui
 ```
 
 ### Running the Debugger Application

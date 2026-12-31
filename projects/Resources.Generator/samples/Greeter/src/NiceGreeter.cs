@@ -17,10 +17,9 @@ public class NiceGreeter(string? who = null)
     /// </summary>
     public void SayHello()
     {
-        var assembly = typeof(NiceGreeter).Assembly.GetName().Name;
-        var version = $"({ThisAssembly.AssemblyVersion})";
+        var assembly = typeof(NiceGreeter).Assembly.GetName();
         var helloMessage = "MSG_Hello".L();
         var greeting = string.Format(CultureInfo.CurrentCulture, helloMessage, who ?? "MSG_Stranger".L());
-        Console.WriteLine($"{assembly} {version} says: {greeting}");
+        Console.WriteLine($"{assembly.Name} ({assembly.Version}) says: {greeting}");
     }
 }

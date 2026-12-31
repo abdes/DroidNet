@@ -68,17 +68,11 @@ Routing.DemoApp/
 
 ### Building the Application
 
-To build the demo application, use:
+To build the demo application, use, in the prompt of
+[dn](../../../tooling/dn/README.md):
 
-```powershell
-./tooling/Build.ps1 -Solution projects/Routing/Routing.DemoApp/src/Routing.Demo.App.csproj
-```
-
-Or build from the Routing solution:
-
-```powershell
-./tooling/GenerateSolution.ps1 -Scope projects/Routing -NoLaunch
-./tooling/Build.ps1 -Solution projects/Routing/Routing.sln
+```text
+> build routing.demo
 ```
 
 ### Running the Application
@@ -188,8 +182,8 @@ source-generated binding, eliminating boilerplate and ensuring type safety.
 
 - **Build the project:**
 
-  ```powershell
-  ./tooling/Build.ps1 -Solution projects/Routing/Routing.DemoApp/src/Routing.Demo.App.csproj
+  ```text
+  > build routing.demo
   ```
 
 - **Regenerate the Routing solution** (if modifying multiple projects):

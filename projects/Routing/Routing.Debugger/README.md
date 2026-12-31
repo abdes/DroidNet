@@ -168,10 +168,10 @@ The Routing.Debugger application follows a modular, layered architecture:
 
    This regenerates and opens `Projects.sln` using the shared SlnGen script.
 
-3. **Build the project**:
+3. **Build the project**, in the prompt of [dn](../../../tooling/dn/README.md):
 
-   ```powershell
-   ./tooling/Build.ps1 -Solution projects/Routing/Routing.Debugger/src/Routing.Debugger.csproj
+   ```text
+   > build routing.debugger
    ```
 
 4. **Run the application**:
@@ -267,15 +267,14 @@ project and contains:
 
 **Targeted build** (recommended for iterative development):
 
-```powershell
-./tooling/Build.ps1 -Solution projects/Routing/Routing.Debugger/src/Routing.Debugger.csproj
+```text
+> build routing.debugger
 ```
 
 **Full solution build**:
 
-```powershell
-./tooling/GenerateSolution.ps1 -Scope projects -NoLaunch
-./tooling/Build.ps1 -Solution projects/Projects.sln
+```text
+> build all
 ```
 
 ### Running
@@ -403,8 +402,8 @@ When contributing to this project:
 5. **Update documentation** if adding new features or changing behavior
 6. **Run tests** before submitting changes:
 
-   ```powershell
-   ./tooling/Build.ps1 -Solution projects/Routing/Routing.Debugger/src/Routing.Debugger.csproj
+   ```text
+   > build routing.debugger
    ```
 
 ### Adding New Debug Features

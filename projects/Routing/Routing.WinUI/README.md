@@ -208,16 +208,16 @@ Routing.WinUI/
 
 ### Building the Project
 
-Follow the repository workflows in
-[tooling/doc/build.md](../../../tooling/doc/build.md): generate the solution
-with `open.cmd -NoLaunch` and build it with `tooling/Build.ps1`.
+In the prompt of [dn](../../../tooling/dn/README.md):
+
+```text
+> build routing.winui
+```
 
 ### Running Tests
 
-Run the built UI tests:
-
-```powershell
-traverse Invoke-Tests --start projects/Routing/Routing.WinUI/tests --configuration Debug
+```text
+> test routing.winui.ui.tests --build
 ```
 
 ### Code Style and Standards

@@ -114,8 +114,9 @@ outlet-based content loading, but it is **not** a window context provider.
 
 ## Build & test
 
-```powershell
-./tooling/Build.ps1 -Solution projects/Oxygen.Editor.Routing/src/Oxygen.Editor.Routing.csproj
+In the prompt of [dn](../../tooling/dn/README.md):
 
-traverse Invoke-Tests --start projects/Oxygen.Editor.Routing/tests
+```text
+> build editor.routing
+> test editor.routing.tests --build
 ```

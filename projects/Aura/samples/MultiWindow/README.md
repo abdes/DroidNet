@@ -98,9 +98,10 @@ the sample's tab source (`IManagedWindow.DocumentTabSource`).
 
 ### Build and Run
 
-```powershell
-./tooling/Build.ps1 -Solution projects/Aura/samples/MultiWindow/Aura.MultiWindow.App.csproj
-dotnet run --no-build --project projects/Aura/samples/MultiWindow/Aura.MultiWindow.App.csproj
+In the prompt of [dn](../../../../tooling/dn/README.md):
+
+```text
+> run aura.multiwindow --build
 ```
 
 Or set `Aura.MultiWindow.App` as the startup project in Visual Studio and press

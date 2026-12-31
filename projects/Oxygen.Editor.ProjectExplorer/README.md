@@ -81,8 +81,10 @@ Oxygen.Editor.ProjectExplorer/
 
 3. **Build the project:**
 
-   ```powershell
-   ./tooling/Build.ps1 -Solution projects/Oxygen.Editor.ProjectExplorer/src/Oxygen.Editor.ProjectExplorer.csproj
+   In the prompt of [dn](../../tooling/dn/README.md):
+
+   ```text
+   > build editor.projectexplorer
    ```
 
 ### Configuration
@@ -231,29 +233,22 @@ folder):
 
 ### Building
 
-```powershell
-# Build the ProjectExplorer module specifically
-./tooling/Build.ps1 -Solution projects/Oxygen.Editor.ProjectExplorer/src/Oxygen.Editor.ProjectExplorer.csproj
-
-# Build all projects (from projects/ directory)
-cd projects
-.\open.cmd
+```text
+> build editor.projectexplorer
 ```
 
 ### Testing
 
-```powershell
-# Run all ProjectExplorer tests
-traverse Invoke-Tests --start projects/Oxygen.Editor.ProjectExplorer/tests
+```text
+> test editor.projectexplorer.tests --build
 ```
 
 For coverage, see [coverage](../../tooling/doc/build.md#coverage).
 
 ### Clean Build
 
-```powershell
-# Clean all artifacts
-.\clean.ps1
+```text
+> build editor.projectexplorer --clean
 ```
 
 ## Coding Standards

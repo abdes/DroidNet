@@ -464,11 +464,12 @@ contain personal overrides.
 - `reload` — reload all configuration sources
 - `exit` — quit the program
 
-### Try it (Windows PowerShell)
+### Try it
 
-```powershell
-./tooling/Build.ps1 -Solution projects/Config/samples/DroidNet.Config.Example.csproj
-dotnet run --no-build --project projects/Config/samples/DroidNet.Config.Example.csproj "$($PWD.Path)\projects\Config\samples" --mode dev
+In the prompt of [dn](../../tooling/dn/README.md):
+
+```text
+> run config.example --build
 ```
 
 ## Testing
@@ -479,10 +480,10 @@ mocking dependencies.
 
 ### Running Tests
 
-Build the tests, then run them from the repository root:
+Build the tests and run them:
 
-```shell
-traverse Invoke-Tests --start projects/Config/tests
+```text
+> test config.tests --build
 ```
 
 ### Running Tests with Code Coverage

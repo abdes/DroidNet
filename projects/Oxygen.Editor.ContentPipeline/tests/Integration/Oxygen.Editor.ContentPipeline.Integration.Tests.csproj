@@ -5,7 +5,6 @@
         <AssemblyName>$(MSBuildProjectName)</AssemblyName>
         <DroidNetTestTier>Integration</DroidNetTestTier>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-        <AccelerateBuildsInVisualStudio>false</AccelerateBuildsInVisualStudio>
     </PropertyGroup>
     <ItemGroup>
         <ProjectReference Include="../../src/Oxygen.Editor.ContentPipeline.csproj" />

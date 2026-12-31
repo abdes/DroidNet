@@ -584,12 +584,11 @@ tests/                       # (Future: unit and integration tests)
 
 ### Building
 
-```powershell
-# Build the project
-./tooling/Build.ps1 -Solution projects/Oxygen.Editor.Data/src/Oxygen.Editor.Data.csproj
+In the prompt of [dn](../../tooling/dn/README.md):
 
-# Build with detailed logging
-./tooling/Build.ps1 -Solution projects/Oxygen.Editor.Data/src/Oxygen.Editor.Data.csproj -Verbosity detailed
+```text
+> build editor.data
+> build editor.data --verbosity detailed
 ```
 
 ### Code Style
@@ -632,12 +631,9 @@ filesystem
 
 ### Running Tests (Future)
 
-```powershell
-# Run all tests
-traverse Invoke-Tests --start projects/Oxygen.Editor.Data/tests
-
-# Run generator tests only
-traverse Invoke-Tests --start projects/Oxygen.Editor.Data/Generators/tests
+```text
+> test editor.data.tests --build
+> test editor.data.generators.tests --build
 ```
 
 For coverage, see [coverage](../../tooling/doc/build.md#coverage).
@@ -659,8 +655,8 @@ Contributions are welcome! This project follows DroidNet repository conventions.
    - If you modify the source generator or attribute code, run generator unit
      tests:
 
-     ```powershell
-     traverse Invoke-Tests --start projects/Oxygen.Editor.Data/Generators/tests
+     ```text
+     > test editor.data.generators.tests --build
      ```
 
 3. **Add tests** (when test infrastructure exists)
@@ -673,8 +669,8 @@ Contributions are welcome! This project follows DroidNet repository conventions.
 
 5. **Build and verify:**
 
-   ```powershell
-   ./tooling/Build.ps1 -Solution projects/Oxygen.Editor.Data/src/Oxygen.Editor.Data.csproj
+   ```text
+   > build editor.data
    ```
 
 6. **Commit and push:**

@@ -210,25 +210,19 @@ Parse and handle complex URL patterns including:
 
 ### Building the Project
 
-Build the specific project:
+Build the specific project, in the prompt of
+[dn](../../../tooling/dn/README.md):
 
-```powershell
-./tooling/Build.ps1 -Solution projects/Routing/Routing.Router/src/Routing.Router.csproj
-```
-
-Or build the Routing solution:
-
-```powershell
-./tooling/GenerateSolution.ps1 -Scope projects/Routing -NoLaunch
-./tooling/Build.ps1 -Solution projects/Routing/Routing.sln
+```text
+> build routing.router
 ```
 
 ### Running Tests
 
 Run all tests for Routing.Router:
 
-```powershell
-traverse Invoke-Tests --start projects/Routing/Routing.Router/tests
+```text
+> test routing.router.tests --build
 ```
 
 For coverage, see [coverage](../../../tooling/doc/build.md#coverage).
@@ -310,14 +304,14 @@ These snapshots ensure URL parsing results remain consistent across changes.
 
 Run all tests:
 
-```powershell
-traverse Invoke-Tests --start projects/Routing/Routing.Router/tests
+```text
+> test routing.router.tests --build
 ```
 
 Run specific test class:
 
-```powershell
-traverse Invoke-Tests --start projects/Routing/Routing.Router/tests -- --filter ClassName~DefaultUrlParserTests
+```text
+> test routing.router.tests --build --only DefaultUrlParserTests
 ```
 
 ## Contributing

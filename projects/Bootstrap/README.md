@@ -231,30 +231,30 @@ This sets up the .NET SDK, restores tools, and configures pre-commit hooks.
 
 #### Build the specific Bootstrap module
 
-```powershell
-./tooling/Build.ps1 -Solution projects/Bootstrap/src/Bootstrap.csproj
+In the prompt of [dn](../../tooling/dn/README.md):
+
+```text
+> build bootstrap
 ```
 
 #### Build entire Bootstrap solution
 
-```powershell
-./tooling/GenerateSolution.ps1 -Scope projects/Bootstrap -NoLaunch
-./tooling/Build.ps1 -Solution projects/Bootstrap/Bootstrap.sln
+```text
+> build bootstrap --tests
 ```
 
 #### Build all projects (from repository root)
 
-```powershell
-./tooling/GenerateSolution.ps1 -NoLaunch
-./tooling/Build.ps1 -Solution AllProjects.sln
+```text
+> build all
 ```
 
 ### Running Tests
 
 #### Run Bootstrap tests only
 
-```powershell
-traverse Invoke-Tests --start projects/Bootstrap/tests
+```text
+> test bootstrap.ui.tests --build
 ```
 
 #### Run with code coverage
@@ -263,23 +263,17 @@ See [coverage](../../tooling/doc/build.md#coverage).
 
 #### Run all tests
 
-```powershell
-traverse Invoke-Tests --start projects/Bootstrap/tests
+```text
+> test all --with-ui --build
 ```
 
 ### Preferred Development Commands
 
 For faster iteration, use targeted commands rather than full solution builds:
 
-```powershell
-# Quick rebuild
-./tooling/Build.ps1 -Solution projects/Bootstrap/src/Bootstrap.csproj
-
-# Quick test run
-traverse Invoke-Tests --start projects/Bootstrap/tests
-
-# Clean build artifacts (all projects)
-.\clean.ps1
+```text
+> build bootstrap
+> test bootstrap.ui.tests --build
 ```
 
 ### Solution Generation
@@ -383,15 +377,10 @@ Examples:
 
 ### Running Tests
 
-```powershell
-# Run all Bootstrap tests
-traverse Invoke-Tests --start projects/Bootstrap/tests
-
-# Run specific test class
-traverse Invoke-Tests --start projects/Bootstrap/tests -- --filter ClassName~BootstrapperTests
-
-# With detailed output
-traverse Invoke-Tests --start projects/Bootstrap/tests -- --output Detailed
+```text
+> test bootstrap.ui.tests --build
+> test bootstrap.ui.tests --build --only BootstrapperTests
+> test bootstrap.ui.tests --build -- --output Detailed
 ```
 
 ### Test Project Conventions
@@ -504,10 +493,8 @@ bootstrap.Run();
 1. Follow the C# coding standards in [C# style](../../AGENTS.md#design-and-code)
 2. Write tests for new functionality following AAA pattern and naming
    conventions
-3. Ensure all tests pass:
-   `traverse Invoke-Tests --start projects/Bootstrap/tests`
-4. Build without warnings:
-   `./tooling/Build.ps1 -Solution projects/Bootstrap/src/Bootstrap.csproj`
+3. Ensure all tests pass: `test bootstrap.ui.tests --build`
+4. Build without warnings: `build bootstrap`
 
 ### Adding New Features
 

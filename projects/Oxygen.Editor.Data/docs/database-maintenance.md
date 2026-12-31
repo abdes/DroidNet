@@ -77,8 +77,10 @@ If you're setting up the project for the first time:
 
 2. **Build the project:**
 
-   ```powershell
-   ./tooling/Build.ps1 -Solution projects/Oxygen.Editor.Data/src/Oxygen.Editor.Data.csproj
+   In the prompt of [dn](../../../tooling/dn/README.md):
+
+   ```text
+   > build editor.data
    ```
 
 3. **The database will be created automatically** when the application first
@@ -419,8 +421,7 @@ options.UseSqlite($"Data Source={dbPath}");
 
 **Solution:**
 
-1. Build the project directly:
-   `./tooling/Build.ps1 -Solution projects/Oxygen.Editor.Data/src/Oxygen.Editor.Data.csproj`
+1. Build the project directly: `build editor.data`
 2. Fix any compilation errors
 3. Retry migration command
 

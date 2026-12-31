@@ -1,9 +1,8 @@
 # Build, analyze and package
 
-Use [Visual Studio](#visual-studio),
-[command-line verification](#command-line-verification), [tests](#tests), or
-[packaging](#packaging). Engine CMake builds are separate; the editor consumes
-an installed Debug or Release engine SDK.
+How the .NET build works and what to respect when you change it.
+[dn](../dn/README.md) builds, tests and starts the projects. Engine CMake builds
+are separate; the editor consumes an installed Debug or Release engine SDK.
 
 [Frameworks.props](../msbuild/Frameworks.props) says, once, which .NET and which
 Windows SDK the runtime projects and tests target: a project writes
@@ -25,20 +24,19 @@ and reject 32-bit hosts and compiler-host overrides. SDK-internal utilities are
 not a reason to select a 32-bit build host; their architecture is controlled by
 the SDK.
 
-Build with [Build.ps1](../Build.ps1), from any PowerShell 7. VS Code build tasks
-use it too. It selects only 64-bit Visual Studio MSBuild. It uses the
-installation that made the last C++ build, whatever shell it runs in; without
-one, the shell's, then the latest installed. To change, build once in the other
-Visual Studio, or pass `-VisualStudio Community`. It has no 32-bit fallback. Do
-not start it while someone else is building the same output configuration.
-
-```powershell
-.\tooling\Build.ps1 -Solution projects\Oxygen.Editor\src\Oxygen.Editor.App.csproj -Configuration Debug
-# Inspect tool selection without building or restoring.
-.\tooling\Build.ps1 -Solution projects\Oxygen.Editor\src\Oxygen.Editor.App.csproj -WhatIf
-```
+`dn` selects only 64-bit Visual Studio MSBuild, and has no 32-bit fallback.
 
 ## Visual Studio
+
+**Build with `dn`, and use Visual Studio to debug.** Its own check of what is
+out of date goes by the times of files, and misses some that another program
+writes. Nothing here helps it with that. Turn off its build before debugging:
+**Tools > Options > Projects and Solutions > Build and Run**, **On Run, when
+projects are out of date: Never build**.
+
+An open solution also restores and prepares projects in the background when a
+project file or a shared file changes, in the same `obj` folders. Let it finish
+before a build, or close it.
 
 Generate a scoped solution with the project's `open.cmd`, or use
 [GenerateSolution.ps1](../GenerateSolution.ps1). See
@@ -71,53 +69,26 @@ cross-package duplicates are disabled individually. Distinct correctness rules
 remain enabled. Do not globally disable `RunAnalyzers`, remove source-generator
 references, or use bulk code fixes to silence an infrastructure check.
 
-## Command-line verification
+## Analysis
 
-Every build goes through the same script, including the C# projects that
-reference the C++/CLI bridge:
-
-```powershell
-.\tooling\Build.ps1 -Solution projects\Projects.sln
-.\tooling\Build.ps1 -Solution projects\Oxygen.Editor\src\Oxygen.Editor.App.csproj -Configuration Release
-```
-
-For explicit automated analysis, opt in on a separate invocation:
-
-```powershell
-.\tooling\Build.ps1 -Solution projects\Oxygen.Editor\src\Oxygen.Editor.App.csproj -Arguments '/p:RunAnalyzersDuringBuild=true'
-```
-
-This invocation may compile affected C# inputs to run analysis. Visual Studio's
-Analyze command operates on its loaded workspace. Analysis does not substitute
-for build or runtime tests. Avoid simultaneous builds against the same output
-configuration. Do not regenerate or edit CMake-generated engine projects.
+`build editor --analyze` runs the C# analyzers. It may compile affected C#
+inputs to do so. Visual Studio's Analyze command operates on its loaded
+workspace. Analysis does not substitute for build or runtime tests. Do not
+regenerate or edit CMake-generated engine projects.
 
 ## Tests
 
-Build first, then use **Test Explorer** or the repository runner. The commands
-of this page that start with `traverse` or `python` need the repository's Python
-environment: run `.venv\Scripts\Activate.ps1` once in the shell.
-
-```powershell
-traverse Invoke-Tests --start projects/Storage/tests --configuration Debug
-traverse Invoke-Tests --start projects/Oxygen.Editor.ContentPipeline/tests --timeout 900
-traverse Invoke-Tests --start projects/Oxygen.Editor.Interop/test/native --configuration Release
-```
-
-The runner uses each project's evaluated target paths. C# tests, including
-WinUI, run their MTP executable; native C++ tests use VSTest. It tests every
-declared framework unless `--framework` selects one. UI tests may open a test
-window. Failures and timeouts fail the command; the default timeout is 300
-seconds per process. Forward runner-specific options after `--`.
+C# tests, including WinUI, are MSTest programs; native C++ tests use VSTest.
+`dn` runs both, for every framework a project declares.
 
 ### Coverage
 
 Coverage is switched on when the test project is built, then asked for when the
 tests run:
 
-```powershell
-.\tooling\Build.ps1 -Solution projects\Storage\tests\Storage.Tests.csproj -Arguments '/p:EnableMicrosoftTestingExtensionsCodeCoverage=true'
-traverse Invoke-Tests --start projects/Storage/tests -- --coverage --coverage-output-format cobertura
+```text
+> build storage.tests --property EnableMicrosoftTestingExtensionsCodeCoverage=true
+> test storage.tests -- --coverage --coverage-output-format cobertura
 ```
 
 The run prints the path of the report. The next ordinary build switches coverage
@@ -136,13 +107,6 @@ on the UI thread. Tests reuse it; fixture cleanup unloads content without
 creating a window. Discovery and dispatcher-only tests remain window-free. The
 host closes an existing window and exits when the runner finishes.
 
-Build, then run selected tests without rebuilding:
-
-```powershell
-traverse Invoke-Tests --start projects/Oxygen.Editor.ContentExplorer/tests/UI -- --filter FullyQualifiedName~AssetStatusUpdatesPreserve
-traverse Invoke-Tests --start projects/UITests.Shared/tests -- --filter FullyQualifiedName~ReusesWindowAcrossContentLoads
-```
-
 `global.json` pins the stable MSTest SDK, from nuget.org.
 [DroidNet #19](https://github.com/abdes/DroidNet/issues/19) records the
 completed version adoption. The DynamicTree UI suite passed in Debug and
@@ -155,25 +119,11 @@ localized satellites otherwise enter the Windows PRI index without a neutral
 file candidate, causing `PRI263`. Application localization and the test thread's
 culture remain unchanged; warnings are not suppressed.
 
-Build-infrastructure regression checks:
-
-```powershell
-python -m unittest discover -s tooling/tests -v
-```
-
-These verify evaluated paths, analysis separation, duplicate diagnostics,
-process failure propagation and SDK receipt invalidation. Generated probes and
-logs live under ignored `artifacts/`; no engine build is performed.
-
 ## Packaging
 
 Only reusable DroidNet libraries opt into NuGet packaging. Both Debug and
-Release ordinary builds have `GeneratePackageOnBuild=false`. To produce a
-Release package:
-
-```powershell
-.\tooling\Build.ps1 -Solution projects\Storage\src\Storage.csproj -Configuration Release -Arguments '/t:Pack'
-```
+Release ordinary builds have `GeneratePackageOnBuild=false`. `pack storage`
+makes a Release package.
 
 NuGet packages go to `artifacts/package/Release`. Generator packages retain
 their analyzer assemblies and required dependencies. SDK packing is used
@@ -203,18 +153,29 @@ files.
 - `tooling/msbuild/Artifacts.props`: artifact root and native intermediate root.
 - `tooling/msbuild/ArtifactPivots.props`: configuration/framework/RID identity,
   evaluated after the managed project's framework properties.
+- `CollectOwnResources`, in `Directory.build.targets`, replaces the WinUI step
+  that listed the files of all references, through every path between projects.
+  Only MSIX packaging uses that step.
+- `RequireXamlSecondPass`, there too, tells the XAML compiler when it must write
+  its code again. In any other build it skips the project.
+- The Windows Runtime generator for trimming and ahead-of-time compilation is
+  off: its output differs in each run, so a changed comment compiled every
+  project that uses the library. `--aot` turns it on. Use it for a build that is
+  published trimmed or ahead of time; the output folders are the same, so
+  changing between the two compiles all the C# again. The editor itself cannot
+  be compiled ahead of time, because its engine bridge is C++/CLI.
+- `Common.props` has the one version of everything, which is raised by hand. No
+  build output contains the commit: with it, each commit would make every
+  library out of date. So Source Link is off.
 - `Directory.packages.props`: NuGet versions; `.config/dotnet-tools.json`: CLI
   tools.
 - `NativeSdkReceipt.targets`: DLL identity for assembly metadata, and a separate
   header/library fingerprint for native compilation. Unchanged headers are not
   rewritten. DLL-only identity changes do not force every native source to
-  compile. The project keeps Visual Studio's fast up-to-date check: a tracking
-  log pair declares the SDK DLLs as inputs, and the compiler and linker logs
-  cover the headers and import libraries.
+  compile.
 
-Only ordinary non-WinUI SDK projects default to VS build acceleration. Projects
-with custom helper-process staging explicitly opt out. Actual source generation,
-SDK compatibility checks and required runtime copies remain build dependencies.
+Actual source generation, SDK compatibility checks and required runtime copies
+remain build dependencies.
 
 ## Incremental build baseline
 
@@ -234,5 +195,4 @@ entry point and command when establishing a new comparison.
 
 The ordinary C# consumer check preserves `Controls.DynamicTree.dll` when
 `Collections` recompiles without an API change. The WinUI editor still
-regenerates in that scenario; build acceleration stays limited to ordinary SDK
-projects.
+regenerates in that scenario.

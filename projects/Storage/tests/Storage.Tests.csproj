@@ -4,7 +4,6 @@
 
     <PropertyGroup>
         <!-- This project stages a helper process after Build. -->
-        <AccelerateBuildsInVisualStudio>false</AccelerateBuildsInVisualStudio>
         <TargetFramework>$(NetWindowsTarget)</TargetFramework>
 
         <RootNamespace>DroidNet.Storage.Tests</RootNamespace>

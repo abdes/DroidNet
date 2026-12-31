@@ -21,16 +21,15 @@ input. `open.cmd` includes all three projects by default:
 ./tooling/GenerateSolution.ps1 -Scope projects/Oxygen.Editor.ContentPipeline -TestScope Unit -SolutionPath artifacts/ContentPipeline.Unit.sln -Launch
 ```
 
-Build in Visual Studio or with Visual Studio MSBuild. Then run selected tests in
-Test Explorer, or use the repository command without rebuilding:
+Run selected tests in Test Explorer, or build and run them here.
 
-```powershell
-traverse Invoke-Tests --start projects/Oxygen.Editor.ContentPipeline/tests/Unit -- --filter FullyQualifiedName~AssetCookStatusTests
-traverse Invoke-Tests --start projects/Oxygen.Editor.ContentPipeline/tests/Integration -- --filter FullyQualifiedName~PublisherTerminationTests
-traverse Invoke-Tests --start projects/Oxygen.Editor.ContentPipeline/tests/Benchmarks
+In the prompt of [dn](../../../tooling/dn/README.md):
+
+```text
+> test editor.contentpipeline.unit.tests --build --only AssetCookStatusTests
+> test editor.contentpipeline.integration.tests --build --only PublisherTerminationTests
+> test editor.contentpipeline.benchmarks.tests --build
 ```
-
-Selecting the entire `tests` directory includes every program below it.
 
 Integration runs at most two test classes concurrently; cases within each class
 remain sequential. Process-wide exception probes opt out with
@@ -89,6 +88,6 @@ elapsed times for that subset, not a full-suite performance claim.
 | Production cooking compatibility, serial            |  48.1 s |
 | Production cooking compatibility, two class workers |  25.8 s |
 
-```powershell
-traverse Invoke-Tests --start projects/Oxygen.Editor.ContentPipeline/tests/Integration -- --filter 'FullyQualifiedName~TransitiveLibraryTests|FullyQualifiedName~ImportReplacementTests'
+```text
+> test editor.contentpipeline.integration.tests --build -- --filter "FullyQualifiedName~TransitiveLibraryTests|FullyQualifiedName~ImportReplacementTests"
 ```

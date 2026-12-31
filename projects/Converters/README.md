@@ -77,13 +77,11 @@ Add a project reference in your `.csproj` file:
 
 #### Option 3: Build from Source
 
-```bash
-# Clone the repository and navigate to the Converters project
-# Build the library
-./tooling/Build.ps1 -Solution projects/Converters/src/Converters.csproj
+In the prompt of [dn](../../tooling/dn/README.md):
 
-# Run tests
-traverse Invoke-Tests --start projects/Converters/tests
+```text
+> build converters
+> test converters.ui.tests --build
 ```
 
 ## Project Structure
@@ -201,20 +199,15 @@ public class StringByKeyConverter : DictionaryValueConverter<string> { }
 
 ### Building
 
-```bash
-# Build the library only
-./tooling/Build.ps1 -Solution projects/Converters/src/Converters.csproj
-
-# Build with tests
-./tooling/GenerateSolution.ps1 -Scope projects/Converters -NoLaunch
-./tooling/Build.ps1 -Solution projects/Converters/Converters.sln
+```text
+> build converters
+> build converters --tests
 ```
 
 ### Testing
 
-```bash
-# Run unit tests
-traverse Invoke-Tests --start projects/Converters/tests
+```text
+> test converters.ui.tests --build
 ```
 
 For coverage, see [coverage](../../tooling/doc/build.md#coverage).

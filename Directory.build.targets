@@ -101,10 +101,6 @@
     </PropertyGroup>
     <!-- End Code Quality -->
 
-    <PropertyGroup Condition="'$(MSBuildProjectExtension)' == '.csproj' and '$(AccelerateBuildsInVisualStudio)' == '' and '$(UseWinUI)' != 'true'">
-        <AccelerateBuildsInVisualStudio>true</AccelerateBuildsInVisualStudio>
-    </PropertyGroup>
-
     <!-- Package metadata depends on the project's final values. -->
     <PropertyGroup Condition="'$(IsPackable)' == 'true'">
         <PackageTags>$(CommonTags);$(PackageTags)</PackageTags>
@@ -117,119 +113,143 @@
         <None Include="$(_ProjectReadmePath)" Condition="Exists('$(_ProjectReadmePath)')" Pack="true" PackagePath="/" />
     </ItemGroup>
 
-    <!-- Git Versioning -->
-    <ItemGroup>
-        <PackageReference Include="Nerdbank.GitVersioning" Condition="!Exists('packages.config')">
-            <PrivateAssets>all</PrivateAssets>
-        </PackageReference>
-    </ItemGroup>
-    <!-- End Git Versioning -->
-
-    <Target Name="PrepareReleaseNotes" BeforeTargets="GenerateNuspec" DependsOnTargets="GetBuildVersion">
+    <Target Name="PrepareReleaseNotes" BeforeTargets="GenerateNuspec">
         <PropertyGroup>
             <PackageReleaseNotes Condition="'$(RepositoryUrl)'!=''">$(RepositoryUrl)/releases/tag/v$(Version)</PackageReleaseNotes>
         </PropertyGroup>
     </Target>
 
     <!--
-      Visual Studio's fast up-to-date check knows the files a project copies
-      from its direct references, not the ones ResolveAssemblyReference copies
-      from deeper ones, such as the C++/CLI Interop reached through
-      Oxygen.Editor.Runtime. A rebuilt Interop then leaves the editor app "up to
-      date" next to a stale copy. Declare every copy-local file built by this
-      repository as a copied output, so the check compares it with its source.
-    -->
-    <Target Name="DeclareRepositoryCopyLocalUpToDateItems"
-            BeforeTargets="CollectUpToDateCheckBuiltDesignTime"
-            DependsOnTargets="ResolveAssemblyReferences"
-            Condition="'$(MSBuildProjectExtension)' == '.csproj' and '$(UseArtifactsOutput)' == 'true'">
-        <PropertyGroup>
-            <_RepositoryArtifactsBin>$([MSBuild]::NormalizeDirectory($(ArtifactsPath), 'bin'))</_RepositoryArtifactsBin>
-        </PropertyGroup>
-        <ItemGroup>
-            <_RepositoryCopyLocal Include="@(ReferenceCopyLocalPaths)"
-                                  Condition="$([System.String]::new('%(FullPath)').StartsWith('$(_RepositoryArtifactsBin)', StringComparison.OrdinalIgnoreCase))" />
-            <UpToDateCheckBuilt Include="@(_RepositoryCopyLocal->'$(OutDir)%(DestinationSubDirectory)%(Filename)%(Extension)')"
-                                Original="%(_RepositoryCopyLocal.FullPath)" />
-        </ItemGroup>
-    </Target>
+      WinUI gathers the resources of a project before it writes the project's
+      .pri file. The SDK does it with GetMrtPackagingOutputs, a target made for
+      MSIX packages: it lists every file of the project and of all its
+      references, once for each path through the project graph. The editor has
+      63 referenced projects and 11,000 paths: 22 seconds in every build, even
+      when nothing changed. In Visual Studio it also ends in MSB4006, a circular
+      dependency between the design-time builds of the projects.
 
-    <!--
-      Visual Studio intermittently reports "MSB4006: There is a circular
-      dependency in the target dependency graph involving target
-      GetMrtPackagingOutputs" on WinUI libraries; command-line builds never do.
+      An unpackaged build needs only the project's own content and XAML and, for
+      a program, the .pri files of its references, which are already resolved.
+      CollectOwnResources gathers those, in the form the SDK's next targets
+      read. _ExpandPriFiles only prepares a package, so it is left out too.
 
-      Microsoft.Windows.SDK.BuildTools.MSIX (MrtCore.PriGen.targets) hooks
-      _MrtCoreUpToDateCheckInput before CollectUpToDateCheckInputDesignTime,
-      the fast up-to-date check that only design-time builds run. It depends
-      on GetMrtPackagingOutputs, a packaging target that calls itself on every
-      transitive project reference and runs its output groups through
-      CallTarget, as child builds of the same project. Visual Studio runs the
-      design-time builds of all projects concurrently in one build session, so
-      a library receives overlapping requests from its own build and from each
-      dependent's recursion. They can wait on each other, and the MSBuild
-      scheduler reports that wait cycle as MSB4006.
-
-      A library's PRI inputs are its own resources, manifest and PRI payload,
-      so collect only those. Content and embedded XAML stay tracked by the
-      managed fast up-to-date check. Applications keep the SDK default.
+      MSIX packaging keeps the SDK's target. Remove this once
+      GetMrtPackagingOutputs no longer calls itself on the references.
 
       - https://github.com/microsoft/WindowsAppSDK/issues/3753
         (_MrtCoreUpToDateCheckInput recursively calls GetMrtPackagingOutputs
         during design-time builds; open)
-      - https://github.com/microsoft/WindowsAppSDK/issues/1898
-        (origin of the MRT Core fast up-to-date check integration)
-      - https://learn.microsoft.com/visualstudio/msbuild/errors/msb4006
-      - https://github.com/dotnet/msbuild/blob/main/src/Build/BackEnd/Components/Scheduler/SchedulableRequest.cs
-        (cross-request circular dependency detection)
     -->
-    <PropertyGroup Condition="'$(UseWinUI)' == 'true' and '$(OutputType)' == 'Library'">
-        <_MrtCoreUpToDateCheckInputDependsOn>_GetPriFilesFromPayload</_MrtCoreUpToDateCheckInputDependsOn>
+    <PropertyGroup Condition="'$(EnableCoreMrtTooling)' == 'true' and '$(DroidNetMsixPackagingEnabled)' != 'true'">
+        <!-- A property function escapes the semicolons of its result. Unescape makes it a list again. -->
+        <PrepareForRunDependsOn>$([MSBuild]::Unescape($(PrepareForRunDependsOn.Replace('GetMrtPackagingOutputs', 'CollectOwnResources'))))</PrepareForRunDependsOn>
+        <_MrtCoreUpToDateCheckInputDependsOn>$([MSBuild]::Unescape($(_MrtCoreUpToDateCheckInputDependsOn.Replace('GetMrtPackagingOutputs', 'CollectOwnResources'))))</_MrtCoreUpToDateCheckInputDependsOn>
+        <_GenerateProjectPriFileDependsOn>$([MSBuild]::Unescape($(_GenerateProjectPriFileDependsOn.Replace('_ExpandPriFiles;', ''))))</_GenerateProjectPriFileDependsOn>
+
+        <CollectOwnResourcesDependsOn>_CalculateXbfSupport;ContentFilesProjectOutputGroup</CollectOwnResourcesDependsOn>
+        <CollectOwnResourcesDependsOn Condition="'$(IncludeCustomOutputGroupForPackaging)' == 'true'">$(CollectOwnResourcesDependsOn);CustomOutputGroupForPackaging</CollectOwnResourcesDependsOn>
+        <CollectOwnResourcesDependsOn Condition="'$(ShouldComputeInputPris)' == 'true'">$(CollectOwnResourcesDependsOn);ResolveReferences</CollectOwnResourcesDependsOn>
+    </PropertyGroup>
+
+    <Target Name="CollectOwnResources" DependsOnTargets="$(CollectOwnResourcesDependsOn)">
+        <!-- The SDK and the project can both name an image. -->
+        <RemoveDuplicates Inputs="@(ContentFilesProjectOutputGroupOutput)">
+            <Output TaskParameter="Filtered" ItemName="_OwnContent" />
+        </RemoveDuplicates>
+
+        <ItemGroup>
+            <PackagingOutputs Include="@(_OwnContent)">
+                <OutputGroup>ContentFilesProjectOutputGroup</OutputGroup>
+                <ProjectName>$(ProjectName)</ProjectName>
+                <TargetPath Condition="'$(PriInitialPath)' != ''">$(PriInitialPath)\%(_OwnContent.TargetPath)</TargetPath>
+            </PackagingOutputs>
+
+            <!-- Compiled XAML is embedded in the .pri file. -->
+            <PackagingOutputs Include="@(CustomOutputGroupForPackagingOutput)" Condition="'%(Extension)' == '.xbf' and '$(_SupportXbfAsEmbedFileResources)' == 'true'">
+                <OutputGroup>EmbedOutputGroupForPackaging</OutputGroup>
+                <ProjectName>$(ProjectName)</ProjectName>
+                <TargetPath Condition="'$(PriInitialPath)' != ''">$(PriInitialPath)\%(CustomOutputGroupForPackagingOutput.TargetPath)</TargetPath>
+            </PackagingOutputs>
+            <PackagingOutputs Include="@(CustomOutputGroupForPackagingOutput)" Condition="'%(Extension)' != '.xbf' or '$(_SupportXbfAsEmbedFileResources)' != 'true'">
+                <OutputGroup>CustomOutputGroupForPackaging</OutputGroup>
+                <ProjectName>$(ProjectName)</ProjectName>
+                <TargetPath Condition="'$(PriInitialPath)' != ''">$(PriInitialPath)\%(CustomOutputGroupForPackagingOutput.TargetPath)</TargetPath>
+            </PackagingOutputs>
+
+            <!-- The source of compiled XAML stays out. -->
+            <_CompiledXamlSource Include="$([System.IO.Path]::ChangeExtension('%(PackagingOutputs.Identity)', '.xaml'))" Condition="'%(Extension)' == '.xbf'" />
+            <PackagingOutputs Remove="@(_CompiledXamlSource)" />
+        </ItemGroup>
+
+        <ItemGroup Condition="'$(ShouldComputeInputPris)' == 'true'">
+            <_ReferencedPri Include="@(_ReferenceRelatedPaths->'%(FullPath)')" Condition="'%(Extension)' == '.pri'" />
+            <_ReferencedPri Include="@(ReferenceCopyLocalPaths->'%(FullPath)')" Condition="'%(Extension)' == '.pri'" />
+            <PackagingOutputs Include="@(_ReferencedPri)">
+                <OutputGroup>PriFilesOutputGroup</OutputGroup>
+                <ProjectName>$(ProjectName)</ProjectName>
+            </PackagingOutputs>
+        </ItemGroup>
+    </Target>
+
+    <!--
+      The XAML compiler runs in every build of a project. It skips its work when
+      nothing changed, but in Windows App SDK 2.7.2 it never does: it compares
+      a setting that nobody set, null, with the empty text that it saved, and
+      believes that the setting changed. An empty list ("," here) is the same
+      text in both places.
+      https://github.com/microsoft/microsoft-ui-xaml/issues/11264, whose fix
+      (commit ce96a1586e) is not in 2.7.2. Remove the two properties once a
+      release has it.
+    -->
+    <PropertyGroup Condition="'$(UseWinUI)' == 'true'">
+        <EnabledXamlOptionalChanges Condition="'$(EnabledXamlOptionalChanges)' == ''">,</EnabledXamlOptionalChanges>
+        <DisabledXamlOptionalChanges Condition="'$(DisabledXamlOptionalChanges)' == ''">,</DisabledXamlOptionalChanges>
     </PropertyGroup>
 
     <!--
-      TODO: Remove this target once a Windows App SDK release has the fix of
-      https://github.com/microsoft/microsoft-ui-xaml/issues/11264
-      (commit ce96a1586e). The issue is closed, but 2.7.2 does not have the fix.
-      Before removing it, build, change the type of an x:Bind property without
-      touching the XAML, and build again: once with the type in the same
-      project, once in a referenced project. Both must build.
-
       The XAML compiler writes the x:Bind code of a page (Page.g.cs) in its
-      second pass, from the types that a temporary compile (XamlPreCompile)
-      just produced. Its first pass must empty the files of the previous build:
-      they can name types that have changed since.
+      second pass, or puts back the code of the previous build. It decides by the
+      public surface of the project, and its first pass has already recorded the
+      changes of the references. So it puts back wrong code when the type of a
+      bound property changes in another project, or behind an internal member, and
+      every build fails until the page is edited.
 
-      Windows App SDK 2.7.2 leaves the file of a page whose XAML did not change.
-      It believes that a setting changed in every build, because it compares a
-      setting that nobody set, null, with the empty text that it saved, and then
-      it skips that step. When the type of a bound property changes, the old
-      Page.g.cs fails the temporary compile, the second pass never runs, and
-      every build fails until the page is edited or the intermediate files are
-      deleted.
+      Here the second pass does its work when a source file, a reference or the
+      project changed since it last did. Reference assemblies change only with
+      what they expose, so a change inside a method of another project does not
+      count. A page whose code comes out the same keeps its file.
 
-      This does what the first pass skipped, in the same way: the content goes
-      to Page.g.cs.backup, where the second pass looks for it, and the time
-      stays, so a build without changes compiles nothing.
+      CreateProperty, not PropertyGroup: MSBuild evaluates a PropertyGroup also
+      in a target that it skips.
 
-      The issue suggests giving the setting an empty list (","). The first pass
-      then empties the files, but after a type changes in a referenced project,
-      the second pass puts the old ones back, and the build fails again.
+      To check it, build, change the type of an x:Bind property without touching
+      the XAML, and build again: once with the type in the same project, once in a
+      referenced project. Both must build.
 
       - https://github.com/microsoft/microsoft-ui-xaml/blob/winui3/release/2.7.2/src/src/XamlCompiler/BuildTasks/CompileXamlInternal.cs
-        (ShortcutBackupRestoreGeneratedPass2Files_WhenNothingExternalHasChanged
-        and DidXamlOptionalChangesChange)
+        (DoExecute, DidAssembliesChange)
     -->
-    <Target Name="EmptySecondPassXamlCode" BeforeTargets="XamlPreCompile"
-            Condition="'$(DesignTimeBuild)' != 'true' and '@(_GeneratedCodeFiles)' != ''">
+    <PropertyGroup>
+        <_XamlSecondPassStamp>$(IntermediateOutputPath)XamlSecondPass.stamp</_XamlSecondPassStamp>
+    </PropertyGroup>
+
+    <Target Name="RequireXamlSecondPass" BeforeTargets="MarkupCompilePass2"
+            DependsOnTargets="FindReferenceAssembliesForReferences"
+            Condition="Exists('$(_XamlSecondPassStamp)')"
+            Inputs="$(MSBuildAllProjects);$(ProjectAssetsFile);@(Compile);@(ReferencePathWithRefAssemblies)"
+            Outputs="$(_XamlSecondPassStamp)">
+        <CreateProperty Value="false">
+            <Output TaskParameter="ValueSetByTask" PropertyName="XAMLFingerprint" />
+        </CreateProperty>
+    </Target>
+
+    <Target Name="RecordXamlSecondPass" AfterTargets="MarkupCompilePass2"
+            Condition="'@(Page)' != '' or '@(ApplicationDefinition)' != ''">
+        <Touch Files="$(_XamlSecondPassStamp)" AlwaysCreate="true"
+               Condition="'$(XAMLFingerprint)' == 'false' or !Exists('$(_XamlSecondPassStamp)')" />
         <ItemGroup>
-            <_SecondPassXamlCode Include="@(_GeneratedCodeFiles)" KeepDuplicates="false"
-                                 Condition="$([System.String]::Copy('%(Filename)').EndsWith('.g')) and Exists('%(FullPath)')" />
-            <_StaleXamlCode Include="@(_SecondPassXamlCode)" WrittenAt="%(ModifiedTime)"
-                            Condition="$([System.IO.File]::ReadAllText('%(FullPath)').Length) != 0" />
+            <FileWrites Include="$(_XamlSecondPassStamp)" />
         </ItemGroup>
-        <Move SourceFiles="@(_StaleXamlCode)" DestinationFiles="@(_StaleXamlCode->'%(FullPath).backup')" />
-        <Touch Files="@(_StaleXamlCode)" Time="%(_StaleXamlCode.WrittenAt)" AlwaysCreate="true" />
     </Target>
 
     <!--

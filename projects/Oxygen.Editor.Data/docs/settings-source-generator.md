@@ -427,8 +427,7 @@ Runtime integration tests verify the full pipeline:
 
 **Test Execution:**
 
-- Run generator tests with:
-  `traverse Invoke-Tests --start projects/Oxygen.Editor.Data/Generators/tests`
+- Run generator tests with: `test editor.data.generators.tests --build`
 - Tests use MSTest framework and are integrated into CI/CD pipelines.
 
 ## Future Enhancements
