@@ -59,6 +59,9 @@ A base class for view models that host content in multiple outlets:
 #### Integration Services
 
 - `WindowContextProvider` - Manages window-specific navigation context
+- `IWindowSource` - Gives the router the window of a target. By default it is
+  the `Window` that the container has with the target as its key. An application
+  that makes its windows in its own way registers another one
 - `WindowRouteActivator` - Activates routes within windowed contexts
 - `HostBuilderExtensions` - Registers routing services in DryIoc container
 
@@ -175,6 +178,8 @@ Routing.WinUI/
 │   ├── IOutletContainer.cs           # Contract for outlet containers
 │   ├── RouterOutlet.cs              # Main outlet control
 │   ├── RouterOutlet.xaml            # Outlet UI templates and styles
+│   ├── IWindowSource.cs              # Gives the window of a target
+│   ├── KeyedWindowSource.cs          # The default one, over the container
 │   ├── WindowContextProvider.cs      # Window-specific navigation context
 │   ├── WindowNavigationContext.cs    # Navigation context data
 │   ├── WindowRouteActivator.cs       # Route activation in windows

@@ -111,6 +111,7 @@ public static class HostBuilderExtensions
 
         container.Register<IRouterStateManager, RouterStateManager>(Reuse.Singleton);
         container.Register<RouterContextManager>(Reuse.Singleton);
+        container.Register<IWindowSource, KeyedWindowSource>(Reuse.Singleton);
         container.Register<IContextProvider<NavigationContext>, WindowContextProvider>(Reuse.Singleton);
         container.RegisterDelegate<IContextProvider>(r => r.Resolve<IContextProvider<NavigationContext>>());
         container.Register<IRouteActivator, WindowRouteActivator>(Reuse.Singleton);

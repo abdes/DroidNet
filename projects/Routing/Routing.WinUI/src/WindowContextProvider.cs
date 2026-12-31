@@ -4,7 +4,6 @@
 
 using System.Diagnostics;
 using DroidNet.Routing.Events;
-using DryIoc;
 using Microsoft.UI.Xaml;
 
 namespace DroidNet.Routing.WinUI;
@@ -12,23 +11,20 @@ namespace DroidNet.Routing.WinUI;
 /// <summary>
 /// A router context provider that binds navigation contexts to WinUI window instances.
 /// </summary>
-/// <param name="container">
-/// The IoC container used to resolve window instances. The container must have window types
-/// registered with appropriate target keys.
-/// </param>
+/// <param name="windows">Gives the window of a target.</param>
 /// <remarks>
 /// <para>
 /// The window context provider manages the relationship between navigation contexts and WinUI windows
-/// in the application. Each context is associated with a specific window instance, which is resolved
-/// from the dependency container using the navigation target as a key. This enables sophisticated
+/// in the application. Each context is associated with a specific window instance, which an
+/// <see cref="IWindowSource"/> gives for the navigation target. This enables sophisticated
 /// window-based navigation scenarios where different parts of the application can be displayed in
 /// separate windows.
 /// </para>
 /// <para>
-/// Window instantiation behavior is controlled through the dependency container's registration. When
-/// registering window types, you can specify them as singletons to reuse the same window instance
-/// across multiple navigation requests, or as transient to create new windows for each navigation. This
-/// flexibility allows you to implement both single-window and multi-window navigation patterns.
+/// By default the window is the one that the dependency container has with the target as its key.
+/// Register it as a singleton to reuse the same window instance across multiple navigation requests,
+/// or as transient to create a new window for each navigation. This flexibility allows you to
+/// implement both single-window and multi-window navigation patterns.
 /// </para>
 /// <para>
 /// Since the default router navigation target (<see cref="Target.Self"/>) uses the currently active
@@ -38,10 +34,8 @@ namespace DroidNet.Routing.WinUI;
 /// </para>
 /// </remarks>
 /// <seealso cref="HostBuilderExtensions.ConfigureRouter"/>
-internal sealed class WindowContextProvider(IContainer container) : IContextProvider<NavigationContext>
+internal sealed class WindowContextProvider(IWindowSource windows) : IContextProvider<NavigationContext>
 {
-    private readonly IContainer container = container;
-
     /// <inheritdoc />
     public event EventHandler<ContextEventArgs>? ContextChanged;
 
@@ -70,8 +64,8 @@ internal sealed class WindowContextProvider(IContainer container) : IContextProv
     /// </returns>
     /// <remarks>
     /// <para>
-    /// This method resolves a window from the dependency container using the target as a key.
-    /// If the resolved window matches the window in the current context, the current context
+    /// This method asks for the window of the target.
+    /// If that window matches the window in the current context, the current context
     /// is reused to maintain state continuity.
     /// </para>
     /// <para>
@@ -85,7 +79,7 @@ internal sealed class WindowContextProvider(IContainer container) : IContextProv
             currentContext is null or WindowNavigationContext,
             "expecting the router context to have been created by me");
 
-        var window = this.container.Resolve<Window>(serviceKey: target);
+        var window = windows.GetWindow(target);
 
         // If the current context is valid, and we're getting the same Window
         // instance than what we currently have, we just reuse the current
