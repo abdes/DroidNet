@@ -7,10 +7,12 @@ using DroidNet.Docking;
 using DroidNet.Docking.Layouts;
 using DroidNet.Docking.Workspace;
 using DroidNet.Routing;
+using DroidNet.Storage;
 using Moq;
 using Oxygen.Editor.Data.Kept;
 using Oxygen.Editor.Data.Services;
 using Oxygen.Editor.Data.Settings;
+using Oxygen.Editor.Documents;
 using Oxygen.Editor.Shell.Commands;
 using Oxygen.Editor.Shell.Contributions;
 using Oxygen.Editor.Shell.Documents;
@@ -28,6 +30,7 @@ public sealed class DockingPlacementServiceTests : IDisposable
     private readonly Mock<IRouter> router = new();
     private readonly List<RouteChangeItem> navigated = [];
     private readonly CookingModel retained = new();
+    private readonly OpenDocuments documents = new([], Mock.Of<IAtomicFileStore>());
     private readonly WorkspaceLayouts layouts;
     private readonly DockingPlacementService sut;
 
@@ -49,10 +52,11 @@ public sealed class DockingPlacementServiceTests : IDisposable
         this.panelRoutes = new PanelRoutes(this.router.Object, context, this.docker);
         this.layouts = new WorkspaceLayouts(
             new WorkspaceLayoutContext(SettingContext.Project("P"), Guid.NewGuid(), "renderer:dx", []),
-            this.router.Object,
             this.docker,
             this.panelRoutes,
             contributions,
+            Mock.Of<IDocumentArea>(),
+            new DocumentEditors(this.documents, []),
             new KeptStates(Mock.Of<IEditorSettingsManager>()),
             Mock.Of<ICommandService>(commands => commands.Register(It.IsAny<ICommandHandler>()) == Mock.Of<IDisposable>()),
             Mock.Of<IOperationResultPublisher>());
@@ -65,6 +69,7 @@ public sealed class DockingPlacementServiceTests : IDisposable
         this.layouts.Dispose();
         this.panelRoutes.Dispose();
         this.docker.Dispose();
+        this.documents.Dispose();
     }
 
     /// <summary>A closed panel, such as Cooking when a cook is asked for, is docked again with the view model the window kept.</summary>

@@ -54,11 +54,11 @@ internal sealed partial class Notes : IDisposable
                 : null;
     }
 
-    internal sealed class NoteKind : IDocumentKind
+    internal sealed class NoteKind(string name = "Note", string suffix = ".note") : IDocumentKind
     {
-        public string Name => "Note";
+        public string Name => name;
 
-        public IReadOnlyList<string> FileSuffixes { get; } = [".note"];
+        public IReadOnlyList<string> FileSuffixes { get; } = [suffix];
 
         public Task<DocumentDecodeResult> DecodeAsync(DocumentFile file, ReadOnlyMemory<byte> content, DocumentDecodeContext context, CancellationToken cancellationToken)
             => Task.FromResult(DocumentDecodeResult.Decoded(new NoteContent()));

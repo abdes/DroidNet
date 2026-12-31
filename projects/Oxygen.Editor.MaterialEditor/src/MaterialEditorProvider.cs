@@ -40,8 +40,14 @@ public sealed class MaterialEditorProvider(
     IUnsavedCookInputs unsavedInputs,
     ILoggerFactory? loggerFactory = null) : IDocumentEditorProvider
 {
-    /// <inheritdoc/>
+    /// <summary>The name of the layout that a workspace has while a material is active.</summary>
+    public const string LayoutName = "material";
+
+    /// <inheritdoc />
     public DocumentEditorDescriptor Editor { get; } = new(
         kind,
-        tab => new MaterialEditorViewModel(tab, edits, assets, hosting.DispatcherScheduler, cook, session, loggerFactory, inputCommitter, documents.Value, unsavedInputs));
+        tab => new MaterialEditorViewModel(tab, edits, assets, hosting.DispatcherScheduler, cook, session, loggerFactory, inputCommitter, documents.Value, unsavedInputs))
+    {
+        Layout = LayoutName,
+    };
 }

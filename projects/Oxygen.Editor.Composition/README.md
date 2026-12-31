@@ -22,19 +22,19 @@ Design:
 
 ## Layout
 
-| Path                     | Holds                                                                                             |
-| ------------------------ | ------------------------------------------------------------------------------------------------- |
-| `EditorModule.cs`        | The editor scope's modules, in order, the host's settings and windowing, and the top-level routes |
-| `EditorWindowModules.cs` | The modules of every kind of window: the one place that shows what a window's scope contains      |
-| `ApplicationModule.cs`   | Paths, storage, activation, window placement, the windows and the scope factory                   |
-| `EditorDataModule.cs`    | The state database, editor settings and project and template usage                                |
-| `EditorWindows.cs`       | The top-level windows' targets and pages, and a navigation that reports its failure               |
-| `EngineModule.cs`        | The embedded engine and its shutdown with the host                                                |
-| `Sessions/`              | The project session's host, its windows, `ProjectSessionModule` and its last window's close       |
-| `Workspace/`             | The workspace window: its view model and view, and `WorkspaceModule`                              |
-| `DocumentWindows/`       | The document window a tab is torn out into: its page and the factory that opens it                |
-| `Services/`              | Activation, project activation, window placement and the editor's exit                            |
-| `Diagnostics/`           | The operation-result store, its output-log adapter and `DiagnosticsModule`                        |
+| Path                     | Holds                                                                                                                                                |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `EditorModule.cs`        | The editor scope's modules, in order, the host's settings and windowing, and the top-level routes                                                    |
+| `EditorWindowModules.cs` | The modules of every kind of window: the one place that shows what a window's scope contains                                                         |
+| `ApplicationModule.cs`   | Paths, storage, activation, window placement, the windows and the scope factory                                                                      |
+| `EditorDataModule.cs`    | The state database, editor settings and project and template usage                                                                                   |
+| `EditorWindows.cs`       | The top-level windows' targets and pages, and a navigation that reports its failure                                                                  |
+| `EngineModule.cs`        | The embedded engine and its shutdown with the host                                                                                                   |
+| `Sessions/`              | The project session's host, its windows, `ProjectSessionModule` and its last window's close                                                          |
+| `Workspace/`             | The workspace window: its view model and view, `WorkspaceModule`, and in `FirstLayouts.cs` where the panels stand at first for each kind of document |
+| `DocumentWindows/`       | The document window a tab is torn out into: its page and the factory that opens it                                                                   |
+| `Services/`              | Activation, project activation, window placement and the editor's exit                                                                               |
+| `Diagnostics/`           | The operation-result store, its output-log adapter and `DiagnosticsModule`                                                                           |
 
 ## Scopes
 

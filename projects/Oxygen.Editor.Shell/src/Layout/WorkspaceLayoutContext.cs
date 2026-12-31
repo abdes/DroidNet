@@ -10,5 +10,5 @@ namespace Oxygen.Editor.Shell.Layout;
 /// <param name="Settings">The settings of the project, in which the layouts are kept.</param>
 /// <param name="ProjectId">The identity of the project.</param>
 /// <param name="DocumentRoute">The route of the documents in the center of the window, as a URL has it.</param>
-/// <param name="Presets">The first layout of each kind.</param>
+/// <param name="Presets">The first layout of each kind. The first of them is also for the kinds that have none.</param>
 public sealed record WorkspaceLayoutContext(SettingContext Settings, Guid ProjectId, string DocumentRoute, IReadOnlyList<WorkspacePreset> Presets);

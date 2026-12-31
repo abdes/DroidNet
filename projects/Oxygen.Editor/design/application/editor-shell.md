@@ -194,9 +194,12 @@ its name shortly after its last change, and before its window closes. What
 changes while a layout is restored is not saved.
 
 **The layout follows the document.** Each kind of document names its layout, and
-a kind that names none has the one of scenes. Activating a document of another
-kind saves the current layout and navigates from `?layout=scene` to
-`?layout=material`. A window without a document keeps the layout it has.
+a kind that names none has the one of scenes. The presets are together in
+`FirstLayouts` of the composition root, because only it knows the panels of all
+features, and nothing else says where a panel stands at first. Activating a
+document of another kind saves the current layout and navigates from
+`?layout=scene` to `?layout=material`. A window without a document keeps the
+layout it has.
 
 **A panel that a layout does not know**, such as one of a feature that came
 after the layout was saved, is closed. The View menu shows it where the preset
@@ -252,7 +255,7 @@ fails.
 | `IDocumentEditorProvider` | A `DocumentEditorDescriptor`: the document kind, the editor factory, closable, pinned, pin lock, icon, one per area | The feature's session module                          |
 | `IDocumentViewModule`     | The views of a feature's document editors, in every window that shows its documents                                 | The feature, listed in the editor scope               |
 | `WindowKind`              | Frame, areas, Aura category, decoration, menu provider (section 5.2)                                                | The Shell, or the module that owns the window's page  |
-| `WorkspacePreset`         | The name of a layout, and the panels and positions it has at first (section 5.4)                                    | The feature that edits the kind of document           |
+| `WorkspacePreset`         | The name of a layout, and the panels and positions it has at first (section 5.4)                                    | The composition root, in `FirstLayouts`               |
 | `ContextMenuContribution` | A context (`scene-node`, `asset`, `folder`), a group, an order and a command id                                     | The feature that runs the command                     |
 
 A command's category is its menu in the menu bar

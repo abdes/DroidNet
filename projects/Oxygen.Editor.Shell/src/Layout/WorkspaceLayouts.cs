@@ -2,19 +2,20 @@
 // at https://opensource.org/licenses/MIT.
 // SPDX-License-Identifier: MIT
 
+using System.Diagnostics.CodeAnalysis;
 using DroidNet.Docking;
-using DroidNet.Routing;
 using Oxygen.Editor.Data.Kept;
 using Oxygen.Editor.Data.Settings;
 using Oxygen.Editor.Shell.Commands;
 using Oxygen.Editor.Shell.Contributions;
+using Oxygen.Editor.Shell.Documents;
 using Oxygen.Managed.Core.Diagnostics;
 
 namespace Oxygen.Editor.Shell.Layout;
 
 /// <summary>
-/// The layouts of a workspace window. It opens one by its name, as it was left or as its preset has it, and keeps it for the project
-/// from then on.
+/// The layouts of a workspace window. Each kind of document has one, and the window has that of the active document: as it was left,
+/// or as its preset has it. It is kept for the project from then on.
 /// </summary>
 /// <remarks>
 /// The panels come through their routes, so the URL of the window has the open ones and the name of the layout. Where they stand is
@@ -32,83 +33,66 @@ public sealed class WorkspaceLayouts : ICommandHandler, IDisposable
     internal const int CurrentVersion = 1;
 
     private readonly WorkspaceLayoutContext context;
-    private readonly IRouter router;
     private readonly IDocker docker;
     private readonly PanelRoutes panelRoutes;
     private readonly ContributionRegistry contributions;
+    private readonly IDocumentArea area;
+    private readonly DocumentEditors editors;
     private readonly KeptStates states;
     private readonly IOperationResultPublisher operationResults;
     private readonly IDisposable registration;
 
     private WorkspacePreset? preset;
     private KeptState<KeptLayout>? kept;
-    private bool isRestoring;
+    private bool isChanging;
+    private bool isKept;
+    private bool isDisposed;
 
     /// <summary>Initializes a new instance of the <see cref="WorkspaceLayouts"/> class.</summary>
     /// <param name="context">Whose layouts they are, and the first ones.</param>
-    /// <param name="router">The window's router.</param>
     /// <param name="docker">The window's docker.</param>
     /// <param name="panelRoutes">The routes of the window's panels.</param>
     /// <param name="contributions">The window's panels.</param>
+    /// <param name="area">The window's documents, one of which is active.</param>
+    /// <param name="editors">The editors of the kinds of documents, which name their layouts.</param>
     /// <param name="states">Keeps the layouts from one start to the next.</param>
     /// <param name="commands">The window's commands, one of which brings back the first layout.</param>
     /// <param name="operationResults">Tells the user when a layout cannot be kept.</param>
     public WorkspaceLayouts(
         WorkspaceLayoutContext context,
-        IRouter router,
         IDocker docker,
         PanelRoutes panelRoutes,
         ContributionRegistry contributions,
+        IDocumentArea area,
+        DocumentEditors editors,
         KeptStates states,
         ICommandService commands,
         IOperationResultPublisher operationResults)
     {
         ArgumentNullException.ThrowIfNull(docker);
+        ArgumentNullException.ThrowIfNull(area);
         ArgumentNullException.ThrowIfNull(commands);
         this.context = context;
-        this.router = router;
         this.docker = docker;
         this.panelRoutes = panelRoutes;
         this.contributions = contributions;
+        this.area = area;
+        this.editors = editors;
         this.states = states;
         this.operationResults = operationResults;
 
         docker.LayoutChanged += this.OnLayoutChanged;
+        area.ActiveDocumentChanged += this.OnActiveDocumentChanged;
         this.registration = commands.Register(this);
     }
 
+    /// <summary>Gets the change to the layout of the active document that began last. It never fails.</summary>
+    internal Task Following { get; private set; } = Task.CompletedTask;
+
     /// <summary>Opens a layout: its panels, where they were.</summary>
-    /// <param name="name">The name of the layout, which has a preset.</param>
+    /// <param name="name">The name of the layout.</param>
     /// <returns>A task that completes when the panels are in their places.</returns>
-    public async Task OpenAsync(string name)
-    {
-        this.preset = this.context.Presets.Single(preset => string.Equals(preset.Name, name, StringComparison.Ordinal));
-        this.kept = this.states.ForProject(
-            KeyOf(name),
-            this.context.Settings,
-            this.context.ProjectId,
-            new KeptStateOptions<KeptLayout>
-            {
-                IsUsable = static stored => stored.Version == CurrentVersion && stored.Layout?.CanBeRestored() == true,
-                Failed = this.OnNotKept,
-            });
-
-        this.isRestoring = true;
-        try
-        {
-            var layout = (await this.kept.LoadAsync().ConfigureAwait(true))?.Layout ?? this.preset.CreateLayout();
-            var panels = layout.GetOpenPanels().Where(id => this.contributions.FindPanel(id) is not null).Select(static id => $"//{id}:{id}");
-            await this.router.NavigateAsync($"/({this.context.DocumentRoute}{string.Concat(panels)})?layout={name}").ConfigureAwait(true);
-            await this.RestoreAsync(layout).ConfigureAwait(true);
-
-            // Nobody has used a panel yet.
-            this.docker.Use(dock: null);
-        }
-        finally
-        {
-            this.isRestoring = false;
-        }
-    }
+    public Task OpenAsync(string name) => this.ChangeAsync(() => this.ApplyAsync(this.PresetOf(name)));
 
     /// <summary>Shows a panel: where it was, or else where the preset has it.</summary>
     /// <param name="panel">The panel.</param>
@@ -117,15 +101,17 @@ public sealed class WorkspaceLayouts : ICommandHandler, IDisposable
 
     /// <inheritdoc/>
     public bool CanExecute(string commandId)
-        => string.Equals(commandId, ShellCommands.ResetLayout.Id, StringComparison.Ordinal) && this.preset is not null && !this.isRestoring;
+        => string.Equals(commandId, ShellCommands.ResetLayout.Id, StringComparison.Ordinal) && this.preset is not null && !this.isChanging;
 
     /// <inheritdoc/>
-    public Task ExecuteAsync(string commandId) => this.CanExecute(commandId) ? this.ResetAsync(this.preset!) : Task.CompletedTask;
+    public Task ExecuteAsync(string commandId) => this.CanExecute(commandId) ? this.ChangeAsync(() => this.ResetAsync(this.preset!)) : Task.CompletedTask;
 
     /// <inheritdoc/>
     public void Dispose()
     {
+        this.isDisposed = true;
         this.docker.LayoutChanged -= this.OnLayoutChanged;
+        this.area.ActiveDocumentChanged -= this.OnActiveDocumentChanged;
         this.registration.Dispose();
     }
 
@@ -134,25 +120,99 @@ public sealed class WorkspaceLayouts : ICommandHandler, IDisposable
     /// <returns>The key.</returns>
     internal static SettingKey<KeptLayout> KeyOf(string name) => new("Shell", "Layout." + name);
 
-    // Puts the preset in the place of what was kept.
-    private async Task ResetAsync(WorkspacePreset first)
+    private WorkspacePreset PresetOf(string? name)
+        => this.context.Presets.FirstOrDefault(preset => string.Equals(preset.Name, name, StringComparison.Ordinal)) ?? this.context.Presets[0];
+
+    // Another document can become active during a change. The last one has its layout in the end.
+    private async Task ChangeAsync(Func<Task> change)
     {
-        this.isRestoring = true;
+        this.isChanging = true;
         try
         {
-            var layout = first.CreateLayout();
-            foreach (var panel in layout.GetOpenPanels().Select(this.contributions.FindPanel).OfType<PanelDescriptor>())
+            await change().ConfigureAwait(true);
+            while (this.FindLayoutToFollow() is { } next)
             {
-                _ = await this.panelRoutes.OpenAsync(panel.Id, panel.ViewModelType).ConfigureAwait(true);
+                await this.ApplyAsync(next).ConfigureAwait(true);
             }
-
-            await this.RestoreAsync(layout).ConfigureAwait(true);
         }
         finally
         {
-            this.isRestoring = false;
+            this.isChanging = false;
+        }
+    }
+
+    // A window without a document keeps the layout that it has.
+    private WorkspacePreset? FindLayoutToFollow()
+        => !this.isDisposed && this.preset is not null && this.area.ActiveDocument is { } document
+            && this.PresetOf(this.editors.Of(document.Kind).Layout) is var wanted && wanted != this.preset
+                ? wanted
+                : null;
+
+    private void OnActiveDocumentChanged(object? sender, EventArgs args)
+    {
+        if (!this.isChanging && this.FindLayoutToFollow() is not null)
+        {
+            this.Following = this.FollowAsync();
+        }
+    }
+
+    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Nobody awaits it. People are told, and the panels stay as they are.")]
+    private async Task FollowAsync()
+    {
+        try
+        {
+            await this.ChangeAsync(static () => Task.CompletedTask).ConfigureAwait(true);
+        }
+        catch (Exception) when (this.isDisposed)
+        {
+            // The window closed meanwhile.
+        }
+        catch (Exception exception)
+        {
+            this.OnNotKept(new KeptStateFailure(KeptStateProblem.Unreadable, exception));
+        }
+    }
+
+    private async Task ApplyAsync(WorkspacePreset next)
+    {
+        if (this.isKept)
+        {
+            // A window that floats tells only when it rests that it was moved.
+            this.Keep();
         }
 
+        this.preset = next;
+        this.kept = this.states.ForProject(
+            KeyOf(next.Name),
+            this.context.Settings,
+            this.context.ProjectId,
+            new KeptStateOptions<KeptLayout>
+            {
+                IsUsable = static stored => stored.Version == CurrentVersion && stored.Layout?.CanBeRestored() == true,
+                Failed = this.OnNotKept,
+            });
+        var stored = (await this.kept.LoadAsync().ConfigureAwait(true))?.Layout;
+        this.isKept = stored is not null;
+
+        var layout = stored ?? next.CreateLayout();
+        var panels = layout.GetOpenPanels().Where(id => this.contributions.FindPanel(id) is not null).Select(static id => $"//{id}:{id}");
+        await this.panelRoutes.OpenAllAsync($"/({this.context.DocumentRoute}{string.Concat(panels)})?layout={next.Name}").ConfigureAwait(true);
+        await this.RestoreAsync(layout).ConfigureAwait(true);
+
+        // Nobody has used a panel of this layout yet.
+        this.docker.Use(dock: null);
+    }
+
+    // Puts the preset in the place of what was kept.
+    private async Task ResetAsync(WorkspacePreset first)
+    {
+        var layout = first.CreateLayout();
+        foreach (var panel in layout.GetOpenPanels().Select(this.contributions.FindPanel).OfType<PanelDescriptor>())
+        {
+            _ = await this.panelRoutes.OpenAsync(panel.Id, panel.ViewModelType).ConfigureAwait(true);
+        }
+
+        await this.RestoreAsync(layout).ConfigureAwait(true);
         this.Keep();
     }
 
@@ -166,13 +226,17 @@ public sealed class WorkspaceLayouts : ICommandHandler, IDisposable
     // What changes while a layout is restored is not what somebody arranged.
     private void OnLayoutChanged(object? sender, LayoutChangedEventArgs args)
     {
-        if (!this.isRestoring)
+        if (!this.isChanging)
         {
             this.Keep();
         }
     }
 
-    private void Keep() => this.kept?.Keep(new KeptLayout(this.context.ProjectId, CurrentVersion, this.docker.DescribeLayout()));
+    private void Keep()
+    {
+        this.isKept = true;
+        this.kept?.Keep(new KeptLayout(this.context.ProjectId, CurrentVersion, this.docker.DescribeLayout()));
+    }
 
     private void OnNotKept(KeptStateFailure failure)
     {

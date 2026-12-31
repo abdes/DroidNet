@@ -188,6 +188,12 @@ public abstract partial class DockingWorkspaceViewModel(
     {
         Debug.Assert(this.Docker is not null, "docker should be setup by now");
 
+        // Another layout has another URL, and activates every route again. What is open stays.
+        if (this.Docker.FindDockable(this.CenterOutletName) is not null)
+        {
+            return;
+        }
+
         CenterDock centerDock;
         try
         {
@@ -222,6 +228,11 @@ public abstract partial class DockingWorkspaceViewModel(
     private void LoadDockable(object viewModel, string dockableId)
     {
         Debug.Assert(this.Docker is not null, "docker should be setup by now");
+
+        if (this.Docker.FindDockable(dockableId) is not null)
+        {
+            return;
+        }
 
         // It has no place yet: the layout is restored when all panels are there, and a panel that is opened alone is shown then.
         try

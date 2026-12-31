@@ -6,7 +6,7 @@
   and
   [the kinds of windows](../design/application/editor-shell.md#52-window-kinds).
 - **Status:** Active on the branch `feature/editor-remembers`, cut from
-  `feature/material-emission`, which has the docking it needs. S3 is next.
+  `feature/material-emission`, which has the docking it needs. S4 is next.
 - **Reviewed:** Not yet
 
 At the end, an author closes the editor in the evening and finds it in the
@@ -69,15 +69,15 @@ One fact can change S3: how long a change of layout takes with two floating
 panels. S3 starts by measuring it. When the author would notice it, `Docker`
 keeps the windows of panels that float in both layouts, and that is part of S3.
 
-| Slice             | Result                                                         | Needs  | Size      | State       | Proof                                                                  |
-| ----------------- | -------------------------------------------------------------- | ------ | --------- | ----------- | ---------------------------------------------------------------------- |
-| S1                | Everything that is kept today is kept in one way               | -      | 1 session | Done        | 2026-12-31: 2,359 tests passed; the maintainer saw all three come back |
-| S2                | A project opens with its panels as they were, and can be reset | S1     | 1 session | Done        | 2026-12-31: 552 tests passed; the maintainer saw the panels come back  |
-| S3                | Scenes, materials and models each have their own layout        | S2     | 1 session | Not started | -                                                                      |
-| S4                | Each project has its window where it was                       | S1     | 1 session | Not started | -                                                                      |
-| S5                | A project opens with its documents, also in their windows      | S3, S4 | 1 session | Not started | -                                                                      |
-| S6                | The panels are inside as they were left                        | S1     | 1 session | Not started | -                                                                      |
-| Full verification | Once, for the whole feature                                    | S6     | -         | Not started | -                                                                      |
+| Slice             | Result                                                         | Needs  | Size      | State       | Proof                                                                                                              |
+| ----------------- | -------------------------------------------------------------- | ------ | --------- | ----------- | ------------------------------------------------------------------------------------------------------------------ |
+| S1                | Everything that is kept today is kept in one way               | -      | 1 session | Done        | 2026-12-31: 2,359 tests passed; the maintainer saw all three come back                                             |
+| S2                | A project opens with its panels as they were, and can be reset | S1     | 1 session | Done        | 2026-12-31: 552 tests passed; the maintainer saw the panels come back                                              |
+| S3                | Scenes, materials and models each have their own layout        | S2     | 1 session | Done        | 2026-12-31: 1,353 tests passed, a change takes 141 ms instead of 483; the maintainer saw each kind keep its layout |
+| S4                | Each project has its window where it was                       | S1     | 1 session | Not started | -                                                                                                                  |
+| S5                | A project opens with its documents, also in their windows      | S3, S4 | 1 session | Not started | -                                                                                                                  |
+| S6                | The panels are inside as they were left                        | S1     | 1 session | Not started | -                                                                                                                  |
+| Full verification | Once, for the whole feature                                    | S6     | -         | Not started | -                                                                                                                  |
 
 ## S1: one way to keep state
 
@@ -170,21 +170,48 @@ roadmap says.
 
 **Changes in `Oxygen.Editor.Shell`:**
 
-- `DocumentEditorDescriptor` names the layout of its kind, and a feature
-  contributes its `WorkspacePreset`.
+- `DocumentEditorDescriptor` names the layout of its kind.
 - `WorkspaceLayouts` follows `IDocumentArea.ActiveDocumentChanged`. It keeps the
   layout that goes, and navigates to the other one only when the name changes.
 - `DockingWorkspaceViewModel`: another name makes the router activate every
   route again, and today a second activation fails because the document area and
   the panels exist already. It keeps what is open.
 
-**Changes in the features:** the Material Editor and the Model Editor bring
-their presets. That of materials leaves out the Scene Explorer and Properties,
-which show nothing of a material yet. That of models is the one of scenes,
-because both panels follow the active model.
+**Changes in the features:** the Material Editor and the Model Editor name their
+layouts. `FirstLayouts` in `Oxygen.Editor.Composition` has the presets of all
+kinds, because a preset names the panels of other features. That of materials
+leaves out the Scene Explorer and Properties, which show nothing of a material
+yet. That of models is the one of scenes, because both panels follow the active
+model.
 
-**Change in `Docking`**, only when the measurement asks for it:
-`RestoreLayoutAsync` keeps the hosts whose panels float in both layouts.
+**The measurement** of 2026-12-31, by `LayoutSwitchBenchmarks` in Release, with
+40 changes between the layouts of a scene and of a material. The panels are
+lists and no route is activated, so the editor itself takes longer.
+
+| In milliseconds                        | No panel floats | Two float, before  | Two float, after |
+| -------------------------------------- | --------------- | ------------------ | ---------------- |
+| Until anything changes, median         | 10              | 307                | 23               |
+| The change itself, median              | 9               | 42                 | 16               |
+| Until it is drawn, median (95 %, most) | 106 (274, 325)  | 483 (1,044, 1,072) | 141 (560, 608)   |
+| The main window lost the focus         | 0 of 40         | 40 of 40           | 0 of 40          |
+
+An author notices half a second, and typed into the wrong window after each
+change. So the windows of panels that float in both layouts stay, and one that
+is in its place already is not moved. `Aura` asks the display whether it is on
+only after it placed a window, so nothing waits for the answer.
+
+The slow ones were collections of garbage, which stopped everything for up to
+373 ms and longer each time, because no `DockPanel` was ever released: its timer
+and its handler held each other through WinUI. Now a timer has a handler only
+while its owner is in use, also in the output console, the viewport and the
+window of a floating dock. Measured again with two floating panels: median 125
+ms, 95 % 156 ms, most 170 ms. Without: 82, 105 and 106 ms. Of 99 docks that were
+made, only the 4 open ones are left.
+
+**Change in `Docking`:** `RestoreLayoutAsync` keeps the hosts whose panels float
+in both layouts, with their place and size of the new layout. A host that has to
+be made does not take the focus. In `Aura`, a window that is put in its place is
+not activated by that.
 
 **Tests**, all unit tests: `WorkspaceLayoutsTests` (another kind changes the
 layout, the same kind does not, each keeps its own changes, no document keeps

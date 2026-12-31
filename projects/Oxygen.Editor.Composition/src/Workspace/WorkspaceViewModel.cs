@@ -127,7 +127,7 @@ public partial class WorkspaceViewModel : DockingWorkspaceViewModel
     protected override Task OpenLayoutAsync(WorkspaceLayouts layouts)
     {
         ArgumentNullException.ThrowIfNull(layouts);
-        return layouts.OpenAsync(WorkspaceLayoutModule.Scene.Name);
+        return layouts.OpenAsync(FirstLayouts.Scene.Name);
     }
 
     /// <inheritdoc />

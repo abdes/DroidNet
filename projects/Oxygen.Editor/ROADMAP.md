@@ -87,8 +87,8 @@ comes last, and a placeholder stands in for it until then.
 
 1. ED-LAYOUT-01 saves what docking knows, so docking must first know everything
    there is to save.
-2. The Model Editor promises that opening a model changes no layout (ME-3 in
-   [its design](design/asset-editors/model-editor.md)). That promise goes.
+2. A model has a layout of its own (ME-3 in
+   [its design](design/asset-editors/model-editor.md)).
 3. The [requirements](PRD.md) exclude an embedded script editor. That exclusion
    goes, and the user's own code editor stays a choice.
 4. The engine draws the pictures. ED-THUMB-01 starts with placeholders and with

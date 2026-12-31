@@ -49,6 +49,12 @@ public sealed class DocumentEditorDescriptor(IDocumentKind kind, Func<DocumentTa
     public Uri? IconUri { get; init; }
 
     /// <summary>
+    ///     Gets the name of the layout that a workspace has while a document of this kind is active, or <see langword="null" />
+    ///     for the one of kinds that name none.
+    /// </summary>
+    public string? Layout { get; init; }
+
+    /// <summary>
     ///     Gets a value indicating whether a window shows at most one document of this kind. Opening another one in the
     ///     window replaces it: the shown document closes first, after its unsaved changes are asked about.
     /// </summary>

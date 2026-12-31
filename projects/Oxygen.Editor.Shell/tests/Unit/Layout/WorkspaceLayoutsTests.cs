@@ -9,18 +9,23 @@ using DroidNet.Docking;
 using DroidNet.Docking.Layouts;
 using DroidNet.Docking.Workspace;
 using DroidNet.Routing;
+using DroidNet.Storage;
 using Moq;
 using Oxygen.Editor.Data.Kept;
 using Oxygen.Editor.Data.Services;
 using Oxygen.Editor.Data.Settings;
+using Oxygen.Editor.Documents;
 using Oxygen.Editor.Shell.Commands;
 using Oxygen.Editor.Shell.Contributions;
+using Oxygen.Editor.Shell.Documents;
 using Oxygen.Editor.Shell.Layout;
+using Oxygen.Editor.Shell.Unit.Tests.Documents;
+using Oxygen.Managed.Core;
 using Oxygen.Managed.Core.Diagnostics;
 
 namespace Oxygen.Editor.Shell.Unit.Tests.Layout;
 
-/// <summary>A workspace opens with its panels as they were, and can be brought back to its first layout.</summary>
+/// <summary>A workspace has the layout of its active document, as it was left, and can be brought back to its first one.</summary>
 [TestClass]
 public sealed partial class WorkspaceLayoutsTests
 {
@@ -31,6 +36,8 @@ public sealed partial class WorkspaceLayoutsTests
             new PresetPanel("files", AnchorPosition.Bottom) { Height = 200 },
             new PresetPanel("log", AnchorPosition.With) { Of = "files" },
         ]);
+
+    private static readonly WorkspacePreset MaterialPreset = new("material", [new PresetPanel("files", AnchorPosition.Bottom) { Height = 200 }]);
 
     private readonly Store store = new();
 
@@ -127,6 +134,72 @@ public sealed partial class WorkspaceLayoutsTests
     }
 
     [TestMethod]
+    public async Task Activate_ADocumentOfAnotherKind_ShowsTheLayoutOfThatKind()
+    {
+        using var window = new Window(this.store);
+        await window.Layouts.OpenAsync("scene").ConfigureAwait(true);
+
+        await window.ActivateAsync("material").ConfigureAwait(true);
+
+        _ = window.Docker.DescribeLayout().Should().BeEquivalentTo(MaterialPreset.CreateLayout());
+        _ = window.Url.Should().EndWith(")?layout=material");
+        _ = window.Docker.FindDockable("tree").Should().BeNull("it shows nothing of a material");
+    }
+
+    [TestMethod]
+    [DataRow("scene")]
+    [DataRow("other")]
+    [DataRow(null)]
+    public async Task Activate_WithoutAnotherLayout_ChangesNothing(string? kind)
+    {
+        using var window = new Window(this.store);
+        await window.Layouts.OpenAsync("scene").ConfigureAwait(true);
+        var url = window.Url = string.Empty;
+
+        await window.ActivateAsync(kind).ConfigureAwait(true);
+
+        _ = window.Url.Should().Be(url, "the workspace has the layout already, or there is no document");
+        _ = window.Docker.DescribeLayout().Should().BeEquivalentTo(Preset.CreateLayout());
+    }
+
+    [TestMethod]
+    public async Task Activate_BackAndForth_KeepsWhatWasChangedInEachLayout()
+    {
+        using var window = new Window(this.store);
+        await window.Layouts.OpenAsync("scene").ConfigureAwait(true);
+        window.Docker.Move((IDockable[])[window.Docker.FindDockable("log")!], new AnchorLeft());
+        var scene = window.Docker.DescribeLayout();
+        await window.ActivateAsync("material").ConfigureAwait(true);
+        window.Docker.MinimizeDock(window.Docker.FindDockable("files")!.Owner!);
+        var material = window.Docker.DescribeLayout();
+
+        await window.ActivateAsync("scene").ConfigureAwait(true);
+        _ = window.Docker.DescribeLayout().Should().BeEquivalentTo(scene);
+
+        await window.ActivateAsync("material").ConfigureAwait(true);
+        _ = window.Docker.DescribeLayout().Should().BeEquivalentTo(material);
+    }
+
+    [TestMethod]
+    public async Task Activate_WhileTheLayoutChanges_EndsWithThatOfTheLastDocument()
+    {
+        using var window = new Window(this.store);
+        await window.Layouts.OpenAsync("scene").ConfigureAwait(true);
+        var scene = await window.OpenAsync("scene").ConfigureAwait(true);
+        var material = await window.OpenAsync("material").ConfigureAwait(true);
+        var ready = new TaskCompletionSource();
+        window.Ready = ready.Task;
+
+        window.Activate(material);
+        window.Activate(scene);
+        ready.SetResult();
+        await window.Layouts.Following.ConfigureAwait(true);
+
+        _ = window.Docker.DescribeLayout().Should().BeEquivalentTo(Preset.CreateLayout());
+        _ = window.Url.Should().EndWith(")?layout=scene");
+    }
+
+    [TestMethod]
     public async Task ResetLayout_BringsBackThePresetAndKeepsIt()
     {
         this.StoreDock(AnchorPosition.Left, "log");
@@ -151,11 +224,25 @@ public sealed partial class WorkspaceLayoutsTests
     {
         private static readonly JsonSerializerOptions Options = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
-        public string? Json { get; set; }
+        private readonly Dictionary<string, string> layouts = new(StringComparer.Ordinal);
+
+        // The layout of scenes.
+        public string? Json
+        {
+            get => this.Find(SceneKey);
+            set => this.layouts[SceneKey] = value!;
+        }
+
+        private static string SceneKey => WorkspaceLayouts.KeyOf("scene").Name;
 
         public static string Write(WorkspaceLayouts.KeptLayout layout) => JsonSerializer.Serialize(layout, Options);
 
-        public WorkspaceLayouts.KeptLayout? Read() => this.Json is null ? null : JsonSerializer.Deserialize<WorkspaceLayouts.KeptLayout>(this.Json, Options);
+        public WorkspaceLayouts.KeptLayout? Read(string? key = null)
+            => this.Find(key ?? SceneKey) is { } json ? JsonSerializer.Deserialize<WorkspaceLayouts.KeptLayout>(json, Options) : null;
+
+        public void Save(string key, WorkspaceLayouts.KeptLayout layout) => this.layouts[key] = Write(layout);
+
+        private string? Find(string key) => this.layouts.GetValueOrDefault(key);
     }
 
     // A workspace window, whose router makes the panels of its routes.
@@ -164,14 +251,20 @@ public sealed partial class WorkspaceLayoutsTests
         public static readonly Guid Project = Guid.Parse("a1000000-0000-0000-0000-000000000001");
 
         private readonly PanelRoutes panelRoutes;
+        private readonly Notes.MemoryStore files = new();
+        private readonly OpenDocuments documents;
+        private readonly Mock<IDocumentArea> area = new();
 
         public Window(Store store)
         {
+            this.documents = new OpenDocuments(
+                (IDocumentKind[])[new Notes.NoteKind("scene", ".scene"), new Notes.NoteKind("material", ".material"), new Notes.NoteKind("other", ".other")],
+                this.files);
             var settings = new Mock<IEditorSettingsManager>();
             _ = settings.Setup(value => value.LoadSettingAsync(It.IsAny<SettingKey<WorkspaceLayouts.KeptLayout>>(), It.IsAny<SettingContext?>(), It.IsAny<IProgress<SettingsProgress>?>(), It.IsAny<CancellationToken>()))
-                .Returns(() => Task.FromResult(store.Read()));
+                .Returns((SettingKey<WorkspaceLayouts.KeptLayout> key, SettingContext? _, IProgress<SettingsProgress>? _, CancellationToken _) => Task.FromResult(store.Read(key.Name)));
             _ = settings.Setup(value => value.SaveSettingAsync(It.IsAny<SettingKey<WorkspaceLayouts.KeptLayout>>(), It.IsAny<WorkspaceLayouts.KeptLayout>(), It.IsAny<SettingContext?>(), It.IsAny<IProgress<SettingsProgress>?>(), It.IsAny<CancellationToken>()))
-                .Callback((SettingKey<WorkspaceLayouts.KeptLayout> _, WorkspaceLayouts.KeptLayout layout, SettingContext? _, IProgress<SettingsProgress>? _, CancellationToken _) => store.Json = Store.Write(layout))
+                .Callback((SettingKey<WorkspaceLayouts.KeptLayout> key, WorkspaceLayouts.KeptLayout layout, SettingContext? _, IProgress<SettingsProgress>? _, CancellationToken _) => store.Save(key.Name, layout))
                 .Returns(Task.CompletedTask);
             this.States = new KeptStates(settings.Object);
 
@@ -182,10 +275,11 @@ public sealed partial class WorkspaceLayoutsTests
                     this.Url = url;
                     foreach (var id in PanelRoute.Matches(url).Select(static route => route.Groups["id"].Value))
                     {
-                        _ = this.Docker.CreateDockable<Dockable>(id);
+                        // As the workspace does, a panel that is open stays.
+                        _ = this.Docker.FindDockable(id) ?? this.Docker.CreateDockable<Dockable>(id);
                     }
                 })
-                .Returns(Task.CompletedTask);
+                .Returns(() => this.Ready);
             _ = router.Setup(value => value.NavigateAsync(It.IsAny<IList<RouteChangeItem>>(), It.IsAny<PartialNavigation>()))
                 .Callback((IList<RouteChangeItem> changes, PartialNavigation options) => _ = this.Docker.CreateDockable<Dockable>(changes.Single().Outlet.Name))
                 .Returns(Task.CompletedTask);
@@ -195,11 +289,12 @@ public sealed partial class WorkspaceLayoutsTests
             var results = new Mock<IOperationResultPublisher>();
             _ = results.Setup(value => value.Publish(It.IsAny<OperationResult>())).Callback<OperationResult>(this.Published.Add);
             this.Layouts = new WorkspaceLayouts(
-                new WorkspaceLayoutContext(SettingContext.Project("P"), Project, "renderer:dx", (WorkspacePreset[])[Preset]),
-                router.Object,
+                new WorkspaceLayoutContext(SettingContext.Project("P"), Project, "renderer:dx", (WorkspacePreset[])[Preset, MaterialPreset]),
                 this.Docker,
                 this.panelRoutes,
                 new ContributionRegistry([.. Preset.Panels.Select(static panel => new PanelDescriptor(panel.Id, panel.Id, typeof(object)))], []),
+                this.area.Object,
+                new DocumentEditors(this.documents, this.documents.Kinds.Select(static kind => new DocumentEditorDescriptor(kind, static _ => new object()) { Layout = string.Equals(kind.Name, "other", StringComparison.Ordinal) ? null : kind.Name })),
                 this.States,
                 Mock.Of<ICommandService>(commands => commands.Register(It.IsAny<ICommandHandler>()) == Mock.Of<IDisposable>()),
                 results.Object);
@@ -213,14 +308,39 @@ public sealed partial class WorkspaceLayoutsTests
 
         public List<OperationResult> Published { get; } = [];
 
-        public string Url { get; private set; } = string.Empty;
+        public string Url { get; set; } = string.Empty;
+
+        // What a navigation waits for.
+        public Task Ready { get; set; } = Task.CompletedTask;
 
         [GeneratedRegex("//(?<id>[a-z]+):", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 1000)]
         private static partial Regex PanelRoute { get; }
 
+        // Makes a document of a kind the active one, or none, and waits for its layout.
+        public async Task ActivateAsync(string? kind)
+        {
+            this.Activate(kind is null ? null : await this.OpenAsync(kind).ConfigureAwait(true));
+            await this.Layouts.Following.ConfigureAwait(true);
+        }
+
+        public void Activate(Document? document)
+        {
+            _ = this.area.SetupGet(static value => value.ActiveDocument).Returns(document);
+            this.area.Raise(static value => value.ActiveDocumentChanged += null, EventArgs.Empty);
+        }
+
+        public async Task<Document> OpenAsync(string kind)
+        {
+            var path = FileSystemPath.From(Path.Combine(Path.GetTempPath(), "layouts", "a." + kind));
+            _ = await this.files.WriteAsync(path.FullPath, new byte[] { 1 }, FileVersion.Missing).ConfigureAwait(true);
+            var opened = await this.documents.OpenAsync(new DocumentFile(path, AssetPath.Parse("/Content/a." + kind)), CancellationToken.None).ConfigureAwait(true);
+            return opened.Document ?? throw new InvalidOperationException(opened.Problem);
+        }
+
         public void Dispose()
         {
             this.Layouts.Dispose();
+            this.documents.Dispose();
             this.panelRoutes.Dispose();
             this.Docker.Dispose();
         }

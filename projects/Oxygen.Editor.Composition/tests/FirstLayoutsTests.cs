@@ -11,12 +11,12 @@ namespace Oxygen.Editor.Composition.UI.Tests;
 /// <summary>The first layout that each kind of document has.</summary>
 [TestClass]
 [TestCategory("Workspace layouts")]
-public sealed class WorkspaceLayoutModuleTests
+public sealed class FirstLayoutsTests
 {
     [TestMethod]
     public void Scene_HasTheExplorerOverThePropertiesAtTheRightAndTheOthersBelow()
     {
-        var layout = WorkspaceLayoutModule.Scene.CreateLayout();
+        var layout = FirstLayouts.Scene.CreateLayout();
 
         _ = layout.Floating.Should().BeEmpty();
         _ = layout.Edges.Select(static edge => edge.Side).Should().Equal(AnchorPosition.Right, AnchorPosition.Bottom);
@@ -26,5 +26,21 @@ public sealed class WorkspaceLayoutModuleTests
         var bottom = layout.Edges[1].Content;
         _ = bottom.Panels!.Select(static panel => panel.Id).Should().Equal("content", "log", "cook", "problems", "inspect");
         _ = bottom.Height.Should().Be("340");
+    }
+
+    [TestMethod]
+    public void Material_LeavesOutThePanelsOfAScene()
+    {
+        var layout = FirstLayouts.Material.CreateLayout();
+
+        _ = layout.GetOpenPanels().Should().Equal("content", "log", "cook", "problems", "inspect");
+        _ = layout.Edges.Should().ContainSingle().Which.Side.Should().Be(AnchorPosition.Bottom);
+    }
+
+    [TestMethod]
+    public void Model_IsLikeASceneAndHasALayoutOfItsOwn()
+    {
+        _ = FirstLayouts.Model.CreateLayout().Should().BeEquivalentTo(FirstLayouts.Scene.CreateLayout());
+        _ = FirstLayouts.Model.Name.Should().NotBe(FirstLayouts.Scene.Name);
     }
 }
