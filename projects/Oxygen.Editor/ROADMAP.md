@@ -72,23 +72,23 @@ into the shared projects.
 The milestones are in the order of the work. What needs a change of the engine
 comes last, and a placeholder stands in for it until then.
 
-| Milestone         |     | State | What it brings                                                        | Goes into                    |
-| ----------------- | --- | ----- | --------------------------------------------------------------------- | ---------------------------- |
-| [DK-01] ¹         | ✅  | Done  | Docking is complete: a panel can float, and leave its tab group alone | Docking, Shell               |
-| [ED-LAYOUT-01] ²  | ⏩  | Next  | Each kind of document has its own layout, and the editor remembers it | Shell                        |
-| [ED-WINDOW-01]    | ⬜  | Later | A document in its own window has its panels too                       | Shell                        |
-| [ED-PROPS-01]     | ⬜  | Later | One Properties panel for every document                               | Shell, the editors           |
-| [CT-TEXT-01] ³    | ⬜  | Later | A small text editor for Lua, JSON, YAML, HLSL and plain text          | Controls                     |
-| [CT-CANVAS-01]    | ⬜  | Later | A drawn surface to pan, zoom, select on and change values by gestures | Controls                     |
-| [CT-GRAPH-01]     | ⬜  | Later | Graphs of nodes and wires, on that surface                            | Controls                     |
-| [CT-CHOOSER-01]   | ⬜  | Later | One way to find and choose something from many                        | Controls                     |
-| [ED-THUMB-01] ⁴   | ⬜  | Later | Every asset shows what it looks like                                  | Assets, ContentExplorer      |
-| [ED-PREVIEW-01] ⁴ | ⬜  | Later | The engine shows an asset on its own, beside the scene                | Runtime, Interop, the engine |
+| Milestone         |     | State            | What it brings                                                        | Goes into                    |
+| ----------------- | --- | ---------------- | --------------------------------------------------------------------- | ---------------------------- |
+| [DK-01] ¹         | ✅  | Done             | Docking is complete: a panel can float, and leave its tab group alone | Docking, Shell               |
+| [ED-LAYOUT-01] ²  | 🚧  | In&nbsp;progress | Each kind of document has its own layout, and the editor remembers it | Shell                        |
+| [ED-WINDOW-01]    | ⬜  | Later            | A document in its own window has its panels too                       | Shell                        |
+| [ED-PROPS-01]     | ⬜  | Later            | One Properties panel for every document                               | Shell, the editors           |
+| [CT-TEXT-01] ³    | ⬜  | Later            | A small text editor for Lua, JSON, YAML, HLSL and plain text          | Controls                     |
+| [CT-CANVAS-01]    | ⬜  | Later            | A drawn surface to pan, zoom, select on and change values by gestures | Controls                     |
+| [CT-GRAPH-01]     | ⬜  | Later            | Graphs of nodes and wires, on that surface                            | Controls                     |
+| [CT-CHOOSER-01]   | ⬜  | Later            | One way to find and choose something from many                        | Controls                     |
+| [ED-THUMB-01] ⁴   | ⬜  | Later            | Every asset shows what it looks like                                  | Assets, ContentExplorer      |
+| [ED-PREVIEW-01] ⁴ | ⬜  | Later            | The engine shows an asset on its own, beside the scene                | Runtime, Interop, the engine |
 
 1. ED-LAYOUT-01 saves what docking knows, so docking must first know everything
    there is to save.
-2. The Model Editor promises that opening a model changes no layout (ME-3 in
-   [its design](design/asset-editors/model-editor.md)). That promise goes.
+2. A model has a layout of its own (ME-3 in
+   [its design](design/asset-editors/model-editor.md)).
 3. The [requirements](PRD.md) exclude an embedded script editor. That exclusion
    goes, and the user's own code editor stays a choice.
 4. The engine draws the pictures. ED-THUMB-01 starts with placeholders and with
@@ -202,14 +202,17 @@ design, and in what steps is for its plan.
 
 ### ED-LAYOUT-01
 
-**The workspace follows the document.** A scene needs its hierarchy. A material
-needs its graph, a preview and Properties. Nobody should rearrange panels when
-they switch between the two.
+**The editor remembers, and the workspace follows the document.** People should
+find the editor as they left it. A scene needs its hierarchy. A material needs
+its graph, a preview and Properties. Nobody should rearrange panels when they
+switch between the two.
 
 What it must make possible:
 
 - The author closes the editor and opens the project again. Every panel is as
   they left it: docked, minimized, floating on the second display, or closed.
+- Their documents are open again, also those in windows of their own, and each
+  panel is inside as they left it: its view, its widths, its open sections.
 - The author activates a material, and the panels for materials are there, in
   their places. They go back to the scene, and it is as they left it.
 - They move Properties to the left in one material. It is on the left in every
@@ -220,9 +223,10 @@ What it must make possible:
   change.
 - A saved layout that names a panel which no longer exists still opens.
 
-It includes [#89] and needs DK-01. The first point comes first, because every
-other one needs a layout that is kept. How a layout is named, kept and restored
-is decided in
+It includes [#89] and needs DK-01.
+[Its plan](plan/ED-LAYOUT-01-workspace-layouts.md) lists what is forgotten
+today, and has six slices. How a layout is named, kept and restored is decided
+in
 [the design of the shell](design/application/editor-shell.md#54-layout-and-routing).
 
 ### ED-WINDOW-01

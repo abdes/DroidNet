@@ -7,6 +7,7 @@ using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Moq;
 using Oxygen.Editor.Data;
+using Oxygen.Editor.Data.Kept;
 using Oxygen.Editor.Data.Services;
 using Oxygen.Editor.Data.Settings;
 using Oxygen.Editor.Projects;
@@ -221,7 +222,7 @@ internal sealed class ViewportStateServiceTests
 
         // Each service gets its own store, so nothing is served from another service's cache.
         public ViewportStateService CreateService(IEditorSettingsManager? store = null, TestSession? session = null)
-            => new(session ?? this.Session, store ?? this.Store, this.publisher.Object, new OperationStatusReducer());
+            => new(session ?? this.Session, new KeptStates(store ?? this.Store), this.publisher.Object, new OperationStatusReducer());
 
         public ValueTask DisposeAsync()
         {

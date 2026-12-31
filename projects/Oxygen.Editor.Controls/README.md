@@ -21,6 +21,15 @@ here. Namespace `Oxygen.Editor.Controls`.
 | `SeverityFilter`     | A quiet toggle that shows or hides the findings of one severity in a list.              |
 | `LodPolicyEditor`    | A geometry's LOD policy: its kind, then its boundaries under a quiet disclosure.        |
 
+A `PropertiesExpander` with a `SectionName` opens as the user left it.
+`OpenSections` keeps what they open and close on the header of a section; what
+the code opens is not kept. The panel around the sections says where they are
+kept:
+
+```xml
+<Grid editorcontrols:PropertiesExpander.KeptIn="{x:Bind ViewModel.OpenSections, Mode=OneWay}">
+```
+
 `OverrideState`, `OverrideStates` and `PropertyLayout` are the rows' shared
 types. The fields never edit a model: they expose values and forward their
 editors' events with themselves as sender, so a field's `Tag` names it. A

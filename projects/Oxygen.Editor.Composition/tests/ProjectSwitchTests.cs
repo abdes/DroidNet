@@ -8,8 +8,6 @@ using DroidNet.Composition;
 using DroidNet.Docking;
 using DryIoc;
 using Oxygen.Editor.Composition.UI.Tests.TestSupport;
-using Oxygen.Editor.Data;
-using Oxygen.Editor.Data.Services;
 using Oxygen.Editor.LivePreview.Settings;
 using Oxygen.Editor.Scenes.Interaction;
 using Oxygen.Editor.Scenes.Nodes;
@@ -40,7 +38,6 @@ public sealed class ProjectSwitchTests
         var firstSession = scopes.CreateSession();
         var first = scopes.CreateWindow(firstSession);
         var before = ProjectPreferences.Select(type => first.Resolver.Resolve(type)).ToList();
-        var settingsBefore = first.Resolver.Resolve<IEditorSettingsManager>(serviceKey: nameof(PreviewSettingsService));
 
         // Act
         await firstSession.DisposeAsync().ConfigureAwait(false);
@@ -50,23 +47,6 @@ public sealed class ProjectSwitchTests
         // Assert
         _ = ProjectPreferences.Select(type => next.Resolver.Resolve(type)).Should().NotIntersectWith(before)
             .And.Equal(ProjectPreferences.Select(type => nextSession.Resolver.Resolve(type)));
-        _ = next.Resolver.Resolve<IEditorSettingsManager>(serviceKey: nameof(PreviewSettingsService)).Should().NotBeSameAs(settingsBefore);
-    }
-
-    [TestMethod]
-    public async Task CloseSession_StateDatabaseContextOfThePreviewSettings_IsDisposedWithTheSession()
-    {
-        // Arrange
-        await using var scopes = await EditorScopes.CreateAsync().ConfigureAwait(false);
-        var session = scopes.CreateSession();
-        var context = session.Resolver.Resolve<PersistentState>();
-
-        // Act
-        await session.DisposeAsync().ConfigureAwait(false);
-
-        // Assert: the editor scope keeps no context of a closed session.
-        var use = () => context.ChangeTracker;
-        _ = use.Should().Throw<ObjectDisposedException>();
     }
 
     [TestMethod]
@@ -154,7 +134,6 @@ public sealed class ProjectSwitchTests
 
         // Assert: removed from the editor scope, so the session's registrations are not shadows.
         _ = ProjectPreferences.Where(type => ScopeRegistrations.CanProvide(scopes.Root, type, serviceKey: null)).Should().BeEmpty();
-        _ = ScopeRegistrations.CanProvide(scopes.Root, typeof(IEditorSettingsManager), nameof(PreviewSettingsService)).Should().BeFalse();
         _ = ProjectPreferences.Where(type => !ScopeTopology.Owned(session).Any(registration => registration.ServiceType == type)).Should().BeEmpty();
     }
 

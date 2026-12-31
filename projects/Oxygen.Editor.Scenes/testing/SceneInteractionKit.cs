@@ -4,6 +4,8 @@
 
 using Oxygen.Editor.ContentPipeline.Inspection;
 using Oxygen.Editor.ContentPipeline.Testing;
+using Oxygen.Editor.Data.Kept;
+using Oxygen.Editor.Data.Testing;
 using Oxygen.Editor.Projects;
 using Oxygen.Editor.Scenes.Interaction;
 using Oxygen.Managed.Core.Diagnostics;
@@ -25,6 +27,9 @@ public sealed partial class SceneInteractionKit(FakeSceneStructures? structures 
 {
     /// <summary>Gets the settings the services load from and save to.</summary>
     public InMemoryEditorSettings Settings { get; } = new();
+
+    /// <summary>Gets what keeps the state of the services, which writes to <see cref="Settings"/>.</summary>
+    public KeptStates States => field ??= new KeptStates(this.Settings);
 
     /// <summary>Gets the structures the services read, unless a service is created over others.</summary>
     public FakeSceneStructures Structures { get; } = structures ?? new FakeSceneStructures();
@@ -49,7 +54,7 @@ public sealed partial class SceneInteractionKit(FakeSceneStructures? structures 
         ArgumentNullException.ThrowIfNull(session);
         return new SceneNodeInteraction(
             session,
-            this.Settings,
+            this.States,
             results ?? this.Results,
             status ?? new OperationStatusReducer(),
             structures ?? this.Structures);

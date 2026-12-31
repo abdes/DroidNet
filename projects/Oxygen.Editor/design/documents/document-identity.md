@@ -366,10 +366,10 @@ about the open scene's unsaved edits (`PrepareCloseAsync`), reads the incoming
 scene before the current one closes so a file that does not open keeps the
 current scene, then commits the close and shows the new scene; a newer request
 supersedes an older one that has not shown its scene. What only scenes need
-stays with the scene editor (`SceneDocumentLifetime`): the project remembers its
-last scene, and a scene that failed to replace the one it closed leaves the
-window without a scene, from which the previous one opens again. Closability
-comes from the descriptor (5.8), not from a document type string.
+stays with the scene editor (`SceneDocumentLifetime`): a scene that failed to
+replace the one it closed leaves the window without a scene, from which the
+previous one opens again. Closability comes from the descriptor (5.8), not from
+a document type string.
 
 ## 6. Ownership
 

@@ -9,8 +9,7 @@ using Oxygen.Editor.Assets;
 using Oxygen.Editor.Assets.Runtime;
 using Oxygen.Editor.ContentPipeline.Inspection;
 using Oxygen.Editor.ContentPipeline.Mounting;
-using Oxygen.Editor.Data;
-using Oxygen.Editor.Data.Services;
+using Oxygen.Editor.Data.Kept;
 using Oxygen.Editor.Documents;
 using Oxygen.Editor.LivePreview.Assets;
 using Oxygen.Editor.LivePreview.Consoles;
@@ -89,12 +88,10 @@ public sealed class LivePreviewSessionModule : IScopeModule<ISessionLayer>
 
     private static void RegisterPreviewSettings(IRegistrator scope)
     {
-        // A dedicated manager owns the session's own database context; preview I/O is serialized by its service.
-        scope.Register<IEditorSettingsManager, EditorSettingsManager>(Reuse.Singleton, serviceKey: nameof(PreviewSettingsService));
         scope.RegisterDelegate(
             resolver => new PreviewSettingsService(
                 resolver.Resolve<IEngineService>(),
-                resolver.Resolve<IEditorSettingsManager>(serviceKey: nameof(PreviewSettingsService)),
+                resolver.Resolve<KeptStates>(),
                 resolver.Resolve<IProjectSession>(),
                 resolver.Resolve<IOperationResultPublisher>(),
                 resolver.Resolve<IStatusReducer>(),

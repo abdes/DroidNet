@@ -2,14 +2,16 @@
 // at https://opensource.org/licenses/MIT.
 // SPDX-License-Identifier: MIT
 
+using System.Collections;
 using System.Collections.ObjectModel;
-using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.WinUI.Collections;
 using DroidNet.Collections;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Oxygen.Editor.Data.Kept;
+using Oxygen.Editor.Data.Settings;
 using Oxygen.Editor.ProjectExplorer.Projects;
 using Oxygen.Editor.Projects;
 
@@ -20,13 +22,20 @@ namespace Oxygen.Editor.ProjectExplorer.Controls;
 /// Manages the transformation of source IProjectInfo collection into displayable ProjectItemWithThumbnail items
 /// using DynamicObservableCollection.TransformComponent() to automatically track changes.
 /// </summary>
+/// <remarks>The order of the list and the widths of its columns are kept for the user.</remarks>
 internal partial class RecentProjectsListViewModel : ObservableObject
 {
+    /// <summary>The application-wide identity of the list's order and widths in the editor database.</summary>
+    internal static readonly SettingKey<Preferences> Key = new("ProjectExplorer", "RecentProjects");
+
     private readonly IProjectExplorerService projectExplorer;
+    private readonly KeptState<Preferences> kept;
     private readonly ILogger logger;
     private readonly ProjectItemWithThumbnail.ByNameComparer byNameComparer = new();
     private readonly ProjectItemWithThumbnail.ByLastUsedOnComparer byLastUsedComparer = new();
-    private SortDescription? currentSortDescription;
+    private RecentProjectsOrder order;
+    private bool isDescending = true;
+    private bool isShowingKept;
     private DynamicObservableCollection<RecentProjectEntry, ProjectItemWithThumbnail>? transformedItems;
     private ObservableCollection<RecentProjectEntry>? sourceProjects;
 
@@ -39,21 +48,22 @@ internal partial class RecentProjectsListViewModel : ObservableObject
     /// </summary>
     /// <param name="projectExplorer">The project explorer service.</param>
     /// <param name="defaultThumbnailUri">The default thumbnail URI to use when no thumbnail is available.</param>
+    /// <param name="states">Keeps the order and the widths from one start to the next.</param>
     /// <param name="loggerFactory">
     ///     The <see cref="ILoggerFactory" /> used to obtain an <see cref="ILogger" />. If the logger
     ///     cannot be obtained, a <see cref="NullLogger" /> is used silently.
     /// </param>
-    public RecentProjectsListViewModel(IProjectExplorerService projectExplorer, string defaultThumbnailUri, ILoggerFactory? loggerFactory = null)
+    public RecentProjectsListViewModel(IProjectExplorerService projectExplorer, string defaultThumbnailUri, KeptStates states, ILoggerFactory? loggerFactory = null)
     {
         this.logger = loggerFactory?.CreateLogger<RecentProjectsListViewModel>() ?? NullLogger<RecentProjectsListViewModel>.Instance;
 
         this.projectExplorer = projectExplorer;
         this.DefaultThumbnailUri = defaultThumbnailUri;
         this.ItemsView = new AdvancedCollectionView(new ObservableCollection<ProjectItemWithThumbnail>(), isLiveShaping: true);
-        this.currentSortDescription ??= new SortDescription(SortDirection.Descending, this.byLastUsedComparer);
-        this.ItemsView.SortDescriptions.Add(this.currentSortDescription);
+        this.ShowOrder();
 
-        this.LoadColumnWidthsAsync();
+        this.kept = states.ForUser(Key);
+        this.Loading = this.LoadAsync();
 
         this.LogInitialized(this.ItemsView.Source?.GetHashCode());
     }
@@ -96,7 +106,13 @@ internal partial class RecentProjectsListViewModel : ObservableObject
     public double NameColumnWidth
     {
         get => this.nameColumnWidth;
-        set => this.SetProperty(ref this.nameColumnWidth, Math.Max(48.0, value));
+        set
+        {
+            if (this.SetProperty(ref this.nameColumnWidth, Math.Max(48.0, value)))
+            {
+                this.Keep();
+            }
+        }
     }
 
     /// <summary>
@@ -105,28 +121,17 @@ internal partial class RecentProjectsListViewModel : ObservableObject
     public double DateColumnWidth
     {
         get => this.dateColumnWidth;
-        set => this.SetProperty(ref this.dateColumnWidth, Math.Max(48.0, value));
+        set
+        {
+            if (this.SetProperty(ref this.dateColumnWidth, Math.Max(48.0, value)))
+            {
+                this.Keep();
+            }
+        }
     }
 
-    /// <summary>
-    /// Persists the column widths to the local settings.
-    /// </summary>
-    public async void SaveColumnWidths()
-    {
-        try
-        {
-            var value = $"Name:{this.NameColumnWidth.ToString(CultureInfo.InvariantCulture)};LastModifiedDate:{this.DateColumnWidth.ToString(CultureInfo.InvariantCulture)}";
-            var settings = await this.projectExplorer.GetSettingsAsync().ConfigureAwait(true);
-            settings.HomeViewColumnWidths = value;
-            await this.projectExplorer.SaveSettingsAsync().ConfigureAwait(true);
-        }
-#pragma warning disable CA1031 // Do not catch general exception types
-        catch (Exception ex)
-        {
-            this.LogFailedToSave(ex.Message);
-        }
-#pragma warning restore CA1031 // Do not catch general exception types
-    }
+    /// <summary>Gets the load of the kept order and widths. It never fails.</summary>
+    internal Task Loading { get; }
 
     /// <summary>
     /// Sets the source collection of recent projects and transforms them for display.
@@ -163,38 +168,35 @@ internal partial class RecentProjectsListViewModel : ObservableObject
     /// </summary>
     public void ResetActivationState() => this.IsBusy = false;
 
-    private async void LoadColumnWidthsAsync()
+    private async Task LoadAsync()
     {
-        try
+        if (await this.kept.LoadAsync().ConfigureAwait(true) is not { } stored)
         {
-            var settings = await this.projectExplorer.GetSettingsAsync().ConfigureAwait(true);
-            var widths = settings.HomeViewColumnWidths;
-            if (!string.IsNullOrEmpty(widths))
-            {
-                var parts = widths.Split(';');
-                foreach (var part in parts)
-                {
-                    var kvp = part.Split(':');
-                    if (kvp.Length == 2 && double.TryParse(kvp[1], CultureInfo.InvariantCulture, out var width))
-                    {
-                        if (string.Equals(kvp[0], "Name", StringComparison.Ordinal))
-                        {
-                            this.NameColumnWidth = width;
-                        }
-                        else if (string.Equals(kvp[0], "LastModifiedDate", StringComparison.Ordinal))
-                        {
-                            this.DateColumnWidth = width;
-                        }
-                    }
-                }
-            }
+            return;
         }
-#pragma warning disable CA1031 // Do not catch general exception types
-        catch (Exception ex)
+
+        this.isShowingKept = true;
+        this.order = Enum.IsDefined(stored.Order) ? stored.Order : RecentProjectsOrder.LastUsed;
+        this.isDescending = stored.IsDescending;
+        this.ShowOrder();
+        this.NameColumnWidth = double.IsFinite(stored.NameWidth) ? stored.NameWidth : this.NameColumnWidth;
+        this.DateColumnWidth = double.IsFinite(stored.DateWidth) ? stored.DateWidth : this.DateColumnWidth;
+        this.isShowingKept = false;
+    }
+
+    private void Keep()
+    {
+        if (!this.isShowingKept)
         {
-            this.LogFailedToLoad(ex.Message);
+            this.kept.Keep(new Preferences(this.order, this.isDescending, this.NameColumnWidth, this.DateColumnWidth));
         }
-#pragma warning restore CA1031 // Do not catch general exception types
+    }
+
+    private void ShowOrder()
+    {
+        IComparer comparer = this.order is RecentProjectsOrder.Name ? this.byNameComparer : this.byLastUsedComparer;
+        this.ItemsView.SortDescriptions.Clear();
+        this.ItemsView.SortDescriptions.Add(new SortDescription(this.isDescending ? SortDirection.Descending : SortDirection.Ascending, comparer));
     }
 
     /// <summary>
@@ -229,31 +231,28 @@ internal partial class RecentProjectsListViewModel : ObservableObject
     /// Toggles the sorting of the recent projects list by name.
     /// </summary>
     [RelayCommand]
-    private void ToggleSortByName()
-    {
-        var direction = this.currentSortDescription?.Comparer is ProjectItemWithThumbnail.ByNameComparer
-            ? (this.currentSortDescription.Direction == SortDirection.Descending ? SortDirection.Ascending : SortDirection.Descending)
-            : SortDirection.Ascending;
-
-        this.currentSortDescription = new SortDescription(direction, this.byNameComparer);
-        this.ItemsView.SortDescriptions.Clear();
-        this.ItemsView.SortDescriptions.Add(this.currentSortDescription);
-        this.LogTogglingSortByName(this.currentSortDescription.Comparer.GetType().Name, this.currentSortDescription.Direction.ToString(), this.ItemsView.Count);
-    }
+    private void ToggleSortByName() => this.ToggleOrder(RecentProjectsOrder.Name, startsDescending: false);
 
     /// <summary>
     /// Toggles the sorting of the recent projects list by last used date.
     /// </summary>
     [RelayCommand]
-    private void ToggleSortByLastUsedOn()
-    {
-        var direction = this.currentSortDescription?.Comparer is ProjectItemWithThumbnail.ByLastUsedOnComparer
-            ? (this.currentSortDescription.Direction == SortDirection.Descending ? SortDirection.Ascending : SortDirection.Descending)
-            : SortDirection.Descending;
+    private void ToggleSortByLastUsedOn() => this.ToggleOrder(RecentProjectsOrder.LastUsed, startsDescending: true);
 
-        this.currentSortDescription = new SortDescription(direction, this.byLastUsedComparer);
-        this.ItemsView.SortDescriptions.Clear();
-        this.ItemsView.SortDescriptions.Add(this.currentSortDescription);
-        this.LogTogglingSortByLastUsedOn(this.currentSortDescription.Comparer.GetType().Name, this.currentSortDescription.Direction.ToString(), this.ItemsView.Count);
+    // The column that orders the list already reverses it.
+    private void ToggleOrder(RecentProjectsOrder column, bool startsDescending)
+    {
+        this.isDescending = this.order == column ? !this.isDescending : startsDescending;
+        this.order = column;
+        this.ShowOrder();
+        this.Keep();
+        this.LogOrder(this.order, this.isDescending, this.ItemsView.Count);
     }
+
+    /// <summary>The stored order and widths.</summary>
+    /// <param name="Order">What orders the list.</param>
+    /// <param name="IsDescending">Whether the order is reversed.</param>
+    /// <param name="NameWidth">The width of the column of names.</param>
+    /// <param name="DateWidth">The width of the column of dates.</param>
+    internal sealed record Preferences(RecentProjectsOrder Order, bool IsDescending, double NameWidth, double DateWidth);
 }

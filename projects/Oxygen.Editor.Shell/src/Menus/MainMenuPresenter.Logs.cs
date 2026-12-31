@@ -14,8 +14,8 @@ public sealed partial class MainMenuPresenter
     [LoggerMessage(
         SkipEnabledCheck = true,
         Level = LogLevel.Error,
-        Message = "The panel `{PanelId}` could not be shown from the View menu.")]
-    private static partial void LogPanelNotShown(ILogger logger, Exception? exception, string panelId);
+        Message = "`{Item}` of the View menu could not be done.")]
+    private static partial void LogItemFailed(ILogger logger, Exception? exception, string item);
 
-    private void LogPanelNotShown(string panelId, Exception? exception = null) => LogPanelNotShown(this.logger, exception, panelId);
+    private void LogItemFailed(string item, Exception? exception = null) => LogItemFailed(this.logger, exception, item);
 }

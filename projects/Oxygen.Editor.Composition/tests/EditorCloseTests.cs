@@ -14,20 +14,15 @@ using DroidNet.Routing;
 using DroidNet.Routing.Events;
 using DroidNet.Tests;
 using DryIoc;
-using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.UI;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Moq;
 using Oxygen.Editor.Composition.UI.Tests.TestSupport;
-using Oxygen.Editor.Data;
-using Oxygen.Editor.Data.Models;
 using Oxygen.Editor.Projects;
 using Oxygen.Editor.Projects.Testing;
 using Oxygen.Editor.Runtime.Engine;
 using Oxygen.Editor.Runtime.RemoteControl;
-using Oxygen.Editor.Services;
 using Oxygen.Editor.Sessions;
 using Oxygen.Editor.Shell.Documents;
 using Oxygen.Editor.Shell.Windows;
@@ -65,7 +60,7 @@ public sealed class EditorCloseTests : VisualUserInterfaceTests
         var router = Router(scopes, events, navigationFails: false, () => sessionOpenWhenStartOpened = sessions.Current is not null);
         var engine = Engine(scopes);
         await OpenSessionAsync(sessions).ConfigureAwait(true);
-        _ = scopes.ShowWindows(new OpenWindow(Workspace, EditorWindows.WorkspaceCategory, sessions.Current));
+        _ = scopes.ShowWindows(new OpenWindow(Workspace, EditorWindows.Workspace.Category, sessions.Current));
 
         // Act
         var closed = await CloseAsync(scopes, new WindowClose { Window = Workspace, IsLastWindow = true }).ConfigureAwait(true);
@@ -74,7 +69,7 @@ public sealed class EditorCloseTests : VisualUserInterfaceTests
         _ = closed.Should().BeTrue();
         _ = sessionOpenWhenStartOpened.Should().BeTrue();
         router.Verify(
-            value => value.NavigateAsync(EditorWindows.StartPage, It.Is<FullNavigation?>(navigation => navigation!.Target!.Name == EditorWindows.StartTarget)),
+            value => value.NavigateAsync(EditorWindows.Start.Page, It.Is<FullNavigation?>(navigation => navigation!.Target!.Name == EditorWindows.Start.Name)),
             Times.Once());
         _ = sessions.Current.Should().BeNull();
         engine.Verify(value => value.ShutdownAsync(), Times.Never());
@@ -94,7 +89,7 @@ public sealed class EditorCloseTests : VisualUserInterfaceTests
         var sessions = scopes.Host.Resolve<ProjectSessionHost>();
         await OpenSessionAsync(sessions).ConfigureAwait(true);
         var session = sessions.Current;
-        _ = scopes.ShowWindows(new OpenWindow(Workspace, EditorWindows.WorkspaceCategory, session));
+        _ = scopes.ShowWindows(new OpenWindow(Workspace, EditorWindows.Workspace.Category, session));
 
         // Act
         var closed = await CloseAsync(scopes, new WindowClose { Window = Workspace, IsLastWindow = true }).ConfigureAwait(true);
@@ -117,7 +112,7 @@ public sealed class EditorCloseTests : VisualUserInterfaceTests
         using var events = new Subject<RouterEvent>();
         var router = Router(scopes, events, navigationFails: false);
         var engine = Engine(scopes);
-        _ = scopes.ShowWindows(new OpenWindow(Start, EditorWindows.StartCategory, Session: null));
+        _ = scopes.ShowWindows(new OpenWindow(Start, EditorWindows.Start.Category, Session: null));
 
         // Act
         var closed = await CloseAsync(scopes, new WindowClose { Window = Start, IsLastWindow = true }).ConfigureAwait(true);
@@ -139,7 +134,7 @@ public sealed class EditorCloseTests : VisualUserInterfaceTests
         var engine = Engine(scopes);
         var sessions = scopes.Host.Resolve<ProjectSessionHost>();
         await OpenSessionAsync(sessions).ConfigureAwait(true);
-        _ = scopes.ShowWindows(new OpenWindow(Workspace, EditorWindows.WorkspaceCategory, sessions.Current), new OpenWindow(Start, EditorWindows.StartCategory, Session: null));
+        _ = scopes.ShowWindows(new OpenWindow(Workspace, EditorWindows.Workspace.Category, sessions.Current), new OpenWindow(Start, EditorWindows.Start.Category, Session: null));
 
         // Act: the Start window closes while the workspace window stays open.
         var closed = await CloseAsync(scopes, new WindowClose { Window = Start, IsLastWindow = false }).ConfigureAwait(true);
@@ -163,7 +158,7 @@ public sealed class EditorCloseTests : VisualUserInterfaceTests
         var sessions = scopes.Host.Resolve<ProjectSessionHost>();
         await OpenSessionAsync(sessions).ConfigureAwait(true);
         var document = new WindowId(8);
-        _ = scopes.ShowWindows(new OpenWindow(Workspace, EditorWindows.WorkspaceCategory, sessions.Current), new OpenWindow(document, WindowCategory.Document, sessions.Current));
+        _ = scopes.ShowWindows(new OpenWindow(Workspace, EditorWindows.Workspace.Category, sessions.Current), new OpenWindow(document, WindowCategory.Document, sessions.Current));
         await KeepADocumentAsync(sessions, document).ConfigureAwait(true);
 
         // Act
@@ -173,56 +168,6 @@ public sealed class EditorCloseTests : VisualUserInterfaceTests
         _ = prepared.Should().BeFalse();
         _ = sessions.Current.Should().NotBeNull();
         router.Verify(value => value.NavigateAsync(It.IsAny<string>(), It.IsAny<FullNavigation?>()), Times.Never());
-    });
-
-    [TestMethod]
-    public Task Close_FinalizedOffTheUiThread_SavesThePlacementReadOnTheUiThread() => EnqueueAsync(async () =>
-    {
-        // Arrange: a window with a saved placement, restored when it opened.
-        var scopes = await EditorScopes.CreateAsync().ConfigureAwait(true);
-        await using var scopesLifetime = scopes.ConfigureAwait(true);
-        using var events = new Subject<RouterEvent>();
-        var router = Router(scopes, events, navigationFails: false);
-        var database = new SqliteConnection("Data Source=:memory:");
-        await using var databaseLifetime = database.ConfigureAwait(true);
-        await database.OpenAsync().ConfigureAwait(true);
-        PersistentState State() => new(new DbContextOptionsBuilder<PersistentState>().UseSqlite(database).Options);
-        var seed = State();
-        await using (seed.ConfigureAwait(true))
-        {
-            _ = await seed.Database.EnsureCreatedAsync().ConfigureAwait(true);
-            _ = seed.Set<WindowPlacements>().Add(new WindowPlacements { PlacementKey = "workspace", PlacementData = "opened" });
-            _ = await seed.SaveChangesAsync().ConfigureAwait(true);
-        }
-
-        using var lifecycle = new Subject<WindowLifecycleEvent>();
-        var restored = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        bool? readOnUiThread = null;
-        var windows = new Mock<IWindowManagerService>();
-        _ = windows.SetupGet(value => value.WindowEvents).Returns(lifecycle);
-        _ = windows.Setup(value => value.RestoreWindowPlacementAsync(Workspace, "opened")).Callback(restored.SetResult).Returns(Task.CompletedTask);
-        _ = windows.Setup(value => value.GetWindowPlacementString(Workspace)).Returns(() =>
-        {
-            readOnUiThread = DispatcherQueue.GetForCurrentThread() is not null;
-            return "closed";
-        });
-        using var placements = new WindowPlacementService(windows.Object, router.Object, State, scopes.Host.Resolve<HostingContext>());
-        var window = new Mock<IManagedWindow>();
-        _ = window.SetupGet(value => value.Id).Returns(Workspace);
-        _ = window.SetupGet(value => value.Metadata).Returns(new Dictionary<string, object>(StringComparer.Ordinal) { ["WindowPlacementKey"] = "workspace" });
-        lifecycle.OnNext(WindowLifecycleEvent.Create(WindowLifecycleEventType.Created, window.Object));
-        await restored.Task.ConfigureAwait(true);
-        var step = await placements.PrepareAsync(new WindowClose { Window = Workspace, IsLastWindow = true }).ConfigureAwait(true);
-
-        // Act: Aura may finalize a close on a thread-pool thread.
-        await Task.Run(() => step!.FinalizeAsync()).ConfigureAwait(true);
-
-        // Assert: the window is read on the UI thread, which owns it, and its placement is saved.
-        _ = readOnUiThread.Should().BeTrue();
-        var saved = State();
-        await using var savedLifetime = saved.ConfigureAwait(true);
-        _ = (await saved.Set<WindowPlacements>().SingleAsync(record => record.PlacementKey == "workspace").ConfigureAwait(true))
-            .PlacementData.Should().Be("closed");
     });
 
     // A router whose navigations succeed or report a failure, on the UI thread the participants dispatch to.

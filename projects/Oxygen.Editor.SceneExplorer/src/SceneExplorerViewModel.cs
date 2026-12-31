@@ -212,6 +212,7 @@ public partial class SceneExplorerViewModel : DynamicTreeViewModel
         this.selectionService.SelectionChanged += this.OnSelectionServiceChanged;
         this.SelectionSettled += this.OnTreeSelectionSettled;
         this.ItemInvoked += this.OnTreeItemInvoked;
+        this.ItemExpansionChanged += this.OnTreeItemExpansionChanged;
         this.PropertyChanged += this.OnContextOwnerPropertyChanged;
         this.ClipboardContentChanged += (_, _) => this.RefreshContextActions();
 
@@ -1136,9 +1137,12 @@ public partial class SceneExplorerViewModel : DynamicTreeViewModel
             // Reload what a previous session stored before the first rows are presented, otherwise
             // the persistence is write-only and every scene opens with nothing hidden or locked.
             await this.RestoreWorkspaceInteractionAsync(loadedScene).ConfigureAwait(true);
+            await this.RestoreExpansionAsync(this.interaction?.OpenNodes() ?? []).ConfigureAwait(true);
             this.ApplyExplorerFilter();
             this.ApplyWorkspaceInteractionState();
         }).ConfigureAwait(true);
+
+        this.RestoreKeptSelection();
 
         // Restore the stored document selection by identity: pruning gone nodes, then revealing and
         // reselecting the adapters that resolve. forcePublish makes the switch itself a visible
@@ -1151,6 +1155,27 @@ public partial class SceneExplorerViewModel : DynamicTreeViewModel
 
         // The instances' rows come from the structures read so far; later reads rebuild them.
         this.DropUnresolvedInstancedNodes(loadedScene);
+    }
+
+    // A document that opens has no selection yet: it takes the one that its scene had when the author left it.
+    private void RestoreKeptSelection()
+    {
+        if (this.interaction?.Selection is not { Kind: not SceneSelectionKind.Empty } kept
+            || this.selectionService.GetContext(this.SceneDocumentId).Kind != SceneSelectionKind.Empty)
+        {
+            return;
+        }
+
+        // The rows follow right after this, once the nodes that are gone are left out.
+        this.suppressSelectionSync = true;
+        try
+        {
+            this.selectionService.Publish(this.SceneDocumentId, kept, "Restore");
+        }
+        finally
+        {
+            this.suppressSelectionSync = false;
+        }
     }
 
     // A loaded scene starts a fresh view session: a previous scene's transient search
@@ -1396,7 +1421,7 @@ public partial class SceneExplorerViewModel : DynamicTreeViewModel
 
             if (folder.IsExpanded)
             {
-                await this.CollapseItemAsync(folder).ConfigureAwait(true);
+                await this.SetExpandedAsync(folder, isExpanded: false).ConfigureAwait(true);
             }
 
             // Clear the transient flag only after the search expansion is undone so the authored
@@ -1408,7 +1433,7 @@ public partial class SceneExplorerViewModel : DynamicTreeViewModel
         {
             if (this.projection.GetNode(nodeId) is { IsExpanded: true } node)
             {
-                await this.CollapseItemAsync(node).ConfigureAwait(true);
+                await this.SetExpandedAsync(node, isExpanded: false).ConfigureAwait(true);
             }
         }
 
@@ -1522,7 +1547,7 @@ public partial class SceneExplorerViewModel : DynamicTreeViewModel
             if (this.projection.GetNode(ancestorNode.Id) is { } ancestor && !ancestor.IsExpanded)
             {
                 _ = this.searchExpandedNodeIds.Add(ancestorNode.Id);
-                await this.ExpandItemAsync(ancestor).ConfigureAwait(true);
+                await this.SetExpandedAsync(ancestor, isExpanded: true).ConfigureAwait(true);
             }
         }
     }
@@ -1586,7 +1611,7 @@ public partial class SceneExplorerViewModel : DynamicTreeViewModel
             _ = this.searchExpandedNodeIds.Add(nodeId);
         }
 
-        await this.ExpandItemAsync(item).ConfigureAwait(true);
+        await this.SetExpandedAsync(item, isExpanded: true).ConfigureAwait(true);
         return this.IsCurrentSearch(generation, sceneAdapter);
     }
 
@@ -1737,6 +1762,12 @@ public partial class SceneExplorerViewModel : DynamicTreeViewModel
     private void OnSelectionServiceChanged(object? sender, SceneSelectionChangedEventArgs args)
     {
         _ = sender;
+        if (!this.isDisposed && this.selectionSyncDepth == 0 && this.Scene is not null && this.SceneDocumentId == args.DocumentId)
+        {
+            // Whoever selected, in the tree or in a viewport: the scene comes back with it.
+            this.interaction?.KeepSelection(args.Context);
+        }
+
         if (this.suppressSelectionSync
             || string.Equals(args.Source, "SceneExplorer", StringComparison.Ordinal))
         {
@@ -1940,7 +1971,7 @@ public partial class SceneExplorerViewModel : DynamicTreeViewModel
                     folder.SetExpansionTransient(transient: true);
                 }
 
-                await this.ExpandItemAsync(ancestor).ConfigureAwait(true);
+                await this.SetExpandedAsync(ancestor, isExpanded: true).ConfigureAwait(true);
             }
         }
     }
@@ -2175,7 +2206,7 @@ public partial class SceneExplorerViewModel : DynamicTreeViewModel
         // Replacing adapters must not publish intermediate empty selection over the store.
         await this.WithProjectionSyncAsync(async () =>
         {
-            // The rebuild replaces every node row: the expanded ones are expanded again, parents before children.
+            // The rebuild replaces every node row: the expanded ones are expanded again.
             NodeReference[] expanded = [.. this.ShownItems.OfType<NodeRowAdapter>().Where(static row => row.IsExpanded).Select(static row => row.Reference)];
             var expandedFolderIds = sceneAdapter.GetExpandedFolderIds();
             await sceneAdapter.ReloadChildrenAsync(
@@ -2195,11 +2226,11 @@ public partial class SceneExplorerViewModel : DynamicTreeViewModel
             {
                 if (this.projection.GetNode(nodeId) is { IsExpanded: false } node)
                 {
-                    await this.ExpandItemAsync(node).ConfigureAwait(true);
+                    await this.SetExpandedAsync(node, isExpanded: true).ConfigureAwait(true);
                 }
             }
 
-            await this.RestoreExpansionAsync(expanded).ConfigureAwait(true);
+            await this.RestoreExpansionAsync([.. expanded, .. this.interaction?.OpenNodes() ?? []]).ConfigureAwait(true);
         }).ConfigureAwait(true);
 
         // A foreign writer may change selection while the refill awaits. Restore the latest

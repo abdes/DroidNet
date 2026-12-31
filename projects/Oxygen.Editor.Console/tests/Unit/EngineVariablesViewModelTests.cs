@@ -6,6 +6,8 @@ using System.Text.Json.Nodes;
 using AwesomeAssertions;
 using Oxygen.Editor.Console.Variables;
 using Oxygen.Editor.Controls.PropertyEditors;
+using Oxygen.Editor.Data.Kept;
+using Oxygen.Editor.Data.Testing;
 using Oxygen.Editor.LivePreview.Consoles;
 using Oxygen.Editor.Runtime.RemoteControl;
 using Oxygen.Editor.Runtime.Testing;
@@ -283,10 +285,29 @@ public sealed class EngineVariablesViewModelTests
         using var fixture = new Fixture();
         var asked = fixture.Editor.Requests.Count;
 
-        using var second = new EngineVariablesViewModel(fixture.Consoles, static () => Task.CompletedTask);
+        using var second = new EngineVariablesViewModel(fixture.Consoles, static () => Task.CompletedTask, fixture.States);
 
         _ = second.Sections.Should().HaveCount(3);
         _ = fixture.Editor.Requests.Should().HaveCount(asked);
+    }
+
+    /// <summary>The sections and the filter for the changed ones are as the user left them; a search ends with the window.</summary>
+    [TestMethod]
+    public async Task OpenAgain_IsAsTheUserLeftIt()
+    {
+        using var fixture = new Fixture();
+        fixture.Section("vtx").IsExpanded = false;
+        fixture.Section("gfx").IsExpanded = true;
+        fixture.Dialog.Search = "fog";
+        fixture.Dialog.OnlyChanged = true;
+
+        using var second = new EngineVariablesViewModel(fixture.Consoles, static () => Task.CompletedTask, fixture.States);
+        await second.Loading.ConfigureAwait(false);
+
+        _ = second.OnlyChanged.Should().BeTrue();
+        _ = second.Search.Should().BeEmpty();
+        second.OnlyChanged = false;
+        _ = second.Sections.Where(static section => section.IsExpanded).Select(static section => section.Domain.Id).Should().Equal("gfx");
     }
 
     private static IEnumerable<(string Name, string Value)> SetsOf(FakeEngineCommands engine)
@@ -313,7 +334,8 @@ public sealed class EngineVariablesViewModelTests
                     this.Starts++;
                     this.Editor.Start();
                     return Task.CompletedTask;
-                });
+                },
+                this.States);
         }
 
         public FakeEngineCommands Editor { get; } = new();
@@ -321,6 +343,8 @@ public sealed class EngineVariablesViewModelTests
         public FakeEngineCommands Game { get; } = new();
 
         public EngineConsoles Consoles { get; }
+
+        public KeptStates States { get; } = new(new InMemoryEditorSettings());
 
         public EngineVariablesViewModel Dialog { get; }
 

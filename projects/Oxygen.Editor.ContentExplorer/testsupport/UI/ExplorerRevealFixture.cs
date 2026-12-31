@@ -24,7 +24,8 @@ using Oxygen.Editor.ContentPipeline.Cooking;
 using Oxygen.Editor.ContentPipeline.Mounting;
 using Oxygen.Editor.ContentPipeline.Publication;
 using Oxygen.Editor.ContentPipeline.Testing;
-using Oxygen.Editor.Data.Services;
+using Oxygen.Editor.Data.Kept;
+using Oxygen.Editor.Data.Testing;
 using Oxygen.Editor.Projects;
 using Oxygen.Editor.Projects.Mounts;
 using Oxygen.Editor.Projects.Testing;
@@ -177,6 +178,9 @@ internal sealed partial class ExplorerRevealFixture : IDisposable
         // explorer renames folders itself.
         this.container.RegisterInstance(Mock.Of<IAssetAuthoring>());
         this.container.RegisterInstance(Mock.Of<ICodeEditorService>());
+        var states = new KeptStates(new InMemoryEditorSettings());
+        this.container.RegisterInstance(states);
+
         // The fixture's container stands in for the explorer's window.
         this.scopeRoot = ScopeFactory.CreateRoot(this.container);
         this.Explorer = new(
@@ -188,7 +192,8 @@ internal sealed partial class ExplorerRevealFixture : IDisposable
             provider.Object,
             new ContentExplorerAssetReveal(Mock.Of<IPlacementService>()),
             new ContentExplorerScriptCreation(),
-            Mock.Of<IProjectUsageService>(), Mock.Of<IOperationResultPublisher>(), Mock.Of<IStatusReducer>(), logging.Object);
+            states,
+            logging.Object);
     }
 
     public TestSession Session { get; }

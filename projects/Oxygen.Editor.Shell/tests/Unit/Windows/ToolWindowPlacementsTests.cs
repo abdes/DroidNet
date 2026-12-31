@@ -4,6 +4,7 @@
 
 using AwesomeAssertions;
 using Moq;
+using Oxygen.Editor.Data.Kept;
 using Oxygen.Editor.Data.Services;
 using Oxygen.Editor.Data.Settings;
 using Oxygen.Editor.Shell.Windows;
@@ -11,7 +12,7 @@ using Windows.Foundation;
 
 namespace Oxygen.Editor.Shell.Unit.Tests.Windows;
 
-/// <summary>A tool window opens where the last of its kind was, and a store that fails keeps none from opening or closing.</summary>
+/// <summary>A tool window opens where the last of its kind was.</summary>
 [TestClass]
 public sealed class ToolWindowPlacementsTests
 {
@@ -30,28 +31,11 @@ public sealed class ToolWindowPlacementsTests
             .Returns(Task.CompletedTask);
         _ = settings.Setup(static value => value.LoadSettingAsync(It.IsAny<SettingKey<string>>(), It.IsAny<SettingContext?>(), It.IsAny<IProgress<SettingsProgress>?>(), It.IsAny<CancellationToken>()))
             .Returns((SettingKey<string> key, SettingContext? _, IProgress<SettingsProgress>? _, CancellationToken _) => Task.FromResult(kept.GetValueOrDefault(key.ToString()!)));
-        var placements = new ToolWindowPlacements(settings.Object);
+        var placements = new ToolWindowPlacements(new KeptStates(settings.Object));
 
         await placements.SaveAsync(Kind, "over there").ConfigureAwait(false);
 
         _ = (await placements.LoadAsync(Kind).ConfigureAwait(false)).Should().Be("over there");
         _ = (await placements.LoadAsync(Other).ConfigureAwait(false)).Should().BeNull();
-    }
-
-    /// <summary>A store that fails means no place, and no failure.</summary>
-    /// <returns>A task that represents the test.</returns>
-    [TestMethod]
-    public async Task StoreFails_IsNoFailureOfTheWindow()
-    {
-        var settings = new Mock<IEditorSettingsManager>();
-        _ = settings.Setup(static value => value.SaveSettingAsync(It.IsAny<SettingKey<string>>(), It.IsAny<string>(), It.IsAny<SettingContext?>(), It.IsAny<IProgress<SettingsProgress>?>(), It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new IOException("the disk is full"));
-        _ = settings.Setup(static value => value.LoadSettingAsync(It.IsAny<SettingKey<string>>(), It.IsAny<SettingContext?>(), It.IsAny<IProgress<SettingsProgress>?>(), It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new IOException("the disk is gone"));
-        var placements = new ToolWindowPlacements(settings.Object);
-
-        await placements.SaveAsync(Kind, "over there").ConfigureAwait(false);
-
-        _ = (await placements.LoadAsync(Kind).ConfigureAwait(false)).Should().BeNull();
     }
 }

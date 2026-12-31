@@ -20,7 +20,8 @@
         Description="{x:Bind ViewModel.Description, Mode=OneWay}"
         Header="{x:Bind ViewModel.Header, Mode=OneWay}"
         HeaderIcon="{ui:FontIcon Glyph='&#xE706;'}"
-        IsExpanded="{x:Bind ViewModel.IsExpanded, Mode=TwoWay}">
+        IsExpanded="{x:Bind ViewModel.IsExpanded, Mode=TwoWay}"
+        SectionName="Properties.DirectionalLight">
         <editorcontrols:PropertiesExpander.Items>
             <editorcontrols:ColorField
                 x:Name="ColorField"

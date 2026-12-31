@@ -234,6 +234,7 @@
             Header="Source"
             HeaderIcon="{ui:FontIcon Glyph='&#xE7C3;'}"
             IsExpanded="True"
+            SectionName="Model.Source"
             Visibility="{x:Bind ViewModel.HasScenes, Mode=OneWay}">
             <editorcontrols:PropertiesExpander.Items>
                 <ContentControl
@@ -247,7 +248,8 @@
             Description="The model's size and orientation"
             Header="Units and axes"
             HeaderIcon="{ui:FontIcon Glyph='&#xE1D9;'}"
-            IsExpanded="True">
+            IsExpanded="True"
+            SectionName="Model.UnitsAndAxes">
             <editorcontrols:PropertiesExpander.Items>
                 <!--  What the import will do to the model, in Oxygen's space (right-handed, Z up, metres).  -->
                 <editorcontrols:PropertyCard PropertyName="Result" Visibility="{x:Bind settings:ModelImportSettingsPanel.ShownWhenSet(ViewModel.ImportResult), Mode=OneWay}">
@@ -280,7 +282,8 @@
             Description="Normals, tangents, node pivots and LODs"
             Header="Geometry"
             HeaderIcon="{ui:FontIcon Glyph='&#xF158;'}"
-            IsExpanded="True">
+            IsExpanded="True"
+            SectionName="Model.Geometry">
             <editorcontrols:PropertiesExpander.Items>
                 <ContentControl
                     Content="{x:Bind ViewModel.Normals}"
@@ -324,7 +327,8 @@
             Description="The nodes the model keeps"
             Header="Hierarchy"
             HeaderIcon="{ui:FontIcon Glyph='&#xE8B7;'}"
-            IsExpanded="True">
+            IsExpanded="True"
+            SectionName="Model.Hierarchy">
             <editorcontrols:PropertiesExpander.Items>
                 <ContentControl
                     Content="{x:Bind ViewModel.DropEmptyNodes}"
@@ -340,6 +344,7 @@
             Header="Node continuity"
             HeaderIcon="{ui:FontIcon Glyph='&#xE71B;'}"
             IsExpanded="{x:Bind ViewModel.Continuity.HasEntries, Mode=OneWay}"
+            SectionName="Model.NodeContinuity"
             Visibility="{x:Bind settings:ModelImportSettingsPanel.ShownWhen(ViewModel.Continuity), Mode=OneWay}">
             <editorcontrols:PropertiesExpander.Items>
                 <StackPanel Spacing="6">
@@ -390,7 +395,8 @@
             Description="Size, compression and normal map convention"
             Header="Textures"
             HeaderIcon="{ui:FontIcon Glyph='&#xEB9F;'}"
-            IsExpanded="True">
+            IsExpanded="True"
+            SectionName="Model.Textures">
             <editorcontrols:PropertiesExpander.Items>
                 <ContentControl
                     Content="{x:Bind ViewModel.MaxTextureSize}"
@@ -414,7 +420,8 @@
             Description="The file's lights and cameras"
             Header="Lights and cameras"
             HeaderIcon="{ui:FontIcon Glyph='&#xE706;'}"
-            IsExpanded="True">
+            IsExpanded="True"
+            SectionName="Model.LightsAndCameras">
             <editorcontrols:PropertiesExpander.Items>
                 <ContentControl
                     Content="{x:Bind ViewModel.ImportLights}"
@@ -445,6 +452,7 @@
             Header="Materials"
             HeaderIcon="{ui:FontIcon Glyph='&#xE8B9;'}"
             IsExpanded="True"
+            SectionName="Model.Materials"
             Visibility="{x:Bind ViewModel.HasMaterials, Mode=OneWay}">
             <editorcontrols:PropertiesExpander.HeaderActions>
                 <Button
@@ -469,6 +477,7 @@
             Header="{x:Bind ViewModel.SelectedMesh.Title, Mode=OneWay}"
             HeaderIcon="{ui:FontIcon Glyph='&#xF158;'}"
             IsExpanded="True"
+            SectionName="Model.SelectedMesh"
             Visibility="{x:Bind settings:ModelImportSettingsPanel.ShownWhen(ViewModel.SelectedMesh), Mode=OneWay}">
             <editorcontrols:PropertiesExpander.Items>
                 <StackPanel Spacing="4">
@@ -496,6 +505,7 @@
             Header="Selected texture"
             HeaderIcon="{ui:FontIcon Glyph='&#xEB9F;'}"
             IsExpanded="True"
+            SectionName="Model.SelectedTexture"
             Visibility="{x:Bind ViewModel.SelectedTexture.IsVisible, Mode=OneWay}">
             <editorcontrols:PropertiesExpander.Items>
                 <editorcontrols:PropertyCard PropertyName="Texture">

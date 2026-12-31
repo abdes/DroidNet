@@ -14,6 +14,7 @@
     <ItemGroup>
         <ProjectReference Include="$(ProjectsRoot)\Controls\Helpers\src\Controls.Helpers.csproj" />
         <ProjectReference Include="..\..\Controls\InPlaceEdit\src\Controls.InPlaceEdit.csproj" />
+        <ProjectReference Include="$(ProjectsRoot)\Oxygen.Editor.Data\src\Oxygen.Editor.Data.csproj" />
         <ProjectReference Include="$(ProjectsRoot)\Oxygen.Editor.World\src\Oxygen.Editor.World.csproj" />
     </ItemGroup>
 
@@ -24,5 +25,9 @@
         <PackageReference Include="CommunityToolkit.WinUI.Triggers" />
         <PackageReference Include="Microsoft.WindowsAppSDK" />
         <PackageReference Include="Microsoft.Windows.SDK.BuildTools" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <InternalsVisibleTo Include="Oxygen.Editor.Controls.Unit.UI.Tests" />
     </ItemGroup>
 </Project>

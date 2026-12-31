@@ -44,7 +44,7 @@ internal sealed class ProjectSessionTests
     public async Task OpenAsync_Project_RegistersTheLoadedProjectAndTheSessionInItsScope()
     {
         // Arrange
-        _ = this.scopes.ShowWindows(new OpenWindow(new WindowId(1), EditorWindows.WorkspaceCategory, Session: null));
+        _ = this.scopes.ShowWindows(new OpenWindow(new WindowId(1), EditorWindows.Workspace.Category, Session: null));
         var host = this.scopes.Host.Resolve<ProjectSessionHost>();
         var (context, project) = NewProject();
         var changes = 0;
@@ -89,7 +89,7 @@ internal sealed class ProjectSessionTests
     public async Task CloseAsync_OpenSession_CancelsItsLifetimeAndDisposesItsWindowsAndServices()
     {
         // Arrange
-        _ = this.scopes.ShowWindows(new OpenWindow(new WindowId(1), EditorWindows.WorkspaceCategory, Session: null));
+        _ = this.scopes.ShowWindows(new OpenWindow(new WindowId(1), EditorWindows.Workspace.Category, Session: null));
         var host = this.scopes.Host.Resolve<ProjectSessionHost>();
         var (context, project) = NewProject();
         var session = await host.OpenAsync(context, project).ConfigureAwait(false);
@@ -135,7 +135,7 @@ internal sealed class ProjectSessionTests
     public async Task ChangeContext_SameProjectWithNewMounts_KeepsTheSessionsDocumentsAndClipboard()
     {
         // Arrange
-        _ = this.scopes.ShowWindows(new OpenWindow(new WindowId(1), EditorWindows.WorkspaceCategory, Session: null));
+        _ = this.scopes.ShowWindows(new OpenWindow(new WindowId(1), EditorWindows.Workspace.Category, Session: null));
         var host = this.scopes.Host.Resolve<ProjectSessionHost>();
         var (context, project) = NewProject();
         _ = await host.OpenAsync(context, project).ConfigureAwait(false);
@@ -189,24 +189,6 @@ internal sealed class ProjectSessionTests
     }
 
     [TestMethod]
-    public async Task PersistentState_InTheSession_IsTheSessionsOneContext()
-    {
-        // Arrange
-        _ = this.scopes.ShowWindows(new OpenWindow(new WindowId(1), EditorWindows.WorkspaceCategory, Session: null));
-        var host = this.scopes.Host.Resolve<ProjectSessionHost>();
-        var (context, project) = NewProject();
-        _ = await host.OpenAsync(context, project).ConfigureAwait(false);
-        var window = host.OpenWindow(new WindowId(1), []);
-
-        // Act
-        var first = window.Resolver.Resolve<PersistentState>();
-        var second = window.Resolver.Resolve<PersistentState>();
-
-        // Assert: the session's services share one context, which the session returns when it closes.
-        _ = second.Should().BeSameAs(first);
-    }
-
-    [TestMethod]
     public async Task ChangeContext_AnotherProject_Throws()
     {
         // Arrange
@@ -236,7 +218,7 @@ internal sealed class ProjectSessionTests
         var (context, project) = NewProject();
         var session = await host.OpenAsync(context, project).ConfigureAwait(false);
         var workspace = new WindowId(7);
-        var windows = this.scopes.ShowWindows(new OpenWindow(workspace, EditorWindows.WorkspaceCategory, session));
+        var windows = this.scopes.ShowWindows(new OpenWindow(workspace, EditorWindows.Workspace.Category, session));
         var window = host.OpenWindow(workspace, []);
         var disposedWhenClosed = true;
         _ = windows.Setup(value => value.CloseWindowAsync(workspace))
@@ -310,7 +292,7 @@ internal sealed class ProjectSessionTests
     public async Task OpenAsync_AfterClose_CreatesTheNextSessionsOwnServices()
     {
         // Arrange
-        _ = this.scopes.ShowWindows(new OpenWindow(new WindowId(1), EditorWindows.WorkspaceCategory, Session: null));
+        _ = this.scopes.ShowWindows(new OpenWindow(new WindowId(1), EditorWindows.Workspace.Category, Session: null));
         var host = this.scopes.Host.Resolve<ProjectSessionHost>();
         var (context, project) = NewProject();
         _ = await host.OpenAsync(context, project).ConfigureAwait(false);

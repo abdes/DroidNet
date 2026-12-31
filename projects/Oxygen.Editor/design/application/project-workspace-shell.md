@@ -56,9 +56,8 @@ scene documents, or content pipeline execution.
   (`ISessionWindows.OpenWindow`), applies the initial dock route, starts the
   preview, which starts the engine and mounts the project's content, and opens
   the project's initial scene.
-- `WindowPlacementService` restores the placement of the Start and workspace
-  windows, keyed by the URL of the window's navigation, and saves it when the
-  window closes.
+- `WindowPlacementService` opens the workspace window where that of the same
+  project was closed, and the Start window where the user left it.
 - Project Explorer view models still return `bool` to their views after
   presenting the operation result.
 - Workspace restoration is the initial dock route, the window's placement and
@@ -343,15 +342,37 @@ Examples:
 
 ## 10. Persistence And Round Trip
 
-Persistent shell state:
+Persistent state, all of it in the editor's database:
 
-- recent projects.
-- last opened scene/document per project.
-- content explorer state per project.
-- workspace route/layout state per project.
-- Project Explorer settings such as last save location and open-view columns.
-- window placement through `WindowPlacementService` using a stable shell
-  route/window-category key.
+| State                                                                                  | Kept for                                                                                |
+| -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Recent projects, how often each was opened, and the order of the list                  | The user                                                                                |
+| Project Explorer settings, such as the last save location                              | The user                                                                                |
+| The arrangement of the panels                                                          | The project and the kind of document ([layouts](editor-shell.md#54-layout-and-routing)) |
+| The open documents, the order of their tabs, the active one, and which window has them | The project                                                                             |
+| The position of the workspace window                                                   | The project                                                                             |
+| The position of the Start window and of each kind of tool window                       | The user                                                                                |
+| Content Explorer: the folder, and the folders that are open in its tree                | The project                                                                             |
+| Content Explorer: view, order, tile size, details pane and widths                      | The user                                                                                |
+| Scene Explorer: hidden and locked nodes, categories, open nodes, the selection         | The scene, in its project                                                               |
+| Viewports and their cameras                                                            | The scene, in its project                                                               |
+| Which sections are open in Properties, in the Material Editor and in the Model Editor  | The user, for each section                                                              |
+| Output, Cooking, Problems and the engine variables: what they show, and their widths   | The user                                                                                |
+| Tools, Play and preview settings, the lines of the command palette                     | As their designs say                                                                    |
+
+The selection in the Scene Explorer is kept because it is exactly what the
+author was working on. Every other selection, searches, scroll positions, the
+clipboard and undo end with the session. A search that somebody forgot would
+hide things at the next start.
+
+A project opens the documents that were open. When none was, or the editor opens
+it for the first time, it opens the project's default scene.
+
+One mechanism keeps all of it, `KeptState` of `Oxygen.Editor.Data`: it reads a
+record once, refuses one of another version or another project, writes after the
+last of several changes, and writes what is left before the window, the session
+or the editor closes. Its owner says what the record is, and how a failure is
+told.
 
 Round-trip rules:
 

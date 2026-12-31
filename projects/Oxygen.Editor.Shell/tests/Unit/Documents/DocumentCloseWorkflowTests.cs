@@ -251,6 +251,35 @@ public sealed partial class DocumentCloseWorkflowTests
     }
 
     /// <summary>
+    /// A project closes the documents of its torn-out windows, and then these windows while that close is not finished. They
+    /// close too, and none stays open and empty.
+    /// </summary>
+    /// <returns>The asynchronous test.</returns>
+    [TestMethod]
+    public async Task ClosingAWindow_WhoseDocumentsTheProjectJustClosed_IsNotRefused()
+    {
+        using var fixture = new Fixture(static items =>
+        {
+            foreach (var item in items)
+            {
+                item.IsSelected = false;
+            }
+
+            return Task.FromResult(true);
+        });
+        var tornOut = new WindowId(2);
+        _ = await fixture.OpenAsync("Torn out", window: tornOut).ConfigureAwait(false);
+        using var project = await fixture.Service.PrepareCloseAllWindowsAsync(except: Window).ConfigureAwait(false);
+        _ = (await project!.CommitAsync().ConfigureAwait(false)).Should().BeTrue();
+
+        using var window = await fixture.Service.PrepareCloseAllAsync(tornOut).ConfigureAwait(false);
+
+        _ = window.Should().NotBeNull();
+        _ = (await window!.CommitAsync().ConfigureAwait(false)).Should().BeTrue();
+        _ = (await fixture.Service.OpenDocumentAsync(tornOut, new TestDocumentMetadata()).ConfigureAwait(false)).Should().BeFalse();
+    }
+
+    /// <summary>
     /// A window whose own close prepares its documents is left out of the close of every window's documents, as the
     /// close of a session's last workspace window does.
     /// </summary>

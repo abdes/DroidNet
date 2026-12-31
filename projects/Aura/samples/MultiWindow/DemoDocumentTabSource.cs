@@ -21,7 +21,7 @@ namespace DroidNet.Samples.Aura.MultiWindow;
 [SuppressMessage("Maintainability", "CA1515:Consider making public types internal", Justification = "The sample's view models take it")]
 public sealed class DemoDocumentTabSource : IDocumentTabSource, IDocumentServiceState
 {
-    private readonly Dictionary<WindowId, Dictionary<DocumentId, IDocumentMetadata>> windowDocs = [];
+    private readonly Dictionary<WindowId, OrderedDictionary<DocumentId, IDocumentMetadata>> windowDocs = [];
     private readonly Dictionary<WindowId, DocumentId> activeDocuments = [];
 
     // The window each detached document left, until a window attaches it.
@@ -154,6 +154,15 @@ public sealed class DemoDocumentTabSource : IDocumentTabSource, IDocumentService
     }
 
     /// <inheritdoc/>
+    public void MoveDocument(WindowId windowId, DocumentId documentId, int index)
+    {
+        if (this.windowDocs.TryGetValue(windowId, out var docs) && docs.Remove(documentId, out var metadata))
+        {
+            docs.Insert(Math.Clamp(index, 0, docs.Count), documentId, metadata);
+        }
+    }
+
+    /// <inheritdoc/>
     public IReadOnlyList<IDocumentMetadata> GetOpenDocuments(WindowId windowId)
         => this.windowDocs.TryGetValue(windowId, out var docs) ? [.. docs.Values] : [];
 
@@ -218,7 +227,7 @@ public sealed class DemoDocumentTabSource : IDocumentTabSource, IDocumentService
         }
     }
 
-    private Dictionary<DocumentId, IDocumentMetadata> Documents(WindowId windowId)
+    private OrderedDictionary<DocumentId, IDocumentMetadata> Documents(WindowId windowId)
     {
         if (!this.windowDocs.TryGetValue(windowId, out var docs))
         {

@@ -20,6 +20,7 @@
         Header="Sky Light"
         HeaderIcon="{ui:FontIcon Glyph='&#xE706;'}"
         IsExpanded="True"
+        SectionName="Scene.SkyLight"
         Tag="Environment">
         <editorcontrols:PropertiesExpander.ItemsHeader>
             <InfoBar

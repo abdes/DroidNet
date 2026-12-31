@@ -5,7 +5,7 @@
 using Oxygen.Editor.Data.Services;
 using Oxygen.Editor.Data.Settings;
 
-namespace Oxygen.Editor.Scenes.Testing;
+namespace Oxygen.Editor.Data.Testing;
 
 /// <summary>
 /// An <see cref="IEditorSettingsManager"/> that keeps typed settings in memory, one value per key and settings context:

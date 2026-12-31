@@ -49,6 +49,7 @@ namespace Oxygen.Editor.Data.Models;
 /// await mySettings.SaveAsync(settingsManager);
 /// ]]>
 /// </example>
+/// <param name="moduleName">The name under which the settings of the module are stored.</param>
 public abstract class ModuleSettings(string moduleName) : INotifyPropertyChanged
 {
     private readonly HashSet<string> modifiedProperties = new(StringComparer.Ordinal);

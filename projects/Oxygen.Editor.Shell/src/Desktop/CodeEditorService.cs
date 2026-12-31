@@ -4,13 +4,12 @@
 
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Diagnostics.CodeAnalysis;
 using DroidNet.Aura.Dialogs;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Oxygen.Editor.Data.Services;
+using Oxygen.Editor.Data.Kept;
 using Oxygen.Editor.Data.Settings;
 using Oxygen.Managed.Core.Diagnostics;
 
@@ -19,13 +18,13 @@ namespace Oxygen.Editor.Shell.Desktop;
 /// <summary>
 /// Opens scripts and input files in the user's code editor; the choice is a per-user editor setting.
 /// </summary>
-/// <param name="settings">The editor settings store.</param>
+/// <param name="states">Keeps the record from one start to the next.</param>
 /// <param name="dialogs">The dialog service that asks which editor to use.</param>
 /// <param name="project">The project's folder, which VS Code opens as its workspace.</param>
 /// <param name="operationResults">The operation-result publisher for launch failures.</param>
 /// <param name="loggerFactory">The logger factory.</param>
 public sealed partial class CodeEditorService(
-    IEditorSettingsManager settings,
+    KeptStates states,
     IDialogService dialogs,
     IProjectFolder project,
     IOperationResultPublisher operationResults,
@@ -39,11 +38,15 @@ public sealed partial class CodeEditorService(
 
     private readonly ILogger logger = loggerFactory?.CreateLogger<CodeEditorService>() ?? NullLogger<CodeEditorService>.Instance;
 
+    private KeptState<CodeEditorPreference> Kept => field ??= states.ForUser(
+        Key,
+        new KeptStateOptions<CodeEditorPreference> { IsUsable = static stored => stored.IsValid });
+
     /// <inheritdoc />
     public async Task<bool> OpenAsync(string path, int? line = null, int? column = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        var preference = await this.LoadAsync().ConfigureAwait(true) ?? await this.AskAsync(path, current: null).ConfigureAwait(true);
+        var preference = await this.Kept.LoadAsync().ConfigureAwait(true) ?? await this.AskAsync(path, current: null).ConfigureAwait(true);
         return preference is not null && this.Launch(preference, path, line, column);
     }
 
@@ -51,43 +54,9 @@ public sealed partial class CodeEditorService(
     public async Task<bool> OpenWithAsync(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        var current = await this.LoadAsync().ConfigureAwait(true);
+        var current = await this.Kept.LoadAsync().ConfigureAwait(true);
         var preference = await this.AskAsync(path, current).ConfigureAwait(true);
         return preference is not null && this.Launch(preference, path, line: null, column: null);
-    }
-
-    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "An unreadable preference is logged and asked again.")]
-    private async Task<CodeEditorPreference?> LoadAsync()
-    {
-        try
-        {
-            var stored = await settings.LoadSettingAsync(Key, SettingContext.Application()).ConfigureAwait(true);
-            if (stored is { IsValid: false })
-            {
-                this.LogPreferenceDiscarded(stored.Version);
-                return null;
-            }
-
-            return stored;
-        }
-        catch (Exception failure)
-        {
-            this.LogPreferenceUnreadable(failure);
-            return null;
-        }
-    }
-
-    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "A failed preference write is logged; the choice still applies to this launch.")]
-    private async Task SaveAsync(CodeEditorPreference preference)
-    {
-        try
-        {
-            await settings.SaveSettingAsync(Key, preference, SettingContext.Application()).ConfigureAwait(true);
-        }
-        catch (Exception failure)
-        {
-            this.LogPreferenceNotSaved(failure);
-        }
     }
 
     private async Task<CodeEditorPreference?> AskAsync(string path, CodeEditorPreference? current)
@@ -109,7 +78,8 @@ public sealed partial class CodeEditorService(
         var chosen = form.ToPreference(current);
         if (form.Remember)
         {
-            await this.SaveAsync(chosen).ConfigureAwait(true);
+            this.Kept.Keep(chosen);
+            await this.Kept.FlushAsync().ConfigureAwait(true);
         }
 
         return chosen;

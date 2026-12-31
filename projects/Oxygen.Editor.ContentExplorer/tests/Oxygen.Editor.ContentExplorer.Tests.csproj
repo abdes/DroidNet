@@ -13,6 +13,7 @@
     <ItemGroup>
         <PackageReference Include="Moq" />
         <PackageReference Include="Testably.Abstractions.Testing" />
+        <ProjectReference Include="$(ProjectsRoot)/Oxygen.Editor.Data/testing/Oxygen.Editor.Data.Testing.csproj" />
         <ProjectReference Include="..\src\Oxygen.Editor.ContentExplorer.csproj" />
         <ProjectReference Include="..\..\Oxygen.Managed.Assets\src\Oxygen.Managed.Assets.csproj" />
         <ProjectReference Include="..\..\Oxygen.Managed.Assets\testing\Oxygen.Managed.Assets.Testing.csproj" />

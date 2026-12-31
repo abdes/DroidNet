@@ -3,7 +3,6 @@
 // SPDX-License-Identifier: MIT
 
 using System.Diagnostics;
-using System.Reactive.Disposables;
 using System.Reactive.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
 using DroidNet.Composition;
@@ -39,12 +38,9 @@ public abstract partial class DockingWorkspaceViewModel(
 {
     private readonly ILogger logger = loggerFactory?.CreateLogger<DockingWorkspaceViewModel>() ?? NullLogger<DockingWorkspaceViewModel>.Instance;
 
-    private readonly List<RoutedDockable> deferredDockables = [];
-
     private ContributionRegistry? contributions;
-    private CompositeDisposable? localRouterEventsSub;
+    private IDisposable? localRouterEventsSub;
     private bool disposed;
-    private bool isArranged;
 
     private IActiveRoute? activeRoute;
 
@@ -100,15 +96,11 @@ public abstract partial class DockingWorkspaceViewModel(
         this.OnWindowScopeOpened(resolver);
 
         var localRouter = resolver.Resolve<IRouter>();
-        this.localRouterEventsSub = new CompositeDisposable(
-            localRouter.Events.OfType<ActivationComplete>()
-                .Subscribe(
-                    activated => _ = this.PlaceDocksAsync()),
-            localRouter.Events.OfType<ActivationStarted>()
-                .Subscribe(
-                    @event => this.activeRoute = @event.Context.State?.RootNode ?? throw new InvalidOperationException("bad local router state")));
+        this.localRouterEventsSub = localRouter.Events.OfType<ActivationStarted>()
+            .Subscribe(
+                @event => this.activeRoute = @event.Context.State?.RootNode ?? throw new InvalidOperationException("bad local router state"));
 
-        await this.OnInitialNavigationAsync(context).ConfigureAwait(true);
+        await this.OpenLayoutAsync(resolver.Resolve<WorkspaceLayouts>()).ConfigureAwait(true);
     }
 
     /// <inheritdoc/>
@@ -155,7 +147,6 @@ public abstract partial class DockingWorkspaceViewModel(
         if (disposing)
         {
             // The docker disposes the panels, with the window's scope.
-            this.deferredDockables.Clear();
             this.localRouterEventsSub?.Dispose();
             this.contributions = null;
         }
@@ -164,11 +155,11 @@ public abstract partial class DockingWorkspaceViewModel(
     }
 
     /// <summary>
-    /// Called during initial navigation to perform any necessary setup.
+    /// Opens the layout that the workspace starts with.
     /// </summary>
-    /// <param name="context">The local router context.</param>
-    /// <returns>A task representing the asynchronous operation.</returns>
-    protected abstract Task OnInitialNavigationAsync(ILocalRouterContext context);
+    /// <param name="layouts">The layouts of the workspace's window.</param>
+    /// <returns>A task that completes when the panels are in their places.</returns>
+    protected abstract Task OpenLayoutAsync(WorkspaceLayouts layouts);
 
     /// <summary>
     /// Creates the workspace window's scope from its modules, with the window's id registered in it, under the scope
@@ -196,6 +187,12 @@ public abstract partial class DockingWorkspaceViewModel(
     private void LoadCenterDock(object viewModel)
     {
         Debug.Assert(this.Docker is not null, "docker should be setup by now");
+
+        // Another layout has another URL, and activates every route again. What is open stays.
+        if (this.Docker.FindDockable(this.CenterOutletName) is not null)
+        {
+            return;
+        }
 
         CenterDock centerDock;
         try
@@ -232,19 +229,22 @@ public abstract partial class DockingWorkspaceViewModel(
     {
         Debug.Assert(this.Docker is not null, "docker should be setup by now");
 
-        // From the dockable corresponding ActiveRoute, we get the parameters
-        // and reconstruct the dockable.Docking will be deferred, as we can only
-        // do the docking once all dockables have been loaded.
+        if (this.Docker.FindDockable(dockableId) is not null)
+        {
+            return;
+        }
+
+        // It has no place yet: the layout is restored when all panels are there, and a panel that is opened alone is shown then.
         try
         {
-            var dockableActiveRoute = this.activeRoute!.Children.First(c => c.Outlet == dockableId);
-            var dockable = this.Docker.CreateDockable<RoutedDockable>(dockableId, dockableActiveRoute);
+            var dockable = this.Docker.CreateDockable<Dockable>(dockableId);
+            dockable.ViewModel = viewModel;
             if (this.contributions?.TitleOf(dockableId) is { } title)
             {
                 dockable.Title = title;
             }
 
-            this.deferredDockables.Add(dockable);
+            this.LogDockableLoaded(dockableId, viewModel);
         }
         catch (Exception ex)
         {
@@ -253,86 +253,6 @@ public abstract partial class DockingWorkspaceViewModel(
                 OutletName = dockableId,
                 ViewModel = viewModel,
             };
-        }
-    }
-
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "any exception is not fatal, we just continue with other docks")]
-    private async Task PlaceDocksAsync()
-    {
-        Debug.Assert(this.Docker is not null, "docker should be setup by now");
-
-        // Called when activation is complete. The dockables the navigation's activated routes loaded are created but
-        // not docked: all of them for a full navigation, which builds the docking tree, and those a partial
-        // navigation added, such as a closed panel shown again, which dock into the tree already built.
-        if (this.deferredDockables.Count == 0)
-        {
-            return;
-        }
-
-        // Those at an edge come first, so that the others find the panel they are docked relative to.
-        var ordered = this.deferredDockables.OrderBy(static dockable => dockable.DeferredDockingInfo.AnchorId is not null).ToList();
-        this.deferredDockables.Clear();
-
-        try
-        {
-            foreach (var dockable in ordered)
-            {
-                try
-                {
-                    await this.PlaceDockableAsync(dockable).ConfigureAwait(true);
-                    this.LogDockableLoaded(dockable.Id, dockable.ViewModel!);
-                }
-                catch (Exception ex)
-                {
-                    // Log an error and continue with the other docks
-                    this.LogDockablePlacementError(this.activeRoute!.Config.Path, ex.Message);
-                }
-            }
-        }
-        finally
-        {
-            this.Docker.DumpWorkspace();
-            if (!this.isArranged)
-            {
-                // Nobody has used a panel of the first arrangement yet.
-                this.isArranged = true;
-                this.Docker.Use(dock: null);
-            }
-        }
-    }
-
-    private async Task PlaceDockableAsync(RoutedDockable dockable)
-    {
-        Debug.Assert(this.Docker is not null, "docker should be setup by now");
-
-        var dockingInfo = dockable.DeferredDockingInfo;
-
-        // The panel that it is docked relative to has been placed already, or its ID is wrong.
-        var relativeTo = dockingInfo.AnchorId is null ? null : this.Docker.FindDockable(dockingInfo.AnchorId);
-        var position = dockingInfo.Position;
-        if (relativeTo is null && dockingInfo.AnchorId is not null)
-        {
-            this.LogInvalidRelativeDocking(dockable.Id, dockingInfo.AnchorId);
-            position = position is AnchorPosition.With or AnchorPosition.Center ? AnchorPosition.Left : position;
-        }
-
-        // A panel that was closed before comes back as it was, docked or floating. The anchor is for the others.
-        Task shown;
-        var anchor = new Anchor(position, relativeTo);
-        try
-        {
-            shown = this.Docker.ShowAsync(dockable, anchor);
-            anchor = null; // Disposal ownership is transferred
-        }
-        finally
-        {
-            anchor?.Dispose();
-        }
-
-        await shown.ConfigureAwait(true);
-        if (dockingInfo.IsMinimized && dockable.Owner is { State: DockingState.Pinned } dock)
-        {
-            this.Docker.MinimizeDock(dock);
         }
     }
 }

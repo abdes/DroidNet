@@ -114,18 +114,28 @@ public partial class SceneExplorerViewModel
     }
 
     /// <summary>
-    /// Expands again the node rows a rebuild replaced, which keep no expansion of their own: an instance root expanded
-    /// before its source's structure is read again shows the instance's rows after it.
+    /// Expands node rows that were expanded before a rebuild replaced them, or when the scene was last open. A node whose
+    /// row does not exist, such as one of an instance whose source is not read yet, is left out.
     /// </summary>
-    /// <param name="expanded">The node rows that were expanded, parents before their children.</param>
+    /// <param name="expanded">The nodes whose rows were expanded, in any order.</param>
     private async Task RestoreExpansionAsync(IReadOnlyCollection<NodeReference> expanded)
     {
-        foreach (var node in expanded)
+        // An ancestor comes before what is below it, because a row has its parent once the rows above it are loaded.
+        var rows = expanded.Select(this.projection.GetRow).OfType<NodeRowAdapter>().Distinct()
+            .OrderBy(row => this.projection.GetAncestors(row).Count)
+            .ToList();
+        foreach (var row in rows)
         {
-            if (this.projection.GetRow(node) is { IsExpanded: false } row)
-            {
-                await this.ExpandItemAsync(row).ConfigureAwait(true);
-            }
+            await this.SetExpandedAsync(row, isExpanded: true).ConfigureAwait(true);
+        }
+    }
+
+    // What the author opened or closed is kept for the scene; a folder of the layout keeps its own state.
+    private void OnTreeItemExpansionChanged(object? sender, DynamicTreeEventArgs args)
+    {
+        if (args.TreeItem is NodeRowAdapter row)
+        {
+            this.interaction?.SetOpen(row.Reference, row.IsExpanded);
         }
     }
 

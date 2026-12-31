@@ -2,10 +2,13 @@
 // at https://opensource.org/licenses/MIT.
 // SPDX-License-Identifier: MIT
 
+using System.Text.Json;
 using AwesomeAssertions;
 using Oxygen.Editor.Projects.Testing;
 using Oxygen.Editor.Scenes.Authoring;
 using Oxygen.Editor.Scenes.Interaction;
+using Oxygen.Editor.Scenes.Layout;
+using Oxygen.Editor.Scenes.Selection;
 using Oxygen.Editor.Scenes.Testing;
 using Oxygen.Editor.World;
 using Oxygen.Editor.World.Components;
@@ -114,6 +117,7 @@ public sealed class SceneNodeInteractionTests
         _ = service.IsHidden(NodeReference.To(nodeA)).Should().BeTrue();
         _ = service.IsLocked(NodeReference.To(nodeB)).Should().BeFalse();
         _ = service.Categories.Should().Be(new SceneCategories(ShowMeshes: false, ShowLights: true, ShowCameras: false));
+        await kit.States.FlushAsync().ConfigureAwait(false);
         _ = StoredFor(kit, session).Scenes.Keys.Should().BeEquivalentTo([sceneA, sceneB]);
         var restarted = kit.Create(session);
         await restarted.RestoreAsync(sceneB).ConfigureAwait(false);
@@ -145,6 +149,7 @@ public sealed class SceneNodeInteractionTests
         await reopened.RestoreAsync(sceneId).ConfigureAwait(false);
         _ = reopened.IsHidden(NodeReference.To(node)).Should().BeTrue();
         _ = reopened.IsLocked(NodeReference.To(node)).Should().BeFalse("the other session's write does not reach this project");
+        await kit.States.FlushAsync().ConfigureAwait(false);
         _ = kit.Settings.ContextsOf(SceneNodeInteraction.Key).Should().BeEquivalentTo([first.Context.SettingsScope, second.Context.SettingsScope]);
     }
 
@@ -165,6 +170,7 @@ public sealed class SceneNodeInteractionTests
         await service.RestoreAsync(sceneId).ConfigureAwait(false);
 
         _ = service.IsHidden(NodeReference.To(node)).Should().BeTrue();
+        await kit.States.FlushAsync().ConfigureAwait(false);
         _ = kit.Settings.ContextsOf(SceneNodeInteraction.Key).Should().Equal([before.SettingsScope], "the project's settings scope is its root, which a mount change keeps");
     }
 
@@ -215,6 +221,87 @@ public sealed class SceneNodeInteractionTests
         _ = service.ActiveSceneId.Should().Be(SceneId.Empty);
         _ = service.IsHidden(NodeReference.To(hidden)).Should().BeFalse();
         _ = service.Categories.Should().Be(SceneCategories.All);
+    }
+
+    [TestMethod]
+    public async Task NodeHiddenWhileTheStateLoads_KeepsTheOtherScenes()
+    {
+        using var session = OpenSession();
+        var shown = SceneId.New();
+        var other = SceneId.New();
+        var stored = new SceneNodeInteraction.SceneInteraction([], [NodeReference.To(NodeId.New())], SceneCategories.All);
+        var node = NodeReference.To(NodeId.New());
+        var load = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var kit = new SceneInteractionKit();
+        kit.Settings.BeforeLoad = () => load.Task;
+        kit.Settings.Store(
+            SceneNodeInteraction.Key,
+            session.Context.SettingsScope,
+            new SceneNodeInteraction.ProjectInteraction(
+                session.Context.ProjectId,
+                new Dictionary<SceneId, SceneNodeInteraction.SceneInteraction> { [other] = stored }));
+        var service = kit.Create(session);
+
+        var restoration = service.RestoreAsync(shown);
+        service.SetHidden(node, isHidden: true);
+        load.SetResult();
+        await restoration.ConfigureAwait(false);
+        await kit.States.FlushAsync().ConfigureAwait(false);
+
+        _ = service.IsHidden(node).Should().BeTrue("the change is newer than what is stored");
+        _ = StoredFor(kit, session).Scenes.Keys.Should().BeEquivalentTo([shown, other]);
+    }
+
+    [TestMethod]
+    public async Task OpenNodesSurviveARestartAndAreOfTheirScene()
+    {
+        using var session = OpenSession();
+        var sceneId = SceneId.New();
+        var group = NodeReference.To(NodeId.New());
+        var door = new NodeReference(NodeId.New(), NodePath.Of(NodeId.New(), NodeId.New()));
+        var closed = NodeReference.To(NodeId.New());
+        var kit = new SceneInteractionKit();
+        var service = kit.Create(session);
+        await service.RestoreAsync(sceneId).ConfigureAwait(false);
+
+        service.SetOpen(group, isOpen: true);
+        service.SetOpen(door, isOpen: true);
+        service.SetOpen(closed, isOpen: true);
+        service.SetOpen(closed, isOpen: false);
+        await kit.States.FlushAsync().ConfigureAwait(false);
+
+        var restarted = kit.Create(session);
+        await restarted.RestoreAsync(sceneId).ConfigureAwait(false);
+        _ = restarted.OpenNodes().Should().BeEquivalentTo([group, door]);
+        await restarted.RestoreAsync(SceneId.New()).ConfigureAwait(false);
+        _ = restarted.OpenNodes().Should().BeEmpty();
+    }
+
+    /// <summary>The database holds JSON, so the record has to be the same after it.</summary>
+    [TestMethod]
+    public void StoredScene_ReadsBackAsItWasWritten()
+    {
+        var node = NodeReference.To(NodeId.New());
+        var door = new NodeReference(NodeId.New(), NodePath.Of(NodeId.New(), NodeId.New()));
+        var folder = FolderId.New();
+        var selection = new SceneSelectionContext(SceneSelectionKind.Mixed, [node, door], [folder], door, PrimaryFolderId: null);
+        var stored = new SceneNodeInteraction.SceneInteraction([node], [door], SceneCategories.All, [door], selection);
+
+        var read = JsonSerializer.Deserialize<SceneNodeInteraction.SceneInteraction>(JsonSerializer.Serialize(stored));
+
+        _ = read!.OpenNodeIds.Should().Equal(door);
+        _ = read.Selection!.SelectsTheSameAs(selection).Should().BeTrue();
+    }
+
+    /// <summary>A record from before the open nodes and the selection were kept has neither, and keeps the rest.</summary>
+    [TestMethod]
+    public void StoredScene_OfBefore_HasNoSelection()
+    {
+        var read = JsonSerializer.Deserialize<SceneNodeInteraction.SceneInteraction>("""{"HiddenNodeIds":[],"LockedNodeIds":[],"Categories":{"ShowMeshes":true,"ShowLights":true,"ShowCameras":true}}""");
+
+        _ = read!.Categories.Should().Be(SceneCategories.All);
+        _ = read.OpenNodeIds.Should().BeNull();
+        _ = read.Selection.Should().BeNull();
     }
 
     [TestMethod]
@@ -392,6 +479,7 @@ public sealed class SceneNodeInteractionTests
         _ = service.IsLocked(NodeReference.To(root)).Should().BeTrue("the instance root is a node of the scene");
         _ = service.IsHidden(NodeReference.To(root)).Should().BeTrue();
         _ = changes.Should().Be(1);
+        await kit.States.FlushAsync().ConfigureAwait(false);
         _ = StoredFor(kit, session).Scenes[sceneId].LockedNodeIds.Should().NotContain(gone);
         _ = StoredFor(kit, session).Scenes[sceneId].HiddenNodeIds.Should().NotContain(gone);
 

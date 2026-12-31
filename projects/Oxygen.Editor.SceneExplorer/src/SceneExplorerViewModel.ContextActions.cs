@@ -232,11 +232,6 @@ public partial class SceneExplorerViewModel
         return null;
     }
 
-    private static bool SameSelection(SceneSelectionContext left, SceneSelectionContext right)
-        => left.Kind == right.Kind && left.PrimaryNode == right.PrimaryNode && left.PrimaryFolderId == right.PrimaryFolderId
-            && left.SelectedNodes.SequenceEqual(right.SelectedNodes)
-            && left.SelectedFolderIds.SequenceEqual(right.SelectedFolderIds);
-
     // Selecting the instance, then the rows a command creates at or under the context.
     private static IEnumerable<(SceneExplorerCommandKind Kind, string Label, string Group)> CreationActions(CapturedExplorerContext context)
     {
@@ -605,7 +600,7 @@ public partial class SceneExplorerViewModel
             && ReferenceEquals(this.session?.Context, context.ProjectActivation)
             && ReferenceEquals(this.CurrentAuthoring(), context.Authoring)
             && this.openDocuments.Find(context.Authoring.Document) is { Content: SceneContent { Scene: var scene } } && ReferenceEquals(scene, context.Authoring.Scene)
-            && SameSelection(this.selectionService.GetContext(context.Authoring.Document), context.Selection)
+            && this.selectionService.GetContext(context.Authoring.Document).SelectsTheSameAs(context.Selection)
             && context.Selection.OwnedNodeIds.All(id => this.projection.GetNode(id) is not null)
             && context.Selection.SelectedFolderIds.All(id => this.projection.GetFolder(id) is not null)
             && context.SelectedRows.All(this.IsCurrentContextRow)
@@ -969,7 +964,7 @@ public partial class SceneExplorerViewModel
         {
             var restoreDeleteNeighbor = kind == SceneExplorerCommandKind.Delete
                 && selectionGeneration == this.selectionApplyGeneration
-                && SameSelection(this.selectionService.GetContext(context.Authoring.Document), context.Selection);
+                && this.selectionService.GetContext(context.Authoring.Document).SelectsTheSameAs(context.Selection);
             await this.ReconcileProjectionAsync().ConfigureAwait(true);
             if (restoreDeleteNeighbor && this.SelectedItemsCount == 0
                 && ReferenceEquals(this.CurrentAuthoring(), context.Authoring))

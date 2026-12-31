@@ -3,14 +3,12 @@
 // SPDX-License-Identifier: MIT
 
 using DroidNet.Aura;
-using DroidNet.Aura.Windowing;
 using DroidNet.Composition;
-using DroidNet.Routing;
+using DroidNet.Routing.WinUI;
 using DroidNet.Storage;
 using DroidNet.Storage.Native;
 using DryIoc;
 using Microsoft.Extensions.Caching.Memory;
-using Microsoft.UI.Xaml;
 using Oxygen.Editor.ProjectExplorer.Activation;
 using Oxygen.Editor.Projects;
 using Oxygen.Editor.Services;
@@ -42,7 +40,7 @@ internal sealed class ApplicationModule : IScopeModule<IApplicationLayer>
         scope.Register<NativeStorageProvider>(Reuse.Singleton);
         scope.Register<IActivationService, ActivationService>(Reuse.Singleton);
 
-        // Window placement service, which saves a window's placement when it closes.
+        // Opens each window where the last one of its kind was, and keeps where it is when it closes.
         scope.Register<WindowPlacementService, WindowPlacementService>(Reuse.Singleton);
         scope.RegisterMapping<IWindowCloseParticipant, WindowPlacementService>();
 
@@ -76,46 +74,15 @@ internal sealed class ApplicationModule : IScopeModule<IApplicationLayer>
         scope.RegisterDelegate(context => context.Resolve<IStorageProvider>().AtomicFiles, Reuse.Singleton);
     }
 
+    // The router asks for each window by its kind. No window is the main one: all of them are created equally.
     private static void RegisterWindows(IRegistrator scope)
     {
-        /*
-         * Configure the Application's Windows. Each window represents a target in which to open the
-         * requested url. Now we create the instances via the registered IWindowFactory and annotate
-         * them with the window category that matches the target Name. This enables the Aura window
-         * manager to apply category-specific decoration.
-         */
-
-        // In Oxygen Editor, we don't really have a "Main" window - all windows are created equally.
         scope.Register<RoutedWindow>(Reuse.Transient);
+        foreach (var kind in EditorWindows.Kinds)
+        {
+            scope.RegisterInstance(kind);
+        }
 
-        // Workspace window
-        scope.RegisterDelegate<Window>(
-            resolverContext =>
-            {
-                var windowFactory = resolverContext.Resolve<IWindowFactory>();
-                return windowFactory.CreateDecoratedWindow<RoutedWindow>(EditorWindows.WorkspaceCategory).GetAwaiter().GetResult();
-            },
-            Reuse.Transient,
-            serviceKey: new Target { Name = EditorWindows.WorkspaceTarget });
-
-        // Document window, one for each tab torn out of the session's windows
-        scope.RegisterDelegate<Window>(
-            resolverContext =>
-            {
-                var windowFactory = resolverContext.Resolve<IWindowFactory>();
-                return windowFactory.CreateDecoratedWindow<RoutedWindow>(EditorWindows.DocumentCategory).GetAwaiter().GetResult();
-            },
-            Reuse.Transient,
-            serviceKey: new Target { Name = EditorWindows.DocumentTarget });
-
-        // Project Explorer window
-        scope.RegisterDelegate<Window>(
-            resolverContext =>
-            {
-                var windowFactory = resolverContext.Resolve<IWindowFactory>();
-                return windowFactory.CreateDecoratedWindow<RoutedWindow>(EditorWindows.StartCategory).GetAwaiter().GetResult();
-            },
-            Reuse.Transient,
-            serviceKey: new Target { Name = EditorWindows.StartTarget });
+        scope.Register<IWindowSource, WindowKindFactory>(Reuse.Singleton, ifAlreadyRegistered: IfAlreadyRegistered.Replace);
     }
 }

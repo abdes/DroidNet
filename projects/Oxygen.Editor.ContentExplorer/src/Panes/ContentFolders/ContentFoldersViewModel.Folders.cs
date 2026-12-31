@@ -396,7 +396,7 @@ public partial class ContentFoldersViewModel
 
         while (path.TryPop(out var current))
         {
-            await this.ExpandItemAsync(current).ConfigureAwait(true);
+            await this.SetExpandedAsync(current, isExpanded: true).ConfigureAwait(true);
         }
     }
 }

@@ -20,6 +20,7 @@
         Header="Backdrop"
         HeaderIcon="{ui:FontIcon Glyph='&#xE790;'}"
         IsExpanded="True"
+        SectionName="Scene.Backdrop"
         Tag="Environment">
         <editorcontrols:PropertiesExpander.Items>
             <editorcontrols:PropertyCard x:Name="BackdropCard" PropertyName="Show">

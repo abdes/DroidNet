@@ -17,6 +17,7 @@ using Microsoft.UI.Xaml.Media;
 using Oxygen.Editor.Assets;
 using Oxygen.Editor.ContentPipeline;
 using Oxygen.Editor.ContentPipeline.Cooking;
+using Oxygen.Editor.Controls;
 using Oxygen.Editor.Documents;
 using Oxygen.Editor.Materials.Documents;
 using Oxygen.Editor.Materials.Properties;
@@ -77,6 +78,7 @@ public sealed partial class MaterialEditorViewModel : ObservableObject, IAsyncSa
     /// <param name="inputCommitter">Completes the focused numeric control before snapshot capture.</param>
     /// <param name="documents">Saves the unsaved documents a cook reads, after asking; without it a cook does not ask.</param>
     /// <param name="unsavedInputs">Finds the unsaved documents a cook reads; without it a cook does not ask.</param>
+    /// <param name="openSections">Which sections the user left open; without it they open as they are made.</param>
     public MaterialEditorViewModel(
         DocumentTab tab,
         MaterialEdits edits,
@@ -87,8 +89,10 @@ public sealed partial class MaterialEditorViewModel : ObservableObject, IAsyncSa
         ILoggerFactory? loggerFactory = null,
         IDocumentInputCommitter? inputCommitter = null,
         IDocumentService? documents = null,
-        IUnsavedCookInputs? unsavedInputs = null)
+        IUnsavedCookInputs? unsavedInputs = null,
+        OpenSections? openSections = null)
     {
+        this.OpenSections = openSections;
         this.documents = documents;
         this.unsavedInputs = unsavedInputs;
         this.tab = tab ?? throw new ArgumentNullException(nameof(tab));
@@ -135,6 +139,9 @@ public sealed partial class MaterialEditorViewModel : ObservableObject, IAsyncSa
 
     /// <summary>Gets all native material texture channels and their current assignment choices.</summary>
     public IReadOnlyList<MaterialTextureChannel> TextureChannels { get; }
+
+    /// <summary>Gets which sections of the editor the user left open, if they are kept.</summary>
+    public OpenSections? OpenSections { get; }
 
     /// <summary>Gets the procedural grid section.</summary>
     public MaterialGridSection Grid { get; }

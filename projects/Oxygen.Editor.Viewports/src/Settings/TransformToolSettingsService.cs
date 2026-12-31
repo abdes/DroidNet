@@ -2,11 +2,8 @@
 // at https://opensource.org/licenses/MIT.
 // SPDX-License-Identifier: MIT
 
-using System.Diagnostics.CodeAnalysis;
 using CommunityToolkit.Mvvm.ComponentModel;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
-using Oxygen.Editor.Data.Services;
+using Oxygen.Editor.Data.Kept;
 using Oxygen.Editor.Data.Settings;
 using Oxygen.Editor.Runtime.Engine;
 
@@ -17,14 +14,10 @@ namespace Oxygen.Editor.Viewports.Settings;
 /// projects, never scene data.
 /// </summary>
 /// <remarks>
-/// The preferences load once and are then served from memory; every change is written in order.
-/// Without a settings manager (tests, design time) they live for the session only.
+/// The preferences load once and are then served from memory.
 /// </remarks>
-/// <param name="settings">The editor settings manager, accessed serially by this service.</param>
-/// <param name="loggerFactory">The optional logger factory.</param>
-public sealed partial class TransformToolSettingsService(
-    IEditorSettingsManager? settings,
-    ILoggerFactory? loggerFactory = null) : ObservableObject
+/// <param name="states">Keeps the record from one start to the next.</param>
+public sealed class TransformToolSettingsService(KeptStates states) : ObservableObject
 {
     /// <summary>The default translation increment, in metres.</summary>
     public const float DefaultTranslationIncrement = 0.25F;
@@ -44,12 +37,9 @@ public sealed partial class TransformToolSettingsService(
     /// <summary>The application-wide preference identity in the editor database.</summary>
     internal static readonly SettingKey<Preferences> Key = new("WorldEditor", "TransformTools");
 
-    private readonly ILogger logger = loggerFactory?.CreateLogger<TransformToolSettingsService>()
-        ?? NullLogger<TransformToolSettingsService>.Instance;
+    private readonly KeptState<Preferences> kept = states.ForUser(Key, new KeptStateOptions<Preferences> { IsUsable = IsUsable });
 
-    private Task persistence = Task.CompletedTask;
     private Task? load;
-    private long revision;
     private bool snapEnabled;
     private RuntimeTransformSpace space;
     private float translationIncrement = DefaultTranslationIncrement;
@@ -114,7 +104,14 @@ public sealed partial class TransformToolSettingsService(
 
     /// <summary>Waits until every change made so far is written.</summary>
     /// <returns>A task that completes when the writes are done.</returns>
-    public Task FlushAsync() => this.persistence;
+    public Task FlushAsync() => this.kept.FlushAsync();
+
+    private static bool IsUsable(Preferences stored)
+        => stored.Version == CurrentVersion
+            && IsValidIncrement(stored.TranslationIncrement)
+            && IsValidIncrement(stored.RotationIncrement)
+            && IsValidIncrement(stored.ScaleIncrement)
+            && Enum.IsDefined(stored.Space);
 
     private void Change<T>(ref T storage, T value, [System.Runtime.CompilerServices.CallerMemberName] string? propertyName = null)
     {
@@ -126,48 +123,18 @@ public sealed partial class TransformToolSettingsService(
         storage = value;
         this.OnPropertyChanged(propertyName);
         this.OnPropertyChanged(nameof(this.Snap));
-        ++this.revision;
-        this.persistence = this.WriteAfterAsync(this.persistence, this.Capture());
+        this.kept.Keep(this.Capture());
     }
 
     private Preferences Capture()
         => new(CurrentVersion, this.SnapEnabled, this.TranslationIncrement, this.RotationIncrement, this.ScaleIncrement, this.Space);
 
-    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Unreadable preferences are discarded with a warning; they must never block the viewport.")]
     private async Task LoadAsync()
     {
-        if (settings is null)
+        if (await this.kept.LoadAsync().ConfigureAwait(true) is { } stored)
         {
-            return;
+            this.ApplyStored(stored);
         }
-
-        var before = this.revision;
-        Preferences? stored;
-        try
-        {
-            stored = await settings.LoadSettingAsync(Key, SettingContext.Application()).ConfigureAwait(true);
-        }
-        catch (Exception failure)
-        {
-            this.LogPreferencesUnreadable(failure);
-            return;
-        }
-
-        // A change made while loading is newer than the stored value.
-        if (stored is null || this.revision != before)
-        {
-            return;
-        }
-
-        if (stored.Version != CurrentVersion || !IsValidIncrement(stored.TranslationIncrement)
-            || !IsValidIncrement(stored.RotationIncrement) || !IsValidIncrement(stored.ScaleIncrement)
-            || !Enum.IsDefined(stored.Space))
-        {
-            this.LogPreferencesDiscarded(stored.Version);
-            return;
-        }
-
-        this.ApplyStored(stored);
     }
 
     private void ApplyStored(Preferences stored)
@@ -177,25 +144,6 @@ public sealed partial class TransformToolSettingsService(
         this.TranslationIncrement = stored.TranslationIncrement;
         this.RotationIncrement = stored.RotationIncrement;
         this.ScaleIncrement = stored.ScaleIncrement;
-    }
-
-    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "A failed preference write is logged; the in-memory preferences stay current.")]
-    private async Task WriteAfterAsync(Task previous, Preferences preferences)
-    {
-        await previous.ConfigureAwait(true);
-        if (settings is null)
-        {
-            return;
-        }
-
-        try
-        {
-            await settings.SaveSettingAsync(Key, preferences, SettingContext.Application()).ConfigureAwait(true);
-        }
-        catch (Exception failure)
-        {
-            this.LogPreferencesNotSaved(failure);
-        }
     }
 
     /// <summary>The stored transform tool preferences.</summary>

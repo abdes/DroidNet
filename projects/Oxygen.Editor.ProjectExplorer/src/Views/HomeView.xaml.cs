@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Oxygen.Editor.Data.Kept;
 using Oxygen.Editor.ProjectExplorer.Controls;
 using Oxygen.Editor.ProjectExplorer.Projects;
 using Oxygen.Editor.ProjectExplorer.Templates;
@@ -34,11 +35,12 @@ public sealed partial class HomeView
     /// </summary>
     /// <param name="projectExplorer">The project explorer service.</param>
     /// <param name="dialogService">The owner-aware picker service.</param>
+    /// <param name="states">Keeps how the user left the list of recent projects.</param>
     /// <param name="loggerFactory">
     ///     The <see cref="ILoggerFactory" /> used to obtain an <see cref="ILogger" />. If the logger
     ///     cannot be obtained, a <see cref="NullLogger" /> is used silently.
     /// </param>
-    public HomeView(IProjectExplorerService projectExplorer, IDialogService dialogService, ILoggerFactory? loggerFactory = null)
+    public HomeView(IProjectExplorerService projectExplorer, IDialogService dialogService, KeptStates states, ILoggerFactory? loggerFactory = null)
     {
         this.logger = loggerFactory?.CreateLogger<HomeView>() ?? NullLogger<HomeView>.Instance;
 
@@ -49,7 +51,7 @@ public sealed partial class HomeView
 
         // Setup the RecentProjectsList control with its ViewModel
         var defaultThumbnail = $"ms-appx:///{typeof(ProjectInfo).Assembly.GetName().Name}/Data/Images/DefaultProjectIcon.png";
-        this.recentProjectsListViewModel = new RecentProjectsListViewModel(this.projectExplorer, defaultThumbnail, loggerFactory);
+        this.recentProjectsListViewModel = new RecentProjectsListViewModel(this.projectExplorer, defaultThumbnail, states, loggerFactory);
         this.RecentProjectsListControl.ViewModel = this.recentProjectsListViewModel;
 
         // Wire up the HomeViewModel's DataContextChanged to sync RecentProjects

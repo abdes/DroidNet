@@ -33,7 +33,10 @@
         </ResourceDictionary>
     </UserControl.Resources>
 
-    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+    <ScrollViewer
+        editorcontrols:PropertiesExpander.KeptIn="{x:Bind ViewModel.OpenSections, Mode=OneWay}"
+        HorizontalScrollBarVisibility="Disabled"
+        VerticalScrollBarVisibility="Auto">
         <StackPanel
             MaxWidth="920"
             Padding="20"
@@ -123,7 +126,8 @@
                 Description="Names and identifies the material descriptor."
                 Header="Identity"
                 HeaderIcon="{ui:FontIcon Glyph='&#xE8A5;'}"
-                IsExpanded="True">
+                IsExpanded="True"
+                SectionName="Material.Identity">
                 <editorcontrols:PropertiesExpander.Items>
                     <editorcontrols:PropertyCard PropertyName="Asset URI">
                         <Grid ColumnSpacing="8">
@@ -172,7 +176,8 @@
                 Description="Named texture assets assigned to native material channels, and how each is sampled."
                 Header="Textures"
                 HeaderIcon="{ui:FontIcon Glyph='&#xE91B;'}"
-                IsExpanded="True">
+                IsExpanded="True"
+                SectionName="Material.Textures">
                 <editorcontrols:PropertiesExpander.Items>
                     <editorcontrols:NumberField
                         EditSessionCompleted="NumberEditCompleted"
@@ -415,7 +420,8 @@
                 Description="Scalar PBR values stored in oxygen.material.v1."
                 Header="PBR Metallic Roughness"
                 HeaderIcon="{ui:FontIcon Glyph='&#xE790;'}"
-                IsExpanded="True">
+                IsExpanded="True"
+                SectionName="Material.PBRMetallicRoughness">
                 <editorcontrols:PropertiesExpander.Items>
                     <editorcontrols:ColorField
                         Alpha="{x:Bind ViewModel.BaseColorA, Mode=TwoWay}"
@@ -465,7 +471,8 @@
                 Description="A world-space grid drawn on any surface, over its base color and unaffected by light."
                 Header="Procedural Grid"
                 HeaderIcon="{ui:FontIcon Glyph='&#xE80A;'}"
-                IsExpanded="True">
+                IsExpanded="True"
+                SectionName="Material.ProceduralGrid">
                 <editorcontrols:PropertiesExpander.Items>
                     <editorcontrols:PropertyCard PropertyName="Show grid">
                         <ToggleSwitch AutomationProperties.Name="Show grid" IsOn="{x:Bind ViewModel.Grid.IsShown, Mode=TwoWay}" />
@@ -626,7 +633,8 @@
                 Description="Alpha and render-state descriptor fields."
                 Header="Advanced"
                 HeaderIcon="{ui:FontIcon Glyph='&#xE9D2;'}"
-                IsExpanded="False">
+                IsExpanded="False"
+                SectionName="Material.Advanced">
                 <editorcontrols:PropertiesExpander.Items>
                     <editorcontrols:PropertyCard PropertyName="Alpha">
                         <Grid ColumnSpacing="8">

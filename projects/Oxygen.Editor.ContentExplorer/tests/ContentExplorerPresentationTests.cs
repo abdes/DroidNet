@@ -7,6 +7,8 @@ using Oxygen.Editor.Assets;
 using Oxygen.Editor.ContentExplorer.Panes.Assets;
 using Oxygen.Editor.ContentExplorer.Panes.ContentFolders;
 using Oxygen.Editor.ContentPipeline.Status;
+using Oxygen.Editor.Data.Kept;
+using Oxygen.Editor.Data.Testing;
 using Oxygen.Editor.Projects;
 using Oxygen.Editor.Projects.Testing;
 using Oxygen.Editor.Shell.Desktop;
@@ -71,6 +73,30 @@ public sealed class ContentExplorerPresentationTests
         presentation.SortField = AssetSortField.Modified;
         _ = presentation.Sort([missing, largeAsset, smallAsset], project.Context).Should().Equal(smallAsset, largeAsset, missing);
         _ = AssetFileFacts.Read(project.Context, largeAsset).SizeText.Should().Be(AssetFileFacts.FormatSize(4096));
+    }
+
+    /// <summary>The view, the order, the tiles and the panes are as the user left them, and widths stay within their range.</summary>
+    [TestMethod]
+    public async Task PresentationIsAsTheUserLeftIt()
+    {
+        var settings = new InMemoryEditorSettings();
+        var states = new KeptStates(settings);
+        var presentation = new AssetBrowserPresentation();
+        await presentation.KeepInAsync(states).ConfigureAwait(false);
+        presentation.View = AssetBrowserView.Details;
+        presentation.SortField = AssetSortField.Modified;
+        presentation.SortDescending = true;
+        presentation.TileSize = 200;
+        presentation.IsDetailsPaneOpen = false;
+        presentation.SourcesWidth = 5000;
+        presentation.DetailsWidth = 420;
+        await states.FlushAsync().ConfigureAwait(false);
+
+        var next = new AssetBrowserPresentation();
+        await next.KeepInAsync(new KeptStates(settings)).ConfigureAwait(false);
+
+        _ = (next.View, next.SortField, next.SortDescending, next.TileSize).Should().Be((AssetBrowserView.Details, AssetSortField.Modified, true, 200));
+        _ = (next.IsDetailsPaneOpen, next.SourcesWidth, next.DetailsWidth).Should().Be((false, AssetBrowserPresentation.MaxSourcesWidth, 420));
     }
 
     /// <summary>Sort changes are announced once; tile sizes stay within the slider range.</summary>

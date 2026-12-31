@@ -9,6 +9,8 @@ using Moq;
 using Oxygen.Editor.ContentPipeline;
 using Oxygen.Editor.ContentPipeline.Publication;
 using Oxygen.Editor.ContentPipeline.Testing;
+using Oxygen.Editor.Data.Kept;
+using Oxygen.Editor.Data.Services;
 using Oxygen.Editor.LivePreview.Play;
 using Oxygen.Editor.Projects;
 using Oxygen.Editor.Projects.Mounts;
@@ -121,7 +123,7 @@ public sealed partial class PlaySessionTests
                 File.WriteAllBytes(player, []);
             }
 
-            this.Session = new PlaySession(this.session, this.Pipeline.Object, publication, new PlaySettings(settings: null), this.Documents.Open, publisher.Object, playerExecutable: player);
+            this.Session = new PlaySession(this.session, this.Pipeline.Object, publication, new PlaySettings(new KeptStates(Mock.Of<IEditorSettingsManager>())), this.Documents.Open, publisher.Object, playerExecutable: player);
         }
 
         public TestSceneDocuments Documents { get; } = new(TestProject.Create(new MockFileSystem(), @"C:\LivePreviewTests"));

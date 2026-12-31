@@ -64,6 +64,14 @@ public interface IDocumentArea
     public Task<DocumentPlacement> OpenAsync(AssetPath asset, CancellationToken cancellationToken = default);
 
     /// <summary>
+    ///     Opens an asset's document with its tab behind the active one. It replaces no document: a kind that allows one per
+    ///     area opens only when the area has none of it. A document that is open stays where it is.
+    /// </summary>
+    /// <param name="asset">The asset to edit.</param>
+    /// <returns>Where the document was placed, or why it was not. The caller tells people about a problem.</returns>
+    public Task<DocumentPlacement> OpenBehindAsync(AssetPath asset);
+
+    /// <summary>
     ///     Selects the document's tab and brings its window forward, adding the tab here first when the document has
     ///     none. A document whose tab is in another window is shown there.
     /// </summary>

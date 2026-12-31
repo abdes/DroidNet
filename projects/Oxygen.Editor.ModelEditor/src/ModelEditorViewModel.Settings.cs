@@ -9,6 +9,7 @@ using CommunityToolkit.Mvvm.Input;
 using Oxygen.Editor.ContentPipeline.Cooking;
 using Oxygen.Editor.ContentPipeline.Import;
 using Oxygen.Editor.ContentPipeline.Inspection;
+using Oxygen.Editor.Controls;
 using Oxygen.Editor.ModelEditor.Importing;
 using Oxygen.Editor.ModelEditor.Settings;
 using Oxygen.Editor.Models;
@@ -38,6 +39,9 @@ public sealed partial class ModelEditorViewModel
 
     /// <summary>Gets the panel's width and collapse, per user and shared by every model document.</summary>
     public ModelEditorLayout Layout => this.services.Layout;
+
+    /// <summary>Gets which sections of the import settings the user left open.</summary>
+    public OpenSections OpenSections => this.services.OpenSections;
 
     /// <summary>Gets a value indicating whether the model has an import record whose settings the panel edits.</summary>
     [ObservableProperty]

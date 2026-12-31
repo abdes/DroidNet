@@ -146,7 +146,7 @@ public partial class ContentFoldersViewModel
 
             while (ancestors.TryPop(out var ancestor))
             {
-                await this.ExpandItemAsync(ancestor).ConfigureAwait(true);
+                await this.SetExpandedAsync(ancestor, isExpanded: true).ConfigureAwait(true);
                 if (!this.IsSelectionRequestCurrent(version, root))
                 {
                     return false;

@@ -7,9 +7,9 @@ using Oxygen.Editor.Data.Settings;
 
 namespace Oxygen.Editor.Data;
 
-/// <summary>
-/// Manages the persistence and retrieval of module settings using a database context.
-/// </summary>
+/// <content>
+/// Saving several settings as one.
+/// </content>
 public partial class EditorSettingsManager
 {
     /// <summary>
@@ -37,28 +37,32 @@ public partial class EditorSettingsManager
     {
         ValidateBatchItems(items);
 
-        var transaction = await this.context.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
-        await using (transaction.ConfigureAwait(false))
-        {
-            try
+        _ = await this.InTurnAsync(
+            async () =>
             {
-                var total = items.Count;
-                var index = 0;
-                foreach (var item in items)
+                var transaction = await this.context.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+                await using (transaction.ConfigureAwait(false))
                 {
-                    index++;
-                    await this.ProcessBatchItemAsync(item.Module, item.Name, item.Value, item.Scope, item.ScopeId, ct).ConfigureAwait(false);
-                    _ = await this.context.SaveChangesAsync(ct).ConfigureAwait(false);
-                    progress?.Report(new SettingsProgress(total, index, item.Module, item.Name));
-                }
+                    try
+                    {
+                        var total = items.Count;
+                        var index = 0;
+                        foreach (var item in items)
+                        {
+                            index++;
+                            await this.ProcessBatchItemAsync(item.Module, item.Name, item.Value, item.Scope, item.ScopeId, ct).ConfigureAwait(false);
+                            _ = await this.context.SaveChangesAsync(ct).ConfigureAwait(false);
+                            progress?.Report(new SettingsProgress(total, index, item.Module, item.Name));
+                        }
 
-                await transaction.CommitAsync(ct).ConfigureAwait(false);
-            }
-            catch
-            {
-                await transaction.RollbackAsync(ct).ConfigureAwait(false);
-                throw;
-            }
-        }
+                        await transaction.CommitAsync(ct).ConfigureAwait(false);
+                    }
+                    catch
+                    {
+                        await transaction.RollbackAsync(ct).ConfigureAwait(false);
+                        throw;
+                    }
+                }
+            }).ConfigureAwait(false);
     }
 }

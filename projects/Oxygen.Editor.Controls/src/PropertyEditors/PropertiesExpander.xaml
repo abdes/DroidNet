@@ -38,14 +38,15 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="local:PropertiesExpander">
                         <Grid x:Name="PartRootGrid">
+                            <!--  The control keeps this expander and itself alike, and knows by it what the user pressed.  -->
                             <muxc:Expander
+                                x:Name="PartExpander"
                                 MinWidth="{TemplateBinding MinWidth}"
                                 MinHeight="{TemplateBinding MinHeight}"
                                 HorizontalAlignment="{TemplateBinding HorizontalAlignment}"
                                 HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
                                 CornerRadius="{TemplateBinding CornerRadius}"
                                 ExpandDirection="Down"
-                                IsExpanded="{Binding Path=IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource Mode=TemplatedParent}}"
                                 Style="{StaticResource PropertiesExpanderExpanderStyle}">
                                 <Expander.Header>
                                     <Grid

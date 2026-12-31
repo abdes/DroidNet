@@ -23,28 +23,6 @@ public sealed class SceneFilesTests
     private static readonly SceneId GammaId = SceneId.New();
 
     [TestMethod]
-    public async Task FindByNameOrId_MatchesByNameFileNameOrId()
-    {
-        using var scenes = CreateScenes();
-        var context = scenes.Project.Context;
-
-        _ = (await SceneFiles.FindByNameOrIdAsync(CatalogOf(scenes), context, "Alpha").ConfigureAwait(false))!.File.Should().Be(scenes.FileOf("Alpha").Path);
-        _ = (await SceneFiles.FindByNameOrIdAsync(CatalogOf(scenes), context, "Beta.oscene.json").ConfigureAwait(false))!.File.Should().Be(scenes.FileOf("Beta").Path);
-        _ = (await SceneFiles.FindByNameOrIdAsync(CatalogOf(scenes), context, GammaId.Value.ToString("D")).ConfigureAwait(false))!.File.Should().Be(scenes.FileOf("Levels/Gamma").Path);
-    }
-
-    [TestMethod]
-    public async Task FindByNameOrId_ReturnsNullForBlankOrUnknown()
-    {
-        using var scenes = CreateScenes();
-        var context = scenes.Project.Context;
-
-        _ = (await SceneFiles.FindByNameOrIdAsync(CatalogOf(scenes), context, "   ").ConfigureAwait(false)).Should().BeNull();
-        _ = (await SceneFiles.FindByNameOrIdAsync(CatalogOf(scenes), context, "Not a scene").ConfigureAwait(false)).Should().BeNull();
-        _ = (await SceneFiles.FindByNameOrIdAsync(CatalogOf(scenes), context, Guid.NewGuid().ToString("D")).ConfigureAwait(false)).Should().BeNull();
-    }
-
-    [TestMethod]
     public async Task FindInitial_ConfiguredStartSceneIsFoundByIdentityInAnyFolder()
     {
         using var scenes = CreateScenes();

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>$(NetWindowsTarget)</TargetFramework>
+
+        <Title>Oxygen Editor Data Testing</Title>
+        <Description>Test kit of the Data module: an in-memory IEditorSettingsManager, for the tests of the modules that keep state with the editor's settings.</Description>
+        <PackageTags>oxygen;editor;data;testing</PackageTags>
+        <PackageReleaseNotes>Initial version.</PackageReleaseNotes>
+        <RootNamespace>Oxygen.Editor.Data.Testing</RootNamespace>
+        <AssemblyName>$(MSBuildProjectName)</AssemblyName>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="$(ProjectsRoot)\Oxygen.Editor.Data\src\Oxygen.Editor.Data.csproj" />
+    </ItemGroup>
+
+</Project>

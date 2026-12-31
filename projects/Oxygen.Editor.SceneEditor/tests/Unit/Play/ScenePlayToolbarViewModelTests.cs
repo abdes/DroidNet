@@ -8,6 +8,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Oxygen.Editor.ContentPipeline;
 using Oxygen.Editor.ContentPipeline.Publication;
+using Oxygen.Editor.Data.Kept;
+using Oxygen.Editor.Data.Services;
 using Oxygen.Editor.LivePreview.Play;
 using Oxygen.Editor.Projects;
 using Oxygen.Editor.Projects.Testing;
@@ -82,7 +84,7 @@ internal sealed partial class ScenePlayToolbarViewModelTests
             File.WriteAllBytes(player, []);
             _ = this.Pipeline.Setup(value => value.CookCurrentSceneAsync(It.IsAny<AssetPath>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new ContentCookResult(Guid.NewGuid(), CookTargetKind.CurrentScene, OperationStatus.Failed, [], [], Inspection: null, Validation: null));
-            this.Session = new PlaySession(this.session, this.Pipeline.Object, publication, new PlaySettings(settings: null), this.Documents.Open, Mock.Of<IOperationResultPublisher>(), playerExecutable: player);
+            this.Session = new PlaySession(this.session, this.Pipeline.Object, publication, new PlaySettings(new KeptStates(Mock.Of<IEditorSettingsManager>())), this.Documents.Open, Mock.Of<IOperationResultPublisher>(), playerExecutable: player);
         }
 
         public TestSceneDocuments Documents { get; } = new(TestProject.Create(new MockFileSystem(), @"C:\PlayToolbarTests"));

@@ -19,6 +19,7 @@
             Header="Tone Mapping"
             HeaderIcon="{ui:FontIcon Glyph='&#xE9A6;'}"
             IsExpanded="True"
+            SectionName="Scene.ToneMapping"
             Tag="Post-processing">
             <editorcontrols:PropertiesExpander.Items>
                 <editorcontrols:PropertyCard x:Name="ToneMapperCard" PropertyName="Mapper">
@@ -44,6 +45,7 @@
             Header="Color Grading"
             HeaderIcon="{ui:FontIcon Glyph='&#xE790;'}"
             IsExpanded="False"
+            SectionName="Scene.ColorGrading"
             Tag="Post-processing;ToneMapping">
             <editorcontrols:PropertiesExpander.Items>
                 <editorcontrols:NumberField
@@ -81,6 +83,7 @@
             Header="Bloom"
             HeaderIcon="{ui:FontIcon Glyph='&#xE950;'}"
             IsExpanded="False"
+            SectionName="Scene.Bloom"
             Tag="Post-processing">
             <editorcontrols:PropertiesExpander.Items>
                 <editorcontrols:NumberField

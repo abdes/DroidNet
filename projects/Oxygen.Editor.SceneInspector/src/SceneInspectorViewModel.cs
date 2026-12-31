@@ -19,6 +19,7 @@ using Oxygen.Editor.Assets;
 using Oxygen.Editor.ContentPipeline;
 using Oxygen.Editor.ContentPipeline.Inspection;
 using Oxygen.Editor.ContentPipeline.Relocation;
+using Oxygen.Editor.Controls;
 using Oxygen.Editor.Documents;
 using Oxygen.Editor.Input;
 using Oxygen.Editor.LivePreview.Scenes;
@@ -131,6 +132,7 @@ public sealed partial class SceneInspectorViewModel : ObservableObject, ISceneNo
     /// <param name="operationResults">What tells the user about the changes an unpack dropped.</param>
     /// <param name="statusReducer">The reducer paired with <paramref name="operationResults"/>.</param>
     /// <param name="modelFacts">Reads the facts the pane shows on a model's root, if the editor reads them.</param>
+    /// <param name="openSections">Which sections the user left open; without it they open as they are made.</param>
     public SceneInspectorViewModel(
         HostingContext hosting,
         ViewModelToView vmToViewConverter,
@@ -155,8 +157,10 @@ public sealed partial class SceneInspectorViewModel : ObservableObject, ISceneNo
         IDialogService? dialogs = null,
         IOperationResultPublisher? operationResults = null,
         IStatusReducer? statusReducer = null,
-        IModelFacts? modelFacts = null)
+        IModelFacts? modelFacts = null,
+        OpenSections? openSections = null)
     {
+        this.OpenSections = openSections;
         this.logger = loggerFactory?.CreateLogger<SceneInspectorViewModel>() ?? NullLogger<SceneInspectorViewModel>.Instance;
         this.LoggerFactory = loggerFactory;
 
@@ -215,6 +219,9 @@ public sealed partial class SceneInspectorViewModel : ObservableObject, ISceneNo
 
     /// <summary>Gets the sections shown for the selection: the scene's settings, or the selected nodes' components.</summary>
     public ObservableCollection<InspectorSection> PropertyEditors { get; } = [];
+
+    /// <summary>Gets which sections of the panel the user left open, if they are kept.</summary>
+    public OpenSections? OpenSections { get; }
 
     /// <summary>Gets a value indicating whether any node is selected.</summary>
     public bool HasItems => this.items.Count > 0;

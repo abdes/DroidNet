@@ -8,6 +8,7 @@ using Oxygen.Editor.ContentPipeline;
 using Oxygen.Editor.ContentPipeline.Cooking;
 using Oxygen.Editor.ContentPipeline.Import;
 using Oxygen.Editor.ContentPipeline.Inspection;
+using Oxygen.Editor.Controls;
 using Oxygen.Editor.Documents;
 using Oxygen.Editor.LivePreview.Scenes;
 using Oxygen.Editor.Projects;
@@ -39,6 +40,7 @@ namespace Oxygen.Editor.ModelEditor;
 /// <param name="imports">Reimports a model and saves its import settings.</param>
 /// <param name="problems">The kept import problems of the open models.</param>
 /// <param name="layout">The import settings panel's width and collapse, per user.</param>
+/// <param name="openSections">Which sections of the import settings the user left open.</param>
 /// <param name="analyzer">Reads what a model's source holds, which fills the import settings.</param>
 /// <param name="surfaces">Reads a geometry's surfaces and LOD policy, as the last import produced them.</param>
 /// <param name="materialTextures">Reads which textures a model's materials use.</param>
@@ -63,6 +65,7 @@ public sealed class ModelEditorServices(
     ModelImports imports,
     ModelImportProblems problems,
     ModelEditorLayout layout,
+    OpenSections openSections,
     IModelSourceAnalyzer analyzer,
     IGeometrySurfaceProvider surfaces,
     IMaterialTextures materialTextures,
@@ -120,6 +123,9 @@ public sealed class ModelEditorServices(
 
     /// <summary>Gets the import settings panel's width and collapse, per user.</summary>
     public ModelEditorLayout Layout { get; } = layout;
+
+    /// <summary>Gets which sections of the import settings the user left open.</summary>
+    public OpenSections OpenSections { get; } = openSections;
 
     /// <summary>Gets what reads a model's source, which fills the import settings.</summary>
     public IModelSourceAnalyzer Analyzer { get; } = analyzer;

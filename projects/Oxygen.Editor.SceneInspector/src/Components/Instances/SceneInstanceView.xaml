@@ -19,7 +19,8 @@
         Description="{x:Bind ViewModel.Description, Mode=OneWay}"
         Header="{x:Bind ViewModel.Header, Mode=OneWay}"
         HeaderIcon="{ui:FontIcon Glyph='&#xE71B;'}"
-        IsExpanded="{x:Bind ViewModel.IsExpanded, Mode=TwoWay}">
+        IsExpanded="{x:Bind ViewModel.IsExpanded, Mode=TwoWay}"
+        SectionName="Properties.SceneInstance">
         <editorcontrols:PropertiesExpander.Items>
             <TextBlock
                 FontSize="12"

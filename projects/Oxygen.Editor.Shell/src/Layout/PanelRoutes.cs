@@ -35,6 +35,22 @@ public sealed class PanelRoutes(IRouter router, INavigationContext context, IDoc
         }
     }
 
+    /// <summary>Opens the panels of a URL. Those that are open already stay.</summary>
+    /// <param name="url">The URL, which has a route for each panel.</param>
+    /// <returns>A task that completes when the panels are there.</returns>
+    public async Task OpenAllAsync(string url)
+    {
+        await this.gate.WaitAsync().ConfigureAwait(true);
+        try
+        {
+            await router.NavigateAsync(url).ConfigureAwait(true);
+        }
+        finally
+        {
+            _ = this.gate.Release();
+        }
+    }
+
     /// <summary>Opens a panel that has no dockable, through a new route.</summary>
     /// <param name="panelId">The panel's identity, which is the outlet of its route.</param>
     /// <param name="viewModelType">The type of the panel's view model.</param>

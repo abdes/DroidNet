@@ -2,11 +2,8 @@
 // at https://opensource.org/licenses/MIT.
 // SPDX-License-Identifier: MIT
 
-using System.Diagnostics.CodeAnalysis;
 using CommunityToolkit.Mvvm.ComponentModel;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
-using Oxygen.Editor.Data.Services;
+using Oxygen.Editor.Data.Kept;
 using Oxygen.Editor.Data.Settings;
 
 namespace Oxygen.Editor.ModelEditor;
@@ -16,12 +13,10 @@ namespace Oxygen.Editor.ModelEditor;
 /// every model document (model editor 5).
 /// </summary>
 /// <remarks>
-/// The layout loads once and is then served from memory; every change is written in order. Without a settings manager
-/// (tests, design time) it lives for the session only.
+/// The layout loads once and is then served from memory.
 /// </remarks>
-/// <param name="settings">The editor settings manager, accessed serially by this service.</param>
-/// <param name="loggerFactory">The optional logger factory.</param>
-public sealed partial class ModelEditorLayout(IEditorSettingsManager? settings, ILoggerFactory? loggerFactory = null) : ObservableObject
+/// <param name="states">Keeps the record from one start to the next.</param>
+public sealed class ModelEditorLayout(KeptStates states) : ObservableObject
 {
     /// <summary>The panel's width when the user never set one.</summary>
     public const double DefaultPanelWidth = 340;
@@ -35,10 +30,11 @@ public sealed partial class ModelEditorLayout(IEditorSettingsManager? settings, 
     /// <summary>The application-wide layout identity in the editor database.</summary>
     internal static readonly SettingKey<Preferences> Key = new("ModelEditor", "Layout");
 
-    private readonly ILogger logger = loggerFactory?.CreateLogger<ModelEditorLayout>() ?? NullLogger<ModelEditorLayout>.Instance;
-    private Task persistence = Task.CompletedTask;
+    private readonly KeptState<Preferences> kept = states.ForUser(
+        Key,
+        new KeptStateOptions<Preferences> { IsUsable = static stored => stored.Version == CurrentVersion });
+
     private Task? load;
-    private long revision;
     private double panelWidth = DefaultPanelWidth;
     private bool isPanelCollapsed;
 
@@ -62,7 +58,7 @@ public sealed partial class ModelEditorLayout(IEditorSettingsManager? settings, 
 
     /// <summary>Waits until every change made so far is written.</summary>
     /// <returns>A task that completes when the writes are done.</returns>
-    public Task FlushAsync() => this.persistence;
+    public Task FlushAsync() => this.kept.FlushAsync();
 
     private void Change<T>(ref T storage, T value, [System.Runtime.CompilerServices.CallerMemberName] string? propertyName = null)
     {
@@ -73,32 +69,12 @@ public sealed partial class ModelEditorLayout(IEditorSettingsManager? settings, 
 
         storage = value;
         this.OnPropertyChanged(propertyName);
-        ++this.revision;
-        this.persistence = this.WriteAfterAsync(this.persistence, new Preferences(CurrentVersion, this.PanelWidth, this.IsPanelCollapsed));
+        this.kept.Keep(new Preferences(CurrentVersion, this.PanelWidth, this.IsPanelCollapsed));
     }
 
-    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "An unreadable layout is discarded with a warning; it must never block opening a model.")]
     private async Task LoadAsync()
     {
-        if (settings is null)
-        {
-            return;
-        }
-
-        var before = this.revision;
-        Preferences? stored;
-        try
-        {
-            stored = await settings.LoadSettingAsync(Key, SettingContext.Application()).ConfigureAwait(true);
-        }
-        catch (Exception failure)
-        {
-            this.LogUnreadable(failure);
-            return;
-        }
-
-        // A change made while the load ran is newer than the stored layout.
-        if (stored is not { Version: CurrentVersion } || this.revision != before)
+        if (await this.kept.LoadAsync().ConfigureAwait(true) is not { } stored)
         {
             return;
         }
@@ -108,25 +84,6 @@ public sealed partial class ModelEditorLayout(IEditorSettingsManager? settings, 
         this.isPanelCollapsed = stored.IsPanelCollapsed;
         this.OnPropertyChanged(nameof(this.PanelWidth));
         this.OnPropertyChanged(nameof(this.IsPanelCollapsed));
-    }
-
-    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "The layout is a convenience: a failed write is logged and the next change writes again.")]
-    private async Task WriteAfterAsync(Task previous, Preferences value)
-    {
-        await previous.ConfigureAwait(true);
-        if (settings is null)
-        {
-            return;
-        }
-
-        try
-        {
-            await settings.SaveSettingAsync(Key, value, SettingContext.Application()).ConfigureAwait(true);
-        }
-        catch (Exception failure)
-        {
-            this.LogWriteFailed(failure);
-        }
     }
 
     /// <summary>The stored layout.</summary>

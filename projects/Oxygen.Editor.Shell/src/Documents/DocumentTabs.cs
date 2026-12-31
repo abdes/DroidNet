@@ -23,8 +23,8 @@ public partial class DocumentTabs(DocumentCloseCoordinator coordinator, ILoggerF
     private readonly ILogger logger = loggerFactory?.CreateLogger<DocumentTabs>() ?? NullLogger<DocumentTabs>.Instance;
     private readonly DocumentCloseCoordinator coordinator = coordinator ?? throw new ArgumentNullException(nameof(coordinator));
 
-    // Store documents per window
-    private readonly Dictionary<WindowId, Dictionary<DocumentId, IDocumentMetadata>> windowDocs = [];
+    // The documents of each window, in the order of their tabs.
+    private readonly Dictionary<WindowId, OrderedDictionary<DocumentId, IDocumentMetadata>> windowDocs = [];
     private readonly Dictionary<WindowId, DocumentId> activeDocuments = [];
     private readonly HashSet<WindowId> closingWindows = [];
 
@@ -53,6 +53,9 @@ public partial class DocumentTabs(DocumentCloseCoordinator coordinator, ILoggerF
     public event EventHandler<WindowEmptiedEventArgs>? WindowEmptied;
 
     /// <inheritdoc/>
+    public event EventHandler? TabMoved;
+
+    /// <inheritdoc/>
     /// <remarks>A document has at most one tab: opening a tab for a document that has one, in any window, is refused.</remarks>
     public Task<bool> OpenDocumentAsync(WindowId windowId, IDocumentMetadata metadata, int indexHint = -1, bool shouldSelect = true)
     {
@@ -71,8 +74,7 @@ public partial class DocumentTabs(DocumentCloseCoordinator coordinator, ILoggerF
             return Task.FromResult(false);
         }
 
-        var docs = this.GetDocumentsForWindow(windowId);
-        docs[documentId] = metadata;
+        this.AddTab(windowId, metadata, indexHint);
         this.DocumentOpened?.Invoke(this, new DocumentOpenedEventArgs(windowId, metadata, indexHint, shouldSelect));
         if (shouldSelect)
         {
@@ -213,8 +215,7 @@ public partial class DocumentTabs(DocumentCloseCoordinator coordinator, ILoggerF
         }
 
         // The window has the tab before it is selected, as when it opens.
-        var docs = this.GetDocumentsForWindow(targetWindowId);
-        docs[metadata.DocumentId] = metadata;
+        this.AddTab(targetWindowId, metadata, indexHint);
         this.DocumentAttached?.Invoke(this, new DocumentAttachedEventArgs(targetWindowId, metadata, indexHint));
         this.LogAttached(targetWindowId.Value, metadata.DocumentId);
         if (shouldSelect)
@@ -255,6 +256,21 @@ public partial class DocumentTabs(DocumentCloseCoordinator coordinator, ILoggerF
     }
 
     /// <inheritdoc/>
+    public void MoveDocument(WindowId windowId, DocumentId documentId, int index)
+    {
+        if (!this.windowDocs.TryGetValue(windowId, out var docs)
+            || !docs.TryGetValue(documentId, out var metadata)
+            || docs.IndexOf(documentId) == index)
+        {
+            return;
+        }
+
+        _ = docs.Remove(documentId);
+        docs.Insert(Math.Clamp(index, 0, docs.Count), documentId, metadata);
+        this.TabMoved?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <inheritdoc/>
     public IReadOnlyList<IDocumentMetadata> GetOpenDocuments(WindowId windowId)
         => !this.windowDocs.TryGetValue(windowId, out var docs) || docs.Count == 0
             ? Array.Empty<IDocumentMetadata>()
@@ -272,7 +288,9 @@ public partial class DocumentTabs(DocumentCloseCoordinator coordinator, ILoggerF
     {
         if (!this.closingWindows.Add(windowId))
         {
-            return null;
+            // Another close of the window is not finished. When it has closed the documents, this one has nothing to ask: a
+            // project closes the documents of its windows first, and then the windows.
+            return documents.Count == 0 ? DocumentCloseTransaction.CreateEmpty() : null;
         }
 
         var retained = false;
@@ -367,7 +385,8 @@ public partial class DocumentTabs(DocumentCloseCoordinator coordinator, ILoggerF
 
     private bool HasTab(DocumentId documentId) => this.FindWindow(documentId) is not null;
 
-    private Dictionary<DocumentId, IDocumentMetadata> GetDocumentsForWindow(WindowId windowId)
+    // A tab without a place comes last, as it does in the window.
+    private void AddTab(WindowId windowId, IDocumentMetadata metadata, int indexHint)
     {
         if (!this.windowDocs.TryGetValue(windowId, out var docs))
         {
@@ -375,6 +394,6 @@ public partial class DocumentTabs(DocumentCloseCoordinator coordinator, ILoggerF
             this.windowDocs[windowId] = docs;
         }
 
-        return docs;
+        docs.Insert(indexHint < 0 || indexHint > docs.Count ? docs.Count : indexHint, metadata.DocumentId, metadata);
     }
 }

@@ -119,8 +119,6 @@ public class DatabaseSchemaTests : DatabaseTests
             Location = "Test Location",
             Name = "Test Project",
             LastUsedOn = DateTime.UtcNow,
-            LastOpenedScene = "Test Scene",
-            ContentExplorerState = "Test State",
             TimesOpened = 1,
         };
 

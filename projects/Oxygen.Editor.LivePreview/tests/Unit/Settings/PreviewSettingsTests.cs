@@ -7,6 +7,7 @@ using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Moq;
 using Oxygen.Editor.Data;
+using Oxygen.Editor.Data.Kept;
 using Oxygen.Editor.Data.Services;
 using Oxygen.Editor.Data.Settings;
 using Oxygen.Editor.LivePreview.Consoles;
@@ -130,25 +131,6 @@ internal sealed class PreviewSettingsTests
         _ = fixture.Engine.Object.TargetFps.Should().Be(30);
     }
 
-    /// <summary>A new project at a previously used path cannot inherit the old project's preferences.</summary>
-    /// <returns>The verification task.</returns>
-    [TestMethod]
-    public async Task ReusedPathRequiresMatchingProjectIdentity()
-    {
-        var fixture = await Fixture.CreateAsync().ConfigureAwait(false);
-        await using var lifetime = fixture.ConfigureAwait(false);
-        using var service = fixture.CreateService();
-        await service.EnsureRestoredAsync().ConfigureAwait(false);
-        service.FrameRateCapEnabled = true;
-        service.FrameRateCap = 15;
-        await service.FlushAsync().ConfigureAwait(false);
-        using var replacement = new TestSession(Fixture.ProjectAt("First"));
-        using var replaced = fixture.CreateService(session: replacement);
-        await replaced.EnsureRestoredAsync().ConfigureAwait(false);
-        _ = replaced.FrameRateCapEnabled.Should().BeFalse();
-        _ = replaced.FrameRateCap.Should().Be(EngineConstants.DefaultFrameRateCap);
-    }
-
     /// <summary>A late settings load does not change the engine once the session's lifetime ended.</summary>
     /// <returns>The verification task.</returns>
     [TestMethod]
@@ -191,59 +173,6 @@ internal sealed class PreviewSettingsTests
         await service.FlushAsync().ConfigureAwait(false);
         _ = fixture.Engine.Object.TargetFps.Should().Be(50);
         _ = fixture.Results.Should().ContainSingle();
-    }
-
-    /// <summary>Closing waits for rapid toolbar changes to reach persistent storage in order.</summary>
-    /// <returns>The verification task.</returns>
-    [TestMethod]
-    public async Task FlushPreservesTheLastAcceptedEdit()
-    {
-        var fixture = await Fixture.CreateAsync().ConfigureAwait(false);
-        await using var lifetime = fixture.ConfigureAwait(false);
-        using var service = fixture.CreateService();
-        await service.EnsureRestoredAsync().ConfigureAwait(false);
-        for (var fps = 20; fps <= 40; ++fps)
-        {
-            service.FrameRateCap = fps;
-        }
-
-        await service.FlushAsync().ConfigureAwait(false);
-        using var reopened = fixture.CreateService();
-        await reopened.EnsureRestoredAsync().ConfigureAwait(false);
-        _ = reopened.FrameRateCap.Should().Be(40);
-        _ = fixture.Results.Should().BeEmpty();
-    }
-
-    /// <summary>A slow store receives only the in-flight value and the latest value from a slider drag.</summary>
-    /// <returns>The verification task.</returns>
-    [TestMethod]
-    public async Task SlowStoreCoalescesSliderChanges()
-    {
-        var fixture = await Fixture.CreateAsync().ConfigureAwait(false);
-        await using var lifetime = fixture.ConfigureAwait(false);
-        var store = new Mock<IEditorSettingsManager>();
-        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var writes = new List<int>();
-        _ = store.Setup(value => value.SaveSettingAsync(PreviewSettingsService.Key, It.IsAny<PreviewSettingsService.Preferences>(), It.IsAny<SettingContext>(), It.IsAny<IProgress<SettingsProgress>>(), It.IsAny<CancellationToken>()))
-            .Callback<SettingKey<PreviewSettingsService.Preferences>, PreviewSettingsService.Preferences, SettingContext?, IProgress<SettingsProgress>?, CancellationToken>(
-                (_, value, _, _, _) => writes.Add(value.FrameRateCap))
-            .Returns(() => writes.Count == 1 ? release.Task : Task.CompletedTask);
-        using var service = fixture.CreateService(store.Object);
-        await service.EnsureRestoredAsync().ConfigureAwait(false);
-        for (var fps = 20; fps <= 50; ++fps)
-        {
-            service.FrameRateCap = fps;
-        }
-
-        _ = writes.Should().Equal(20);
-        var closing = service.FlushAsync();
-        _ = closing.IsCompleted.Should().BeFalse();
-        release.SetResult();
-        await closing.ConfigureAwait(false);
-        _ = writes.Should().Equal(20, 50);
-        service.FrameRateCap = 50;
-        await service.FlushAsync().ConfigureAwait(false);
-        _ = writes.Should().HaveCount(2);
     }
 
     /// <summary>Windows path casing and trailing separators do not change the preference identity.</summary>
@@ -540,7 +469,7 @@ internal sealed class PreviewSettingsTests
             => TestProject.Create(new MockFileSystem(), Path.Combine(Path.GetTempPath(), "Oxygen.PreviewPreferences", name)).Context with { Name = name };
 
         public PreviewSettingsService CreateService(IEditorSettingsManager? store = null, TestSession? session = null, EngineCatalog? variables = null)
-            => new(this.Engine.Object, store ?? new EditorSettingsManager(this.Database), session ?? this.Session, this.publisher.Object, new OperationStatusReducer(), variables: variables);
+            => new(this.Engine.Object, new KeptStates(store ?? new EditorSettingsManager(this.Database)), session ?? this.Session, this.publisher.Object, new OperationStatusReducer(), variables: variables);
 
         /// <summary>Moves the engine to another state, as the engine service reports it.</summary>
         /// <param name="state">The new state.</param>

@@ -54,8 +54,7 @@ Current project behavior is split across:
   mounts.
 - `Oxygen.Editor.World.IProject` and `IProjectInfo`: shared project-domain
   abstractions consumed by world editor code.
-- `Oxygen.Editor.Data.ProjectUsageService`: recent project records, last opened
-  scene, and content explorer state.
+- `Oxygen.Editor.Data.ProjectUsageService`: recent project records.
 
 Baseline strengths:
 
@@ -185,14 +184,14 @@ change of the content mounts keeps them. The Content Explorer's **Cook on
 change** toggle edits `CookOnChange` through
 `IAutomaticCookService.SetCookOnChangeAsync`.
 
-Workspace startup honors an explicit activation scene request before the
-configured default. The approved legacy recovery path may migrate a resolvable
-`LastOpenedScene` once when no default exists, persisting the migrated identity.
-Usage history never overrides an existing default. `ActiveScene` is only the
-explicitly accepted editable graph, or null after retirement; it never infers a
-scene from list order. An invalid/missing default must remain a visible,
-recoverable configuration/load failure with explicit Open Scene available; it
-must not silently load a discovered scene. The
+Workspace startup opens the documents that were open
+([what the editor keeps](project-workspace-shell.md#10-persistence-and-round-trip)),
+and the configured default scene when there is none. An explicit activation
+scene request comes before both. `ActiveScene` is only the explicitly accepted
+editable graph, or null after retirement; it never infers a scene from list
+order. An invalid/missing default must remain a visible, recoverable
+configuration/load failure with explicit Open Scene available; it must not
+silently load a discovered scene. The
 [Scene Explorer](../scenes/scene-explorer.md#single-loaded-scene-and-switch-lifecycle)
 says what happens when one scene replaces another.
 
@@ -382,7 +381,6 @@ Required behavior:
 
 - is called by the Shell Activation Coordinator after activation succeeds.
 - update recent project only after project activation succeeds.
-- preserve last opened scene and content explorer state.
 - classify stale recent projects during enumeration.
 - keep stale entries visible until the user dismisses/removes them or a visible
   result explains their removal.
@@ -466,9 +464,8 @@ Persistent editor state stores:
 - recent project usage.
 - times opened.
 - last used date.
-- last opened scene.
-- content explorer state.
-- later, workspace layout state where applicable.
+- how the author left the project and the panels
+  ([what is kept](project-workspace-shell.md#10-persistence-and-round-trip)).
 
 Persistent state must not become the source of truth for project manifest
 fields.

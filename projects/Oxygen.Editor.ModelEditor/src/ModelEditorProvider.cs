@@ -16,6 +16,9 @@ namespace Oxygen.Editor.ModelEditor;
 /// <param name="services">The session's services that the model editors use.</param>
 public sealed class ModelEditorProvider(ModelDocumentKind kind, ModelEditorServices services) : IDocumentEditorProvider
 {
+    /// <summary>The name of the layout that a workspace has while a model is active.</summary>
+    public const string LayoutName = "model";
+
     /// <inheritdoc/>
-    public DocumentEditorDescriptor Editor { get; } = new(kind, tab => new ModelEditorViewModel(tab, services)) { CanTearOut = false };
+    public DocumentEditorDescriptor Editor { get; } = new(kind, tab => new ModelEditorViewModel(tab, services)) { CanTearOut = false, Layout = LayoutName };
 }

@@ -20,7 +20,6 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.UI;
-using Microsoft.UI.Xaml;
 using Oxygen.Editor.Composition.UI.Tests.TestSupport;
 using Oxygen.Editor.ContentExplorer;
 using Oxygen.Editor.ContentPipeline;
@@ -44,6 +43,7 @@ using Oxygen.Editor.Sessions;
 using Oxygen.Editor.Shell.Commands;
 using Oxygen.Editor.Shell.Contributions;
 using Oxygen.Editor.Shell.Documents;
+using Oxygen.Editor.Shell.Layout;
 using Oxygen.Editor.Shell.Windows;
 using Oxygen.Editor.Viewports.Settings;
 using Oxygen.Managed.Assets.Diagnostics;
@@ -68,7 +68,6 @@ public sealed class TopologyTests
     [
         nameof(DefaultViewLocator),
         nameof(Router),
-        "WindowContextProvider",
         nameof(DefaultWindowFactory),
         nameof(SettingsManager),
         nameof(UserInterfaceThread),
@@ -97,15 +96,11 @@ public sealed class TopologyTests
         (ScopeTopology.NameOf(typeof(ISettingsService<IEngineStartupSettings>)), null),
         (nameof(SpatialMapperFactory), null),
         (nameof(RawSpatialMapperFactory), null),
-        (nameof(TransformToolSettingsService), null),
         (nameof(IHostedService), null),
         (nameof(IMemoryCache), null),
         (nameof(IAtomicFileStore), null),
         (nameof(IOperationResultStore), null),
         (nameof(IOperationResultPublisher), null),
-        (nameof(Window), new DroidNet.Routing.Target { Name = "wnd-we" }),
-        (nameof(Window), new DroidNet.Routing.Target { Name = "wnd-pe" }),
-        (nameof(Window), new DroidNet.Routing.Target { Name = "wnd-doc" }),
         (nameof(IEngineContentPak), null),
         (nameof(INativeCompatibilityService), EditorNativeCompatibilityService.CookingServiceKey),
         (nameof(ImportToolContentPipelineApi), null),
@@ -129,8 +124,8 @@ public sealed class TopologyTests
         (nameof(ISceneNodeInteraction), null),
         (nameof(PreviewSettingsService), null),
         (nameof(ViewportStateService), null),
-        (nameof(PersistentState), null),
         (nameof(OpenDocuments), null),
+        (nameof(OpenDocumentsState), null),
         (nameof(IAssetCookStatusReader), null),
         (nameof(IScenePreview), null),
         ("PreviewContentDemand", null),
@@ -143,6 +138,7 @@ public sealed class TopologyTests
     [
         (nameof(IContextProvider), null),
         (nameof(DroidNet.Docking.IDockingHost), null),
+        (nameof(WorkspaceLayoutContext), null),
         (nameof(ContributionRegistry), null),
         (nameof(DocumentArea), null),
         (nameof(IDocumentArea), null),
@@ -196,6 +192,22 @@ public sealed class TopologyTests
 
         // Assert
         _ = missing.Should().BeEmpty();
+    }
+
+    /// <summary>The application needs the router to start, and the router the windows it opens, which need the router again.</summary>
+    [TestMethod]
+    public async Task Validate_TheRouterWithTheRealWindowManager_CanBeCreated()
+    {
+        // Arrange: the other tests have a fake window manager, which needs nothing.
+        var scopes = await EditorScopes.CreateAsync().ConfigureAwait(false);
+        await using var scopesLifetime = scopes.ConfigureAwait(false);
+        scopes.Host.Register<IWindowManagerService, WindowManagerService>(Reuse.Singleton, ifAlreadyRegistered: IfAlreadyRegistered.Replace);
+
+        // Act: this creates no service.
+        var errors = scopes.Host.Validate(typeof(IRouter));
+
+        // Assert
+        _ = errors.Select(static error => error.Value.Message).Should().BeEmpty();
     }
 
     [TestMethod]

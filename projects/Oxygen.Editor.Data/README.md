@@ -45,14 +45,13 @@ with multi-level caching for performance.
 ✅ **Recent Projects Management** — Track and display recently used projects
 with usage statistics ✅ **Template History** — Remember frequently used project
 templates ✅ **Flexible Settings System** — Store arbitrary module configuration
-as JSON with type-safe base classes ✅ **Session Restoration** — Save and
-restore last opened scene and content explorer state per project ✅
-**Multi-Level Caching** — In-memory caching for high-performance reads ✅
-**Change Notifications** — Subscribe to setting changes for reactive UI updates
-✅ **EF Core Migrations** — Schema versioning and evolution support ✅
-**Design-Time Factory** — Simplified migration workflow with in-memory database
-support ✅ **Testable Design** — Uses `Testably.Abstractions.IFileSystem` for
-filesystem operations
+as JSON with type-safe base classes ✅ **Kept State** — `KeptState` brings a
+panel, a window or a project back as the user left it ✅ **Multi-Level Caching**
+— In-memory caching for high-performance reads ✅ **Change Notifications** —
+Subscribe to setting changes for reactive UI updates ✅ **EF Core Migrations** —
+Schema versioning and evolution support ✅ **Design-Time Factory** — Simplified
+migration workflow with in-memory database support ✅ **Testable Design** — Uses
+`Testably.Abstractions.IFileSystem` for filesystem operations
 
 ## Technology Stack
 
@@ -163,6 +162,14 @@ The central EF Core context managing three DbSets:
 - Generic key-value storage with JSON serialization
 - In-memory caching with `ConcurrentDictionary`
 - Change notification support
+- One operation at a time on its database context, from any thread
+
+**KeptStates** (`Kept/`)
+
+- One `KeptState<T>` per record that a part of the editor keeps between starts
+- Refuses a record of another version, and ignores one of another project
+- Writes after the last of several changes, and before a window closes
+- Tells its owner about a failure, and never throws it
 
 **ProjectUsageService** (`IProjectUsageService`)
 
@@ -266,18 +273,6 @@ foreach (var project in recent)
 {
     Console.WriteLine($"{project.Name} - Opened {project.TimesOpened} times");
 }
-
-// Update last opened scene (for session restoration)
-await projectUsageService.UpdateLastOpenedSceneAsync(
-    "MyProject",
-    @"C:\Dev\MyProject",
-    "Scenes/MainMenu.scene");
-
-// Update content explorer state
-await projectUsageService.UpdateContentExplorerStateAsync(
-    "MyProject",
-    @"C:\Dev\MyProject",
-    JsonSerializer.Serialize(new { path = "/Assets", filter = "textures" }));
 
 // Rename or move project
 await projectUsageService.UpdateProjectNameAndLocationAsync(
@@ -433,11 +428,11 @@ The persistence layer uses three primary tables. For detailed documentation, see
 
 ### Quick Reference
 
-| Entity          | Purpose                 | Key Fields                                                         |
-| --------------- | ----------------------- | ------------------------------------------------------------------ |
-| `ProjectUsage`  | Project history & state | `Name`, `Location`, `LastUsedOn`, `TimesOpened`, `LastOpenedScene` |
-| `TemplateUsage` | Template usage tracking | `Location`, `LastUsedOn`, `TimesUsed`                              |
-| `ModuleSetting` | Module configuration    | `SettingsModule`, `Name`, `JsonValue`                              |
+| Entity          | Purpose                 | Key Fields                                      |
+| --------------- | ----------------------- | ----------------------------------------------- |
+| `ProjectUsage`  | Project history & state | `Name`, `Location`, `LastUsedOn`, `TimesOpened` |
+| `TemplateUsage` | Template usage tracking | `Location`, `LastUsedOn`, `TimesUsed`           |
+| `ModuleSetting` | Module configuration    | `SettingsModule`, `Name`, `JsonValue`           |
 
 **Entity Relationship:**
 
@@ -484,8 +479,6 @@ Task<bool> HasRecentlyUsedProjectsAsync();
 Task<IList<ProjectUsage>> GetMostRecentlyUsedProjectsAsync(uint sizeLimit = 10);
 Task<ProjectUsage?> GetProjectUsageAsync(string name, string location);
 Task UpdateProjectUsageAsync(string name, string location);
-Task UpdateContentExplorerStateAsync(string name, string location, string contentExplorerState);
-Task UpdateLastOpenedSceneAsync(string name, string location, string lastOpenedScene);
 Task UpdateProjectNameAndLocationAsync(string oldName, string oldLocation, string newName, string? newLocation = null);
 Task DeleteProjectUsageAsync(string name, string location);
 ```

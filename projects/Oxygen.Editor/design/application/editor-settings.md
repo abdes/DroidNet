@@ -14,16 +14,18 @@ documents cite.
 ## 5.1 Workspace visibility storage and lifetime
 
 WorldEditor owns the typed `WorldEditor/SceneInteraction` setting through
-`WorkspaceInteractionService` and the existing `IEditorSettingsManager`. Use
-`SettingContext.Project` with the canonical project root. The versioned payload
-contains the project ID and a map of scene IDs to explicit hidden-node IDs and
-locked-node IDs. Identity is the stable authored node ID, not its name or row;
-an instanced node, which has no node ID of the scene, is identified by its
-instance root's ID and its node path
-([scene instances](../scenes/scene-instances.md) section 6.2). One coordinated
-service serializes writes and suppresses stale project/scene restoration. The
-data store is user-local; no interaction state is written to scene documents,
-authoring mounts, cooked output or validation requests.
+`SceneNodeInteraction` and `KeptState`. Use `SettingContext.Project` with the
+canonical project root. The payload contains the project ID and a map of scene
+IDs to explicit hidden-node IDs, locked-node IDs, the Explorer's category
+filter, the nodes whose rows the author left open, and the selection. A row that
+a search or a selection opened is not the author's choice and is not kept. A
+scene opens with the selection it had, without the nodes that are gone. Identity
+is the stable authored node ID, not its name or row; an instanced node, which
+has no node ID of the scene, is identified by its instance root's ID and its
+node path ([scene instances](../scenes/scene-instances.md) section 6.2). One
+coordinated service serializes writes and suppresses stale project/scene
+restoration. The data store is user-local; no interaction state is written to
+scene documents, authoring mounts, cooked output or validation requests.
 
 Lock is editor editability state, independent of Hide and authored visibility;
 it is not undoable. Viewport picking has no category filter; the Explorer's
@@ -90,31 +92,30 @@ development-run option, not a persistent editor/project preference.
 ## 5.2 Viewport state storage and lifetime
 
 Viewports owns the typed `WorldEditor/SceneViewports` setting through
-`ViewportStateService` and the existing `IEditorSettingsManager`, with
-`SettingContext.Project` on the canonical project root, as in §5.1. The scene
-editor and the Model Editor both keep their panes there: a model's preview scene
-is identified by the model's source identity, so its camera survives renames.
-The versioned payload contains the project ID and a map of scene IDs to the
-layout, the focused pane index, and per pane (by layout index) the editor camera
-position, rotation and orbit focus point, view preset, orthographic size, camera
-control mode and viewed scene camera node ID. Identity is the stable authored
-node ID.
+`ViewportStateService` and `KeptState`, with `SettingContext.Project` on the
+canonical project root, as in §5.1. The scene editor and the Model Editor both
+keep their panes there: a model's preview scene is identified by the model's
+source identity, so its camera survives renames. The versioned payload contains
+the project ID and a map of scene IDs to the layout, the focused pane index, and
+per pane (by layout index) the editor camera position, rotation and orbit focus
+point, view preset, orthographic size, camera control mode and viewed scene
+camera node ID. Identity is the stable authored node ID.
 
-One coordinated service serializes writes and suppresses stale restoration. It
-writes shortly after navigation stops, on layout, preset, mode or camera
-assignment changes, and on document close. An unreadable or unsupported payload
-is discarded with a warning. Nothing is written to scene documents, history,
-authoring mounts, cooked output or validation requests.
+`KeptState` writes shortly after the last change of navigation, layout, preset,
+mode or camera assignment, and before a window closes. A scene that changed
+while the record was read is newer than the stored one. An unreadable or
+unsupported payload is discarded with a warning. Nothing is written to scene
+documents, history, authoring mounts, cooked output or validation requests.
 
 ## 5.3 Transform tool preferences
 
 Viewports owns the typed `WorldEditor/TransformTools` setting through
-`TransformToolSettingsService` and `IEditorSettingsManager`, with
-`SettingScope.Application`, so the choice follows the user across projects. The
-versioned payload holds the snap toggle, the translation, rotation and scale
-increments and the World/Local space. Invalid increments are ignored; an unknown
-version is discarded and the defaults apply. The active tool is per scene and
-not persisted. Nothing is written to scene documents, history or cooked output.
+`TransformToolSettingsService` and `KeptState`, with `SettingScope.Application`,
+so the choice follows the user across projects. The versioned payload holds the
+snap toggle, the translation, rotation and scale increments and the World/Local
+space. Invalid increments are ignored; an unknown version is discarded and the
+defaults apply. The active tool is per scene and not persisted. Nothing is
+written to scene documents, history or cooked output.
 
 ## 5.4 Ground grid preferences
 
@@ -153,11 +154,10 @@ render every frame, and native log verbosity. The defaults are **VSync on**,
 render on change** and **Error (`-2`)**; the editor imposes no frame rate of its
 own. Preferences saved before these settings existed restore with these defaults
 and keep their log verbosity. Every scene tab binds to the same service; edits
-apply through `IEngineService` and save automatically using
-`IEditorSettingsManager`, key `WorldEditor/Preview`, with
-`SettingContext.Project` for the canonical, case-insensitive Windows project
-root. The payload includes the project ID; a different project reusing that path
-starts with defaults.
+apply through `IEngineService` and save automatically using `KeptState`, key
+`WorldEditor/Preview`, with `SettingContext.Project` for the canonical,
+case-insensitive Windows project root. The payload includes the project ID; a
+different project reusing that path starts with defaults.
 
 These are personal editing preferences, stored in the user-local SQLite
 database. They never dirty scenes, enter `Project.oxy`, affect cooking or travel
@@ -168,15 +168,14 @@ is already running. A retired workspace's delayed load cannot change the active
 runtime. Native startup uses the same defaults; startup JSON and CVar archives
 do not own these toolbar preferences.
 
-Use a dedicated settings-manager/DbContext instance and serialize its reads and
-writes across project switches. Each write retains the originating project and
-accepted values. Slider changes retain one active write and the latest pending
-value; closing a scene commits focused input, then drains pending writes before
-workspace teardown. A rejected runtime write keeps the previous displayed value
-and publishes a `Runtime.Settings.Apply` failure. A storage failure keeps the
-live value and reports “Applied for this session, but could not save.” Load
-failures use the defaults and publish the error. Both paths log the exception
-and project identity.
+Each write retains the originating project and accepted values. Of the changes
+of a slider only the last one is written, shortly after it; closing a scene
+commits focused input, then drains pending writes before workspace teardown. A
+rejected runtime write keeps the previous displayed value and publishes a
+`Runtime.Settings.Apply` failure. A storage failure keeps the live value and
+reports “Applied for this session, but could not save.” Load failures use the
+defaults and publish the error. Both paths log the exception and project
+identity.
 
 ## 6.3 Editor preferences (`IEngineStartupSettings`)
 

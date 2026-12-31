@@ -48,6 +48,7 @@ namespace Oxygen.Editor.ContentExplorer.Panes.ContentFolders;
 /// </param>
 /// <param name="relocation">Renames, moves and copies folders with their references; without it only empty folders rename.</param>
 /// <param name="relocationService">Reports the folders the editor moved or deleted; absent where the editor cannot relocate.</param>
+/// <param name="keptFolders">Which folders the author left open; without it the tree opens as the project says.</param>
 public partial class ContentFoldersViewModel(
     IProjectSession session,
     IStorageProvider storage,
@@ -63,7 +64,8 @@ public partial class ContentFoldersViewModel(
     Oxygen.Editor.ContentPipeline.IEngineContentPak engineContent,
     ILoggerFactory? loggerFactory,
     Relocation.IAssetRelocationWorkflow? relocation = null,
-    IAssetRelocationService? relocationService = null)
+    IAssetRelocationService? relocationService = null,
+    KeptFolders? keptFolders = null)
     : DynamicTreeViewModel(loggerFactory), IRoutingAware
 {
     private readonly ILogger logger = loggerFactory?.CreateLogger<ContentFoldersViewModel>() ?? NullLogger<ContentFoldersViewModel>.Instance;
@@ -117,6 +119,7 @@ public partial class ContentFoldersViewModel(
             folders.FolderChanges.Subscribe(_ => this.OnFoldersChanged(), this.subscriptions.Token);
             relocationService?.FilesChanged += this.OnFilesChanged;
             this.SelectionSettled += this.OnTreeSelectionSettled;
+            this.ItemExpansionChanged += this.OnItemExpansionChanged;
 
             this.isSubscribed = true;
         }
@@ -196,6 +199,7 @@ public partial class ContentFoldersViewModel(
             }
             relocationService?.FilesChanged -= this.OnFilesChanged;
             this.SelectionSettled -= this.OnTreeSelectionSettled;
+            this.ItemExpansionChanged -= this.OnItemExpansionChanged;
             contentExplorerState.PropertyChanged -= this.OnContentExplorerStatePropertyChanged;
             this.projectRoot?.Dispose();
         }

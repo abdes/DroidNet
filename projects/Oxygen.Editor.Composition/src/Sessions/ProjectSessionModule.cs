@@ -2,6 +2,7 @@
 // at https://opensource.org/licenses/MIT.
 // SPDX-License-Identifier: MIT
 
+using DroidNet.Aura.Windowing;
 using DroidNet.Composition;
 using DroidNet.Storage;
 using DryIoc;
@@ -9,7 +10,7 @@ using Microsoft.Extensions.Logging;
 using Oxygen.Editor.Assets;
 using Oxygen.Editor.Console;
 using Oxygen.Editor.ContentPipeline;
-using Oxygen.Editor.Data;
+using Oxygen.Editor.Data.Kept;
 using Oxygen.Editor.Documents;
 using Oxygen.Editor.Input;
 using Oxygen.Editor.LivePreview;
@@ -27,25 +28,20 @@ using Oxygen.Editor.Scenes.Documents;
 using Oxygen.Editor.Scripting;
 using Oxygen.Editor.Shell;
 using Oxygen.Editor.Shell.Desktop;
+using Oxygen.Editor.Shell.Documents;
 using Oxygen.Editor.Viewports;
+using Oxygen.Managed.Core.Diagnostics;
 
 namespace Oxygen.Editor.Sessions;
 
 /// <summary>
 ///     The project session's own services in the composition root: the session's open documents, of the kinds the
-///     editor edits, the content their scenes need for the preview, the project folder that desktop tools open, and the
-///     session's own contexts over the editor's state database.
+///     editor edits, the content their scenes need for the preview, and the project folder that desktop tools open.
 /// </summary>
 /// <remarks>
-///     <para>
 ///     The session's scope composes this module with the session modules of the subsystems (<see cref="Compose" />).
 ///     The session registers its loaded project and itself as instances, after its modules. It registers no
 ///     <see cref="Projects.ProjectContext" />: a service reads it from the session, which a mount change updates.
-///     </para>
-///     <para>
-///     The services of the session that take a <see cref="PersistentState" /> share the one context the session rents
-///     from the editor's pool and returns when it closes, never one the editor scope would keep until the editor exits.
-///     </para>
 /// </remarks>
 public sealed class ProjectSessionModule : IScopeModule<ISessionLayer>
 {
@@ -53,7 +49,7 @@ public sealed class ProjectSessionModule : IScopeModule<ISessionLayer>
     private static readonly Type[] Activated = [typeof(PreviewContentDemand)];
 
     /// <inheritdoc />
-    public IReadOnlyCollection<Type> Shadows => (Type[])[typeof(PersistentState)];
+    public IReadOnlyCollection<Type> Shadows => [];
 
     /// <inheritdoc />
     public IReadOnlyList<Type> Activation => Activated;
@@ -100,8 +96,21 @@ public sealed class ProjectSessionModule : IScopeModule<ISessionLayer>
                 resolver.Resolve<IAtomicFileStore>(),
                 resolver.Resolve<ILoggerFactory>()),
             Reuse.Singleton);
+        scope.RegisterDelegate(
+            static resolver =>
+            {
+                var project = resolver.Resolve<IProjectSession>().Context;
+                return new OpenDocumentsState(
+                    resolver.Resolve<IDocumentTabs>(),
+                    resolver.Resolve<IWindowManagerService>(),
+                    resolver.Resolve<IDocumentWindows>(),
+                    resolver.Resolve<KeptStates>(),
+                    resolver.Resolve<IOperationResultPublisher>(),
+                    project.SettingsScope,
+                    project.ProjectId);
+            },
+            Reuse.Singleton);
         RegisterPreviewContentDemand(scope);
-        scope.RegisterDelegate<PersistentState>(EditorDataModule.CreatePersistentState, Reuse.Singleton);
     }
 
     // The preview content demand follows the scenes of the open documents, a model's preview scene included.

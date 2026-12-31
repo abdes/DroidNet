@@ -21,6 +21,11 @@ public interface IDocumentTabs : IDocumentTabSource
     /// </summary>
     public event EventHandler<WindowEmptiedEventArgs>? WindowEmptied;
 
+    /// <summary>
+    ///     Raised when a tab has another place among the tabs of its window.
+    /// </summary>
+    public event EventHandler? TabMoved;
+
     /// <summary>Prepares all documents before the owning workspace is torn down.</summary>
     /// <param name="windowId">The workspace window.</param>
     /// <returns>A transaction to commit after other close guards approve, or null when vetoed.</returns>

@@ -32,6 +32,7 @@ public sealed class DockingWindowModule : IScopeModule<IWindowLayer>
         scope.Register<IDocker, Docker>(Reuse.Singleton);
         scope.Register<IDockViewFactory, DockViewFactory>(Reuse.Singleton);
         scope.Register<PanelRoutes>(Reuse.Singleton);
+        scope.Register<WorkspaceLayouts>(Reuse.Singleton);
         scope.Register<DockingWorkspaceLayout>(Reuse.Singleton);
         scope.Register<DockPanelViewModel>(Reuse.Transient);
         scope.Register<DockPanel>(Reuse.Transient);

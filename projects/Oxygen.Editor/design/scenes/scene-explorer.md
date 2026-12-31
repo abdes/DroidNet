@@ -210,7 +210,9 @@ Scene graph and layout edits persist through the scene document:
 
 - scene graph mutations persist through `Scene` serialization.
 - folder/layout mutations persist through `Scene.ExplorerLayout`.
-- selection is not persisted.
+- hidden and locked nodes, the category filter, the open nodes and the selection
+  are kept for the author, not in the scene
+  ([settings](../application/editor-settings.md#51-workspace-visibility-storage-and-lifetime)).
 
 The dedicated scene-asset rename persists immediately through its Projects
 owner, not through a save of the live scene graph. Scene writes are serialized
@@ -283,10 +285,9 @@ a change is made and undone.
 
 ### Single loaded scene and switch lifecycle
 
-1. On fresh project activation load its configured default. An explicit
-   Open/Load Scene request selects another scene for the current activation
-   only; it does not rewrite the default. LastOpenedScene may remain usage
-   history, but must not override startup. Template creation should seed the
+1. On fresh project activation load the scene among the documents that come
+   back, or the configured default when none does. An explicit Open/Load Scene
+   request does not rewrite the default. Template creation should seed the
    manifest's default from StarterScene. A repeated ProjectContext notification
    for a mount/settings change is not fresh activation and must not reset an
    explicit loaded scene.

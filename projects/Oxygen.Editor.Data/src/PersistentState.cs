@@ -3,22 +3,11 @@
 // SPDX-License-Identifier: MIT
 
 using Microsoft.EntityFrameworkCore;
-
-/* Unmerged change from project 'Oxygen.Editor.Data (net9.0-windows10.0.26100.0)'
-Added:
-using Oxygen;
-using Oxygen.Editor;
-using Oxygen.Editor.Data;
-using Oxygen.Editor.Data;
-using Oxygen.Editor.Data.Models;
-*/
 using Oxygen.Editor.Data.Models;
 
 namespace Oxygen.Editor.Data;
 
 #nullable disable // These DbSet properties will be set by EF Core
-
-/* Add example usage of the PersistentState class here */
 
 /// <summary>
 /// Represents the database context for the application.
@@ -40,9 +29,4 @@ public class PersistentState(DbContextOptions<PersistentState> options) : DbCont
     /// Gets or sets the DbSet for module settings.
     /// </summary>
     internal DbSet<ModuleSetting> Settings { get; set; }
-
-    /// <summary>
-    /// Gets or sets the DbSet for window placement records.
-    /// </summary>
-    internal DbSet<WindowPlacements> WindowPlacements { get; set; }
 }

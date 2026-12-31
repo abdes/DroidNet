@@ -2,6 +2,7 @@
 // at https://opensource.org/licenses/MIT.
 // SPDX-License-Identifier: MIT
 
+using System.Text.Json.Serialization;
 using Oxygen.Editor.Scenes.Layout;
 using Oxygen.Editor.World;
 using Oxygen.Managed.Core;
@@ -60,9 +61,11 @@ public sealed record SceneSelectionContext(
     /// Gets the selected nodes of the scene itself, in selection order. A node an instance brought in has no scene
     /// node of its own and is left out; its instance root is not selected by it.
     /// </summary>
+    [JsonIgnore]
     public IReadOnlyList<NodeId> OwnedNodeIds => [.. this.SelectedNodes.Where(static node => node.IsOwned).Select(static node => node.Node)];
 
     /// <summary>Gets the primary node when it is a node of the scene itself.</summary>
+    [JsonIgnore]
     public NodeId? OwnedPrimaryNodeId => this.PrimaryNode is { IsOwned: true } primary ? primary.Node : null;
 
     /// <summary>
@@ -96,4 +99,15 @@ public sealed record SceneSelectionContext(
             (false, false, false) => SceneSelectionKind.Empty,
             _ => SceneSelectionKind.Mixed,
         };
+
+    /// <summary>Tells whether another context selects the same, in the same order and with the same primary.</summary>
+    /// <param name="other">The other context.</param>
+    /// <returns><see langword="true"/> when both select the same.</returns>
+    public bool SelectsTheSameAs(SceneSelectionContext other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        return this.Kind == other.Kind && this.PrimaryNode == other.PrimaryNode && this.PrimaryFolderId == other.PrimaryFolderId
+            && this.SelectedNodes.SequenceEqual(other.SelectedNodes)
+            && this.SelectedFolderIds.SequenceEqual(other.SelectedFolderIds);
+    }
 }

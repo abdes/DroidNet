@@ -44,9 +44,7 @@ Shell's ([Shell README](../../../Oxygen.Editor.Shell/README.md),
 ## 4. Current Baseline
 
 The editor is composed this way. `Oxygen.Editor.Composition` is the composition
-root; its tests check the topology (section 14). Not built yet: window kinds
-(the three windows are keyed `Window` registrations, `wnd-pe`, `wnd-we` and
-`wnd-doc`; [#89](https://github.com/abdes/DroidNet/issues/89)), placement beyond
+root; its tests check the topology (section 14). Not built yet: placement beyond
 the part's own window ([#90](https://github.com/abdes/DroidNet/issues/90)), and
 panels across windows with their panel scopes
 ([#88](https://github.com/abdes/DroidNet/issues/88)). The Scene Explorer falls
@@ -274,12 +272,10 @@ The root is the host's own container: `ScopeFactory.CreateRoot(host, modules)`
 registers the editor modules into it, then the root handle, then activates them.
 The root handle never disposes the host container.
 
-The declared shadows of the editor are those of a routed scope and of the state
-database: `RouterScopeModule` (`Oxygen.Editor.Routing`) declares the router, its
-services, the local router context, `IViewLocator` and `ViewModelToView`;
-`ProjectSessionModule` declares `PersistentState`, so the session's services
-share one context rented from the editor's pool and returned when the session
-closes; `ShellDocumentWindowModule` declares its own `IViewLocator`.
+The declared shadows of the editor are those of a routed scope:
+`RouterScopeModule` (`Oxygen.Editor.Routing`) declares the router, its services,
+the local router context, `IViewLocator` and `ViewModelToView`;
+`ShellDocumentWindowModule` declares its own `IViewLocator`.
 
 ### 5.5 Registration modules
 
@@ -298,7 +294,7 @@ The composition root lists each scope's modules in one place:
 | ---------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Editor           | `EditorModule`                  | Shell, Projects, ProjectExplorer, ContentPipeline, LivePreview, Materials, Textures, SceneEditorSettings, then the composition root's Application, EditorData, Diagnostics, Engine, Workspace and DocumentWindows modules                                                                                     |
 | Project session  | `ProjectSessionModule.Compose`  | ShellSession, ContentPipelineSession, AssetsSession, ScriptingSession, InputSession, LivePreviewSession, ProblemsSession, MaterialsSession, ScenesSession, SceneEditorSession, MaterialEditorSession, then `ProjectSessionModule` (open documents, preview content demand, project folder, `PersistentState`) |
-| Workspace window | `EditorWindowModules.Workspace` | `RouterScopeModule` over the window's routes, `DockingWindowModule`, `ShellWindowModule` over the features, each `IFeatureModule`, each `IDocumentViewModule`                                                                                                                                                 |
+| Workspace window | `EditorWindowModules.Workspace` | `RouterScopeModule` over the window's routes, `DockingWindowModule`, `WorkspaceLayoutModule`, `ShellWindowModule` over the features, each `IFeatureModule`, each `IDocumentViewModule`                                                                                                                        |
 | Document window  | `EditorWindowModules.Document`  | `ShellDocumentWindowModule`, each `IDocumentViewModule`                                                                                                                                                                                                                                                       |
 | Content Explorer | `ContentExplorerViewModel`      | `RouterScopeModule` over its routes, `ContentExplorerPanelModule`                                                                                                                                                                                                                                             |
 
@@ -351,10 +347,10 @@ Rules:
   and the close of the open session's documents happen before any session
   changes. Only one activation runs at a time.
 - The router reports a failed navigation as a `NavigationError` event, not as an
-  exception. `EditorWindows.NavigateAsync` watches the events of its own
-  navigation and returns whether it succeeded. Only the startup navigation to
-  the Project Explorer stops the application; a failed workspace navigation
-  closes the session it opened, never one another activation opened since.
+  exception. `EditorWindows.OpenAsync` watches the events of its own navigation
+  and returns whether it succeeded. Only the startup navigation to the Project
+  Explorer stops the application; a failed workspace navigation closes the
+  session it opened, never one another activation opened since.
 - The Start window stays open until the workspace window replaces it, so the
   editor never has zero windows during a replacement.
 - `IProjectSession.Lifetime` is cancelled when the session starts to close,
@@ -392,7 +388,10 @@ Rules:
   it, a document no window takes goes back where it came from, and a drop on a
   strip bound to another session's tabs goes back too. Only the view is
   recreated in the target window; the document, its editor and its history stay
-  in the session. A document window closes once its last tab leaves it.
+  in the session. A document window closes once its last tab leaves it. When a
+  project opens again, `OpenDocumentsState` of its session opens the document
+  windows that it had, through `IDocumentWindows`, and moves their tabs there in
+  the same way.
 - **Closing.** The Shell's `CloseAndExit` is the only handler of Aura's
   `WindowClosing`; participants (`IWindowCloseParticipant`) run in its prepare,
   commit and finalize phases. A window's own participants close its documents
@@ -518,9 +517,10 @@ None. The windows are those of section 5.7.
 
 ## 10. Persistence And Round Trip
 
-The session's services share one `PersistentState` context, rented from the
-editor's pool when the session opens and returned when it closes, so no database
-context of a closed project stays in the editor scope.
+A session has no database context of its own. Its services keep their state
+through `KeptStates` of the editor scope, whose settings manager owns one
+context and serves one operation at a time. What a session has left is written
+before its window closes (`KeptStatesClose`).
 
 ## 11. Live Sync / Cook / Runtime Behavior
 

@@ -75,6 +75,11 @@ standard control templates; view-local NumberBox, VectorBox and PropertyCard
 templates are not needed. Numeric fields target a 32-DIP compact height using
 minimum heights and padding, so enlarged text can grow them.
 
+A section with a `SectionName` opens as the user left it, in every project:
+`OpenSections` keeps what they open and close on its header. What the code
+opens, such as for a search or to show a field, is not kept. A panel says where
+its sections are kept with the attached property `PropertiesExpander.KeptIn`.
+
 Nested disclosure headers stay neutral when expanded. Chevron direction conveys
 expansion; hover and pressed feedback remain subtle, and keyboard focus retains
 the native focus visual. Checked-state resources are scoped to disclosure

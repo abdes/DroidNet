@@ -5,6 +5,7 @@
 using System.Numerics;
 using AwesomeAssertions;
 using Moq;
+using Oxygen.Editor.Data.Kept;
 using Oxygen.Editor.Data.Services;
 using Oxygen.Editor.Data.Settings;
 using Oxygen.Editor.Runtime.Engine;
@@ -25,7 +26,7 @@ internal sealed class TransformToolsTests
     [TestMethod]
     public void Tools_StartWithMoveAndEachCommandPicksItsTool()
     {
-        using var sut = new TransformToolsViewModel(new TransformToolSettingsService(settings: null));
+        using var sut = new TransformToolsViewModel(new TransformToolSettingsService(new KeptStates(Mock.Of<IEditorSettingsManager>())));
         _ = sut.Tool.Should().Be(RuntimeTransformTool.Translate);
 
         var seen = new List<RuntimeTransformTool>();
@@ -41,7 +42,7 @@ internal sealed class TransformToolsTests
     [TestMethod]
     public void Tools_ReportToolSpaceAndSnapChanges()
     {
-        var settings = new TransformToolSettingsService(settings: null);
+        var settings = new TransformToolSettingsService(new KeptStates(Mock.Of<IEditorSettingsManager>()));
         using var sut = new TransformToolsViewModel(settings);
         var changes = 0;
         sut.Changed += (_, _) => changes++;
@@ -61,7 +62,7 @@ internal sealed class TransformToolsTests
     [TestMethod]
     public void Settings_StartFromTheDefaultsAndIgnoreInvalidIncrements()
     {
-        var sut = new TransformToolSettingsService(settings: null)
+        var sut = new TransformToolSettingsService(new KeptStates(Mock.Of<IEditorSettingsManager>()))
         {
             TranslationIncrement = 0.0F,
             ScaleIncrement = float.NaN,
@@ -75,7 +76,7 @@ internal sealed class TransformToolsTests
     public async Task Settings_PersistForTheUserAcrossProjects()
     {
         var store = new Mock<IEditorSettingsManager>();
-        var sut = new TransformToolSettingsService(store.Object)
+        var sut = new TransformToolSettingsService(new KeptStates(store.Object))
         {
             SnapEnabled = true,
             TranslationIncrement = 0.5F,
@@ -142,7 +143,7 @@ internal sealed class TransformToolsTests
         _ = store
             .Setup(manager => manager.LoadSettingAsync(TransformToolSettingsService.Key, It.IsAny<SettingContext?>(), It.IsAny<IProgress<SettingsProgress>?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(stored);
-        var sut = new TransformToolSettingsService(store.Object);
+        var sut = new TransformToolSettingsService(new KeptStates(store.Object));
         await sut.EnsureLoadedAsync().ConfigureAwait(false);
         return sut;
     }

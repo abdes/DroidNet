@@ -4,9 +4,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using CommunityToolkit.Mvvm.ComponentModel;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
-using Oxygen.Editor.Data.Services;
+using Oxygen.Editor.Data.Kept;
 using Oxygen.Editor.Data.Settings;
 using Oxygen.Editor.Runtime.Player;
 
@@ -18,14 +16,10 @@ namespace Oxygen.Editor.LivePreview.Play;
 /// follows every change.
 /// </summary>
 /// <remarks>
-/// The settings load once and are then served from memory; every change is written in order. Without a settings
-/// manager (tests, design time) they live for the session only.
+/// The settings load once and are then served from memory.
 /// </remarks>
-/// <param name="settings">The editor settings manager, accessed serially by this service.</param>
-/// <param name="loggerFactory">The optional logger factory.</param>
-public sealed partial class PlaySettings(
-    IEditorSettingsManager? settings,
-    ILoggerFactory? loggerFactory = null) : ObservableObject
+/// <param name="states">Keeps the record from one start to the next.</param>
+public sealed class PlaySettings(KeptStates states) : ObservableObject
 {
     /// <summary>The smallest framebuffer width or height the player accepts.</summary>
     public const int MinimumSize = 64;
@@ -53,12 +47,11 @@ public sealed partial class PlaySettings(
         FrameRateLimited: false,
         FrameRateLimit: 60);
 
-    private readonly ILogger logger = loggerFactory?.CreateLogger<PlaySettings>()
-        ?? NullLogger<PlaySettings>.Instance;
+    private readonly KeptState<Preferences> kept = states.ForUser(
+        Key,
+        new KeptStateOptions<Preferences> { IsUsable = static stored => stored.Version == CurrentVersion });
 
-    private Task persistence = Task.CompletedTask;
     private Task? load;
-    private long revision;
     private Preferences current = Defaults;
 
     /// <summary>Gets the entries of the window size list: the named sizes, then Custom.</summary>
@@ -168,7 +161,7 @@ public sealed partial class PlaySettings(
 
     /// <summary>Waits until every change made so far is written.</summary>
     /// <returns>A task that completes when the writes are done.</returns>
-    public Task FlushAsync() => this.persistence;
+    public Task FlushAsync() => this.kept.FlushAsync();
 
     // A stored value outside its range keeps its default.
     private static Preferences Sanitize(Preferences stored) => stored with
@@ -199,8 +192,7 @@ public sealed partial class PlaySettings(
 
         if (persist)
         {
-            ++this.revision;
-            this.persistence = this.WriteAfterAsync(this.persistence, next);
+            this.kept.Keep(next);
         }
     }
 
@@ -219,58 +211,12 @@ public sealed partial class PlaySettings(
         [nameof(this.FrameCap)] = this.FrameCap,
     };
 
-    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Unreadable settings are discarded with a warning; they must never block Play.")]
+    // Loaded values are shown without being written back.
     private async Task LoadAsync()
     {
-        if (settings is null)
+        if (await this.kept.LoadAsync().ConfigureAwait(true) is { } stored)
         {
-            return;
-        }
-
-        var before = this.revision;
-        Preferences? stored;
-        try
-        {
-            stored = await settings.LoadSettingAsync(Key, SettingContext.Application()).ConfigureAwait(true);
-        }
-        catch (Exception failure)
-        {
-            this.LogPreferencesUnreadable(failure);
-            return;
-        }
-
-        // A change made while loading is newer than the stored value.
-        if (stored is null || this.revision != before)
-        {
-            return;
-        }
-
-        if (stored.Version != CurrentVersion)
-        {
-            this.LogPreferencesDiscarded(stored.Version);
-            return;
-        }
-
-        // Loaded values are shown without being written back.
-        this.Update(Sanitize(stored), persist: false);
-    }
-
-    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "A failed settings write is logged; the in-memory settings stay current.")]
-    private async Task WriteAfterAsync(Task previous, Preferences preferences)
-    {
-        await previous.ConfigureAwait(true);
-        if (settings is null)
-        {
-            return;
-        }
-
-        try
-        {
-            await settings.SaveSettingAsync(Key, preferences, SettingContext.Application()).ConfigureAwait(true);
-        }
-        catch (Exception failure)
-        {
-            this.LogPreferencesNotSaved(failure);
+            this.Update(Sanitize(stored), persist: false);
         }
     }
 

@@ -167,6 +167,18 @@ palette.
 An entry with `Open` completes nothing: taking it lets the palette go and opens
 something in the palette's window.
 
+## Window kinds
+
+A `WindowKind` says what tells a kind of window from the others: the target that
+opens it, its page, its Aura category, its style with its menu, and for whom its
+position is kept. `WindowKindFactory` makes every window that the router opens
+from its kind. The composition root registers the kinds:
+
+```csharp
+var kind = new WindowKind("wnd-pe", new WindowCategory("wnd-pe"), "/pe/home") { Position = WindowPositionOwner.User };
+await router.NavigateAsync(kind.Page, kind.CreateNavigation());
+```
+
 ## Tool windows
 
 `IToolWindows` shows a tool beside a window of the session. The feature gives a
@@ -193,6 +205,9 @@ window, the session, then the editor.
 3. Finalize: once every step committed, each finalizes, before the window is
    destroyed.
 
+`KeptStatesClose` writes what the editor keeps and has not written yet, before a
+window goes.
+
 `WindowClose.IsLastWindow` tells the participants that no other window is open;
 a tool window, which closes with its owner, does not count. The participants of
 the editor scope are registered by the composition root: window placement, the
@@ -206,7 +221,10 @@ as `WindowDocumentsClose`, join while the window lives.
 `IPlacementService` opens documents and shows panels for parts that never name a
 window; its first implementation is the docking workspace's. The window's
 `IDocker` has the place of every panel, also while it floats or is closed, and
-`PanelRoutes` gives a panel a route as long as it is open. Panels are named by
+`PanelRoutes` gives a panel a route as long as it is open. `WorkspaceLayouts`
+opens a layout by its name, as it was left or as its `WorkspacePreset` has it,
+keeps it for the project, and resets it. The layout follows the active document:
+`DocumentEditorDescriptor.Layout` names that of its kind. Panels are named by
 their `PanelDescriptor`, whose title the panel's tab shows; editors come from
 each module's `IDocumentEditorProvider`. `ContributionRegistry` fails when two
 panels or two commands share an identity.

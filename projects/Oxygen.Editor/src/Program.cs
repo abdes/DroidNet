@@ -5,7 +5,6 @@
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
-using DroidNet.Aura.Settings;
 using DroidNet.Bootstrap;
 using DroidNet.Config;
 using DroidNet.Controls;
@@ -134,7 +133,5 @@ public static partial class Program
 
         manager.InitializeAsync().GetAwaiter().GetResult();
         _ = manager.AutoSave = true;
-
-        EditorWindows.SetDefaultDecorations(container.Resolve<ISettingsService<IWindowDecorationSettings>>().Settings);
     }
 }

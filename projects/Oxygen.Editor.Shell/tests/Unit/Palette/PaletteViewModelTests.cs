@@ -5,6 +5,8 @@
 using AwesomeAssertions;
 using Microsoft.UI;
 using Moq;
+using Oxygen.Editor.Data.Kept;
+using Oxygen.Editor.Data.Services;
 using Oxygen.Editor.Shell.Commands;
 using Oxygen.Editor.Shell.Palette;
 using Windows.System;
@@ -227,7 +229,7 @@ public sealed class PaletteViewModelTests
     {
         var commands = new Mock<ICommandService>();
         _ = commands.Setup(static value => value.Register(It.IsAny<ICommandHandler>())).Returns(Mock.Of<IDisposable>());
-        using var palette = new PaletteViewModel(default, commands.Object, new PaletteHistory());
+        using var palette = new PaletteViewModel(default, commands.Object, new PaletteHistory(new KeptStates(Mock.Of<IEditorSettingsManager>())));
 
         _ = palette.CanExecute(ShellCommands.CommandPalette.Id).Should().BeFalse();
     }
@@ -243,7 +245,7 @@ public sealed class PaletteViewModelTests
 
         public TestPaletteSource Source { get; } = new("vtx.contact", "vtx.fog");
 
-        public PaletteHistory History { get; } = new();
+        public PaletteHistory History { get; } = new(new KeptStates(Mock.Of<IEditorSettingsManager>()));
 
         public PaletteViewModel Palette { get; }
 

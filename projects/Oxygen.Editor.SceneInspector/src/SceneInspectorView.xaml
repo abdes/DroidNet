@@ -5,6 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:DroidNet.Controls"
     xmlns:ctkcvt="using:CommunityToolkit.WinUI.Converters"
+    xmlns:editorcontrols="using:Oxygen.Editor.Controls"
     xmlns:local="using:Oxygen.Editor.SceneInspector"
     xmlns:presentation="using:Oxygen.Editor.SceneInspector.Presentation"
     xmlns:scenesettings="using:Oxygen.Editor.SceneInspector.SceneSettings"
@@ -15,7 +16,7 @@
         <ctkcvt:BoolToVisibilityConverter x:Key="HasSelectionToVisibilityConverter" />
         <presentation:ComponentToGlyphConverter x:Key="ComponentToGlyphConverter" />
     </UserControl.Resources>
-    <Grid Padding="4">
+    <Grid Padding="4" editorcontrols:PropertiesExpander.KeptIn="{x:Bind ViewModel.OpenSections, Mode=OneWay}">
         <Grid.Resources>
             <ResourceDictionary Source="ms-appx:///Microsoft.UI.Xaml/DensityStyles/Compact.xaml" />
         </Grid.Resources>

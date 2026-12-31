@@ -63,16 +63,6 @@ namespace Oxygen.Editor.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
-                    b.Property<string>("ContentExplorerState")
-                        .IsRequired()
-                        .HasMaxLength(2048)
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("LastOpenedScene")
-                        .IsRequired()
-                        .HasMaxLength(255)
-                        .HasColumnType("TEXT");
-
                     b.Property<DateTime>("LastUsedOn")
                         .HasColumnType("TEXT");
 
@@ -120,30 +110,6 @@ namespace Oxygen.Editor.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("TemplatesUsageRecords");
-                });
-
-            modelBuilder.Entity("Oxygen.Editor.Data.Models.WindowPlacements", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
-
-                    b.Property<string>("PlacementData")
-                        .IsRequired()
-                        .HasMaxLength(255)
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("PlacementKey")
-                        .IsRequired()
-                        .HasMaxLength(255)
-                        .HasColumnType("TEXT");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("PlacementKey")
-                        .IsUnique();
-
-                    b.ToTable("WindowPlacements");
                 });
 #pragma warning restore 612, 618
         }

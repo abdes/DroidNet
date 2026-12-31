@@ -102,12 +102,15 @@
         <Grid.ColumnDefinitions>
             <ColumnDefinition
                 x:Name="RunColumn"
-                Width="220"
+                Width="{x:Bind RunColumnWidth(ViewModel.RunListWidth), Mode=OneWay}"
                 MinWidth="150" />
             <ColumnDefinition Width="4" />
             <ColumnDefinition Width="*" MinWidth="260" />
         </Grid.ColumnDefinitions>
-        <Grid x:Name="RunSidebar" Grid.RowSpan="2">
+        <Grid
+            x:Name="RunSidebar"
+            Grid.RowSpan="2"
+            SizeChanged="OnRunSidebarSizeChanged">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
